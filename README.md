@@ -85,6 +85,10 @@ A person can open the site if they are in the `admin`, `staff` or `iv-schedule` 
 aws cognito-idp admin-add-user-to-group --region us-east-1 --user-pool-id <shared pool id> --username <their login email> --group-name iv-schedule
 ```
 
+The sign-in page itself is the shared login's page, styled with the Helixona logo and colours by
+`scripts/login-branding.py` (the deploy script runs it; it needs `python3` with `botocore`). To give
+another Helixona app the same look, run it with that app's client id.
+
 If the site is also served on another address, pass it so sign-in is allowed from there:
 
 ```bash

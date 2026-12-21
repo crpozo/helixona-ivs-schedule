@@ -62,9 +62,8 @@ CLIENT_JSON="$(POOL_ID="$POOL_ID" CLIENT_ID="$CLIENT_ID" STACK="$STACK" URLS="${
   }));')"
 cog update-user-pool-client --cli-input-json "$CLIENT_JSON" >/dev/null
 
-# Helixona look for this site's sign-in page (only this site's; other systems are not changed).
-cog set-ui-customization --user-pool-id "$POOL_ID" --client-id "$CLIENT_ID" \
-  --css "$(cat assets/login.css)" --image-file fileb://assets/login-logo.png >/dev/null
+# Helixona look for this site's sign-in page (needs python3 with botocore).
+python3 scripts/login-branding.py "$POOL_ID" "$CLIENT_ID" "$LOGIN_REGION"
 
 aws cloudformation describe-stacks --region "$REGION" --stack-name "$STACK" \
   --query 'Stacks[0].Outputs[].[OutputKey,OutputValue]' --output table
