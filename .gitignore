@@ -4,3 +4,4 @@ node_modules/
 packaged.yaml
 *.zip
 .env
+build/

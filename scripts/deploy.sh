@@ -10,6 +10,7 @@ ACCOUNT="$(aws sts get-caller-identity --query Account --output text)"
 BUCKET="${BUCKET:-$STACK-deploy-$ACCOUNT-$REGION}"
 
 npm test
+./scripts/build.sh
 
 if ! aws s3api head-bucket --bucket "$BUCKET" 2>/dev/null; then
   aws s3 mb "s3://$BUCKET" --region "$REGION"

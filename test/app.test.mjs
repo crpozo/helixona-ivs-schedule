@@ -108,7 +108,7 @@ test('eCW sync upserts, keeps staff remarks, leaves manual records alone', async
 
 test('sync records a clear status while eCW is not connected', async () => {
   const store = fileStore(path.join(dir, 'sync2.json'));
-  await assert.rejects(runSync({ store, credentials: {} }), /not been saved/);
+  await assert.rejects(runSync({ store, credentials: {} }), /not been built/);
   const meta = await store.get('meta', 'lastSync');
   assert.equal(meta.ok, false);
   assert.equal(meta.notConfigured, true);

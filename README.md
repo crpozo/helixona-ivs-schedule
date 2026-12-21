@@ -17,22 +17,44 @@ A small website for tracking IV prescriptions and printing each day's IV appoint
 | --- | --- |
 | Website, daily print sheet, manual entry | Working; tested locally |
 | AWS template (database, staff sign-in, 6 AM schedule) | Written and linted; **not yet deployed** |
-| Reading from eCW | **Not built** – see below |
+| eCW sync: headless browser, flow, merge | Built and tested (browser bundle starts; not yet run in AWS) |
+| eCW sync: the eCW screen steps | **Not built** – see below |
 
 ### What the eCW connection still needs
 
-`src/sync/ecw.mjs` is the single place that talks to eCW, and it is a placeholder. Until it is
-written, the 6 AM job runs, records "eCW connection has not been set up", and the website shows that
-banner; records can be entered by hand in the meantime. To finish it we need:
+The sync signs in to eCW with an automated (headless) browser. The browser, the sign-in/read flow
+and the merge into the database are built and tested; the eCW-specific steps in
+`src/sync/ecw-screens.mjs` (which fields to type into, where to click, which cells to read) are not,
+because they have to be written against the real screens. Until then the 6 AM job runs, records
+"Reading the eCW screens has not been built yet", and the website shows that banner; records can be
+entered by hand in the meantime. To finish it we need:
 
-1. The practice's eCW web address and a dedicated login for this job (and whether that login has
-   two-step verification).
-2. Where the data lives in eCW: the Patient Encounters screens that list prescribed IVs, where the
-   quantity / "which number are you on" appears, and confirmation that "IV 1 / IV 2 / IV 3" are
-   schedule columns in eCW.
-3. A decision on how to read it: driving the eCW screens with an automated browser, an eCW report
-   export, or eCW's FHIR API. Screen-driving needs the sync function repackaged as a container with
-   a browser.
+1. The practice's eCW web address and a dedicated login for this job. The login must not require a
+   texted or app code at sign-in, or the job cannot log in unattended.
+2. An outline of each screen, captured with the helper below.
+
+#### Capturing the eCW screens safely
+
+On a computer that can open eCW (Node 22+ installed):
+
+```bash
+npm install --no-save playwright
+```
+
+```bash
+npx playwright install chromium
+```
+
+```bash
+node scripts/ecw-capture.mjs https://<your eCW address>
+```
+
+A browser opens. Log in by hand, go to a screen, then type a name for it in the terminal and press
+Enter. Capture: the login page, the page after login, Patient Encounters (last page, showing IV
+prescriptions), one opened IV prescription, and the schedule with the IV 1 / IV 2 / IV 3 columns.
+Each capture is saved under `.data/ecw-capture/` with every letter and digit masked (names become
+`Xxxx Xxx`, dates `9/99/9999`); only column headings and field labels keep their wording. The
+password is never recorded. Look the files over before sharing them.
 
 ## Run locally
 
@@ -45,7 +67,7 @@ Opens on http://localhost:3000 with made-up sample records and no sign-in. Data 
 
 ## Deploy to AWS
 
-Requires the AWS CLI and credentials for the target account.
+Requires the AWS CLI, Node 22+ and credentials for the target account.
 
 ```bash
 STACK=helixona-ivs REGION=us-west-2 ./scripts/deploy.sh
@@ -64,7 +86,7 @@ After deploying:
    aws cognito-idp admin-create-user --user-pool-id <UserPoolId> --username <staff email>
    ```
 
-2. When the eCW connector exists, save the eCW address and login in the secret shown as
+2. When the eCW screen steps exist, save the eCW address and login in the secret shown as
    `EcwSecretArn` (JSON keys `url`, `username`, `password`). Never put them in this repository.
 
 3. To run the sync on demand:
@@ -86,7 +108,7 @@ fictional.
 ```
 src/shared/   business rules (status, matching, validation) and storage
 src/web/      website: routing, pages, sign-in
-src/sync/     6 AM job: eCW connector (placeholder) and merge into the database
-scripts/      local dev server, deploy script
+src/sync/     6 AM job: headless browser, eCW screen steps (not mapped yet), merge into the database
+scripts/      local dev server, build, deploy, eCW screen capture
 template.yaml AWS resources
 ```

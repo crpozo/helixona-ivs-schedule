@@ -15,7 +15,6 @@ Globals:
   Function:
     Runtime: nodejs22.x
     Architectures: [arm64]
-    CodeUri: src/
     MemorySize: 512
     LoggingConfig:
       LogFormat: JSON
@@ -95,6 +94,7 @@ Resources:
   WebFunction:
     Type: AWS::Serverless::Function
     Properties:
+      CodeUri: build/web/
       Handler: web/index.handler
       Timeout: 15
       FunctionUrlConfig: { AuthType: NONE }   # sign-in is enforced by the app (Cognito)
@@ -120,9 +120,12 @@ Resources:
   SyncFunction:
     Type: AWS::Serverless::Function
     Properties:
+      CodeUri: build/sync/
       Handler: sync/index.handler
+      Architectures: [x86_64]   # the bundled headless browser is built for x86_64
       Timeout: 900
-      MemorySize: 1024
+      MemorySize: 2048
+      EphemeralStorage: { Size: 1024 }
       Environment:
         Variables:
           TABLE_NAME: !Ref Table
