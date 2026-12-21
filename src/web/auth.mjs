@@ -1,4 +1,4 @@
-// Sign-in with Amazon Cognito (hosted login page, authorization-code flow with PKCE)
+// Sign-in with the shared Helixona login (Amazon Cognito hosted page, authorization-code flow with PKCE)
 // and a signed session cookie. Set AUTH_DISABLED=1 for local development only.
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
@@ -7,16 +7,16 @@ const b64u = (buf) => Buffer.from(buf).toString('base64url');
 
 let configPromise;
 async function loadConfig() {
-  const { SSMClient, GetParameterCommand } = await import('@aws-sdk/client-ssm');
   const { SecretsManagerClient, GetSecretValueCommand } = await import('@aws-sdk/client-secrets-manager');
-  const [param, secret] = await Promise.all([
-    new SSMClient({}).send(new GetParameterCommand({ Name: process.env.COGNITO_CLIENT_ID_PARAM })),
-    new SecretsManagerClient({}).send(new GetSecretValueCommand({ SecretId: process.env.SESSION_SECRET_ARN })),
-  ]);
+  const secret = await new SecretsManagerClient({}).send(
+    new GetSecretValueCommand({ SecretId: process.env.SESSION_SECRET_ARN }),
+  );
   return {
-    clientId: param.Parameter.Value,
+    clientId: process.env.COGNITO_CLIENT_ID,
     sessionSecret: secret.SecretString,
     cognitoBase: `https://${process.env.COGNITO_DOMAIN}`,
+    // Which groups of the shared Helixona login may open this site.
+    allowedGroups: String(process.env.ALLOWED_GROUPS || '').split(',').map((g) => g.trim()).filter(Boolean),
   };
 }
 export function getAuthConfig() {
@@ -80,8 +80,13 @@ export async function finishLogin(cfg, baseUrl, { code, state, oauthCookie }) {
   const { id_token: idToken } = await res.json();
   const claims = JSON.parse(Buffer.from(String(idToken).split('.')[1] || '', 'base64url').toString() || '{}');
   if (!claims.email) return null;
-  return { email: claims.email };
+  const groups = Array.isArray(claims['cognito:groups']) ? claims['cognito:groups'] : [];
+  return { email: claims.email, groups };
 }
 
 export const logoutUrl = (cfg, baseUrl) =>
   `${cfg.cognitoBase}/logout?${new URLSearchParams({ client_id: cfg.clientId, logout_uri: `${baseUrl}/signed-out` })}`;
+
+/** A signed-in person may use the site only if they are in one of its allowed groups. */
+export const isAllowed = (cfg, who) =>
+  !cfg.allowedGroups?.length || (who.groups || []).some((g) => cfg.allowedGroups.includes(g));

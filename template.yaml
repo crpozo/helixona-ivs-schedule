@@ -1,15 +1,18 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: Helixona IV schedule - website, database, staff sign-in and the 6am eCW sync.
+Description: Helixona IV schedule - website, database and the 6am eCW sync (sign-in uses the shared Helixona login).
 
 Parameters:
-  LoginDomainPrefix:
+  LoginDomain:
     Type: String
-    Default: ''
-    Description: Optional prefix for the sign-in page address. Leave empty to use "<stack name>-<account id>".
-
-Conditions:
-  DefaultLoginDomain: !Equals [!Ref LoginDomainPrefix, '']
+    Description: Sign-in page of the shared Helixona login, e.g. helixona-clinic.auth.us-east-1.amazoncognito.com
+  LoginClientId:
+    Type: String
+    Description: App client id of this site in the shared Helixona user pool (created by scripts/deploy.sh).
+  AllowedGroups:
+    Type: String
+    Default: admin,iv-schedule
+    Description: Groups of the shared login that may open this site (comma separated).
 
 Globals:
   Function:
@@ -49,47 +52,6 @@ Resources:
       Description: eClinicalWorks address and login used by the morning sync. Fill in after deploy.
       SecretString: '{"url":"","username":"","password":""}'
 
-  # ---- staff sign-in ----------------------------------------------------------
-  UserPool:
-    Type: AWS::Cognito::UserPool
-    Properties:
-      UserPoolName: !Sub '${AWS::StackName}-staff'
-      UsernameAttributes: [email]
-      AutoVerifiedAttributes: [email]
-      AdminCreateUserConfig: { AllowAdminCreateUserOnly: true }   # no self sign-up
-      MfaConfiguration: OPTIONAL
-      EnabledMfas: [SOFTWARE_TOKEN_MFA]
-      Policies:
-        PasswordPolicy: { MinimumLength: 12, RequireLowercase: true, RequireUppercase: true, RequireNumbers: true }
-      AccountRecoverySetting:
-        RecoveryMechanisms: [{ Name: verified_email, Priority: 1 }]
-
-  UserPoolDomain:
-    Type: AWS::Cognito::UserPoolDomain
-    Properties:
-      UserPoolId: !Ref UserPool
-      Domain: !If [DefaultLoginDomain, !Sub '${AWS::StackName}-${AWS::AccountId}', !Ref LoginDomainPrefix]
-
-  UserPoolClient:
-    Type: AWS::Cognito::UserPoolClient
-    Properties:
-      UserPoolId: !Ref UserPool
-      GenerateSecret: false
-      AllowedOAuthFlowsUserPoolClient: true
-      AllowedOAuthFlows: [code]
-      AllowedOAuthScopes: [openid, email]
-      SupportedIdentityProviders: [COGNITO]
-      CallbackURLs: [!Sub '${WebFunctionUrl.FunctionUrl}auth/callback']
-      LogoutURLs: [!Sub '${WebFunctionUrl.FunctionUrl}signed-out']
-
-  # The website reads its sign-in client id from here (avoids a circular reference with its own URL).
-  ClientIdParam:
-    Type: AWS::SSM::Parameter
-    Properties:
-      Name: !Sub '/${AWS::StackName}/cognito-client-id'
-      Type: String
-      Value: !Ref UserPoolClient
-
   # ---- website ----------------------------------------------------------------
   WebFunction:
     Type: AWS::Serverless::Function
@@ -97,24 +59,20 @@ Resources:
       CodeUri: build/web/
       Handler: web/index.handler
       Timeout: 15
-      FunctionUrlConfig: { AuthType: NONE }   # sign-in is enforced by the app (Cognito)
+      FunctionUrlConfig: { AuthType: NONE }   # sign-in is enforced by the app (shared Helixona login)
       Environment:
         Variables:
           TABLE_NAME: !Ref Table
           SESSION_SECRET_ARN: !Ref SessionSecret
-          COGNITO_CLIENT_ID_PARAM: !Sub '/${AWS::StackName}/cognito-client-id'
-          COGNITO_DOMAIN: !Sub
-            - '${Prefix}.auth.${AWS::Region}.amazoncognito.com'
-            - Prefix: !If [DefaultLoginDomain, !Sub '${AWS::StackName}-${AWS::AccountId}', !Ref LoginDomainPrefix]
+          COGNITO_CLIENT_ID: !Ref LoginClientId
+          COGNITO_DOMAIN: !Ref LoginDomain
+          ALLOWED_GROUPS: !Ref AllowedGroups
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref Table }
         - Statement:
             - Effect: Allow
               Action: secretsmanager:GetSecretValue
               Resource: !Ref SessionSecret
-            - Effect: Allow
-              Action: ssm:GetParameter
-              Resource: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${AWS::StackName}/cognito-client-id'
 
   # ---- eCW sync, every day at 6:00 AM California time ---------------------------
   SyncFunction:
@@ -147,8 +105,6 @@ Resources:
 Outputs:
   WebsiteUrl:
     Value: !GetAtt WebFunctionUrl.FunctionUrl
-  UserPoolId:
-    Value: !Ref UserPool
   EcwSecretArn:
     Value: !Ref EcwSecret
   SyncFunctionName:

@@ -16,7 +16,7 @@ A small website for tracking IV prescriptions and printing each day's IV appoint
 | Part | State |
 | --- | --- |
 | Website, daily print sheet, manual entry | Working; tested locally |
-| AWS template (database, staff sign-in, 6 AM schedule) | Written and linted; **not yet deployed** |
+| AWS deployment (database, shared Helixona sign-in, 6 AM schedule) | Deployed to us-west-2 |
 | eCW sync: headless browser, flow, merge | Built and tested (browser bundle starts; not yet run in AWS) |
 | eCW sync: the eCW screen steps | Written from a description of the screens; **never run against eCW** – see below |
 
@@ -63,33 +63,42 @@ Opens on http://localhost:3000 with made-up sample records and no sign-in. Data 
 
 ## Deploy to AWS
 
-Requires the AWS CLI, Node 22+ and credentials for the target account.
+Requires the AWS CLI, Node 22+ and credentials for the Helixona AWS account.
 
 ```bash
-STACK=helixona-ivs REGION=us-west-2 ./scripts/deploy.sh
+./scripts/deploy.sh
 ```
 
 This creates a DynamoDB table (encrypted, point-in-time recovery), two Lambda functions (website and
-sync), a Cognito user pool for staff sign-in, two Secrets Manager secrets, and an EventBridge
-schedule (`cron(0 6 * * ? *)`, time zone `America/Los_Angeles`). The script prints the website URL.
+sync), two Secrets Manager secrets, and an EventBridge schedule (`cron(0 6 * * ? *)`, time zone
+`America/Los_Angeles`). The script prints the website URL.
 
-After deploying:
+### Sign-in
 
-1. Create a login for each staff member (they receive a temporary password by email; there is no
-   self sign-up):
+The site has no accounts of its own. It uses the shared Helixona login (the `helixona-prod-users`
+user pool, the same account people use for the other Helixona systems). The deploy script registers
+the site there as the app client `helixona-ivs` and creates the access group `iv-schedule`.
 
-   ```bash
-   aws cognito-idp admin-create-user --user-pool-id <UserPoolId> --username <staff email>
-   ```
+A person can open the site if they are in the `admin` or `iv-schedule` group. To give someone access:
 
-2. Save the eCW address and login in the secret shown as
-   `EcwSecretArn` (JSON keys `url`, `username`, `password`). Never put them in this repository.
+```bash
+aws cognito-idp admin-add-user-to-group --region us-east-1 --user-pool-id <shared pool id> --username <their login email> --group-name iv-schedule
+```
 
-3. To run the sync on demand:
+If the site is also served on another address, pass it so sign-in is allowed from there:
 
-   ```bash
-   aws lambda invoke --function-name <SyncFunctionName> /dev/stdout
-   ```
+```bash
+SITE_URLS="https://<address>" ./scripts/deploy.sh
+```
+
+### eCW login
+
+Save the eCW address and login in the secret shown as `EcwSecretArn` (JSON keys `url`, `username`,
+`password`). Never put them in this repository. To run the sync on demand:
+
+```bash
+aws lambda invoke --function-name <SyncFunctionName> /dev/stdout
+```
 
 ## Patient data
 

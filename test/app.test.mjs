@@ -63,7 +63,7 @@ test('posts from another site are refused', async () => {
 
 test('with sign-in on, pages redirect to login and sessions are verified', async () => {
   process.env.AUTH_DISABLED = '0';
-  process.env.AUTH_TEST_CONFIG = JSON.stringify({ clientId: 'cid', sessionSecret: 's3cret', cognitoBase: 'https://login.test' });
+  process.env.AUTH_TEST_CONFIG = JSON.stringify({ clientId: 'cid', sessionSecret: 's3cret', cognitoBase: 'https://login.test', allowedGroups: ['admin', 'iv-schedule'] });
   try {
     let r = await req('GET', '/');
     assert.equal(r.statusCode, 303);
@@ -77,6 +77,10 @@ test('with sign-in on, pages redirect to login and sessions are verified', async
     assert.equal((await req('GET', '/', null, { cookie: `session=${good}` })).statusCode, 200);
     const forged = auth.makeSession({ email: 'a@b.c' }, 'wrong');
     assert.equal((await req('GET', '/', null, { cookie: `session=${forged}` })).statusCode, 303);
+    const cfg = await auth.getAuthConfig();
+    assert.equal(auth.isAllowed(cfg, { email: 'a@b.c', groups: ['staff', 'iv-schedule'] }), true);
+    assert.equal(auth.isAllowed(cfg, { email: 'a@b.c', groups: ['staff'] }), false);
+    assert.equal(auth.isAllowed(cfg, { email: 'a@b.c', groups: [] }), false);
     const old = auth.makeSession({ email: 'a@b.c' }, 's3cret', Date.now() - 9 * 3600e3);
     assert.equal(auth.readSession(old, 's3cret'), null);
   } finally {

@@ -67,6 +67,12 @@ export async function handle(event) {
     if (path === '/auth/callback') {
       const who = await auth.finishLogin(cfg, baseUrl, { code: query.code, state: query.state, oauthCookie: cookies.oauth });
       if (!who) return html(views.simplePage('Sign-in failed', '<h2>Sign-in did not complete</h2><p><a class="btn primary" href="/login">Try again</a></p>'), 401);
+      if (!auth.isAllowed(cfg, who)) {
+        console.log(JSON.stringify({ audit: true, user: who.email, action: 'login.denied' }));
+        return html(views.simplePage('No access', `<h2>Your account does not have access to the IV Schedule</h2>
+<p>You signed in correctly, but this system has not been enabled for your account. Ask an administrator to add you to the IV Schedule group.</p>
+<p><a class="btn" href="/logout">Sign out</a></p>`), 403);
+      }
       console.log(JSON.stringify({ audit: true, user: who.email, action: 'login' }));
       return redirect('/day', [auth.cookie('session', auth.makeSession(who, cfg.sessionSecret), 8 * 3600), auth.cookie('oauth', '', 0)]);
     }
