@@ -1,0 +1,152 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Helixona IV schedule - website, database, staff sign-in and the 6am eCW sync.
+
+Parameters:
+  LoginDomainPrefix:
+    Type: String
+    Default: ''
+    Description: Optional prefix for the sign-in page address. Leave empty to use "<stack name>-<account id>".
+
+Conditions:
+  DefaultLoginDomain: !Equals [!Ref LoginDomainPrefix, '']
+
+Globals:
+  Function:
+    Runtime: nodejs22.x
+    Architectures: [arm64]
+    CodeUri: src/
+    MemorySize: 512
+    LoggingConfig:
+      LogFormat: JSON
+
+Resources:
+  # ---- data -------------------------------------------------------------------
+  Table:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: type, AttributeType: S }
+        - { AttributeName: id, AttributeType: S }
+      KeySchema:
+        - { AttributeName: type, KeyType: HASH }
+        - { AttributeName: id, KeyType: RANGE }
+      SSESpecification: { SSEEnabled: true }
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+
+  # ---- secrets ----------------------------------------------------------------
+  SessionSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: Signs website session cookies.
+      GenerateSecretString: { PasswordLength: 64, ExcludePunctuation: true }
+
+  EcwSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: eClinicalWorks address and login used by the morning sync. Fill in after deploy.
+      SecretString: '{"url":"","username":"","password":""}'
+
+  # ---- staff sign-in ----------------------------------------------------------
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: !Sub '${AWS::StackName}-staff'
+      UsernameAttributes: [email]
+      AutoVerifiedAttributes: [email]
+      AdminCreateUserConfig: { AllowAdminCreateUserOnly: true }   # no self sign-up
+      MfaConfiguration: OPTIONAL
+      EnabledMfas: [SOFTWARE_TOKEN_MFA]
+      Policies:
+        PasswordPolicy: { MinimumLength: 12, RequireLowercase: true, RequireUppercase: true, RequireNumbers: true }
+      AccountRecoverySetting:
+        RecoveryMechanisms: [{ Name: verified_email, Priority: 1 }]
+
+  UserPoolDomain:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties:
+      UserPoolId: !Ref UserPool
+      Domain: !If [DefaultLoginDomain, !Sub '${AWS::StackName}-${AWS::AccountId}', !Ref LoginDomainPrefix]
+
+  UserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref UserPool
+      GenerateSecret: false
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows: [code]
+      AllowedOAuthScopes: [openid, email]
+      SupportedIdentityProviders: [COGNITO]
+      CallbackURLs: [!Sub '${WebFunctionUrl.FunctionUrl}auth/callback']
+      LogoutURLs: [!Sub '${WebFunctionUrl.FunctionUrl}signed-out']
+
+  # The website reads its sign-in client id from here (avoids a circular reference with its own URL).
+  ClientIdParam:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/${AWS::StackName}/cognito-client-id'
+      Type: String
+      Value: !Ref UserPoolClient
+
+  # ---- website ----------------------------------------------------------------
+  WebFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: web/index.handler
+      Timeout: 15
+      FunctionUrlConfig: { AuthType: NONE }   # sign-in is enforced by the app (Cognito)
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref Table
+          SESSION_SECRET_ARN: !Ref SessionSecret
+          COGNITO_CLIENT_ID_PARAM: !Sub '/${AWS::StackName}/cognito-client-id'
+          COGNITO_DOMAIN: !Sub
+            - '${Prefix}.auth.${AWS::Region}.amazoncognito.com'
+            - Prefix: !If [DefaultLoginDomain, !Sub '${AWS::StackName}-${AWS::AccountId}', !Ref LoginDomainPrefix]
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref Table }
+        - Statement:
+            - Effect: Allow
+              Action: secretsmanager:GetSecretValue
+              Resource: !Ref SessionSecret
+            - Effect: Allow
+              Action: ssm:GetParameter
+              Resource: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${AWS::StackName}/cognito-client-id'
+
+  # ---- eCW sync, every day at 6:00 AM California time ---------------------------
+  SyncFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: sync/index.handler
+      Timeout: 900
+      MemorySize: 1024
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref Table
+          ECW_SECRET_ARN: !Ref EcwSecret
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref Table }
+        - Statement:
+            - Effect: Allow
+              Action: secretsmanager:GetSecretValue
+              Resource: !Ref EcwSecret
+      Events:
+        Morning:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: cron(0 6 * * ? *)
+            ScheduleExpressionTimezone: America/Los_Angeles   # follows daylight saving automatically
+            RetryPolicy: { MaximumRetryAttempts: 1 }
+
+Outputs:
+  WebsiteUrl:
+    Value: !GetAtt WebFunctionUrl.FunctionUrl
+  UserPoolId:
+    Value: !Ref UserPool
+  EcwSecretArn:
+    Value: !Ref EcwSecret
+  SyncFunctionName:
+    Value: !Ref SyncFunction

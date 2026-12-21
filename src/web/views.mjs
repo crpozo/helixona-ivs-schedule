@@ -1,0 +1,187 @@
+import {
+  IV_COLUMNS, STATUS_LABEL, addDays, describeAppt, fmtDate, fmtLongDate, fmtTime, norm, rxStatus,
+} from '../shared/logic.mjs';
+
+export const esc = (s) =>
+  String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const tag = (status) => `<span class="tag ${status}">${esc(STATUS_LABEL[status] ?? 'No Rx')}</span>`;
+
+function syncLine(lastSync) {
+  if (!lastSync) return 'eCW sync has not run yet. It runs every morning at 6:00 AM Pacific.';
+  const when = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Los_Angeles', dateStyle: 'medium', timeStyle: 'short',
+  }).format(new Date(lastSync.at));
+  return lastSync.ok
+    ? `Last eCW sync: ${esc(when)} Pacific.`
+    : `Last eCW sync attempt (${esc(when)} Pacific) did not complete: ${esc(lastSync.error)}`;
+}
+
+export function layout({ title, active, user, lastSync, body }) {
+  const nav = (href, key, label) => `<a href="${href}" class="${active === key ? 'on' : ''}">${label}</a>`;
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>${esc(title)} · IV Schedule</title>
+<link rel="stylesheet" href="/app.css"></head>
+<body>
+<header class="top">
+  <h1>Helixona IV Schedule</h1>
+  <nav>${nav('/day', 'day', 'Daily schedule')}${nav('/', 'rx', 'Prescriptions')}</nav>
+  ${user ? `<div class="who">${esc(user.email)} · <a href="/logout">Sign out</a></div>` : ''}
+</header>
+<main>
+${lastSync && !lastSync.ok ? `<div class="note warn no-print">${syncLine(lastSync)} Records shown were entered by hand.</div>` : ''}
+${body}
+<footer>${!lastSync || lastSync.ok ? syncLine(lastSync) : ''}</footer>
+</main>
+<script src="/app.js"></script>
+</body></html>`;
+}
+
+const errorBox = (errors) =>
+  errors?.length ? `<div class="note bad">${errors.map(esc).join('<br>')}</div>` : '';
+
+// ---- Prescriptions -----------------------------------------------------------
+
+export function rxListPage({ prescriptions, today }) {
+  const rows = [...prescriptions].sort((a, b) =>
+    norm(a.patientName).localeCompare(norm(b.patientName)) ||
+    norm(a.ivName).localeCompare(norm(b.ivName)) ||
+    (a.prescribedDate || '').localeCompare(b.prescribedDate || ''));
+
+  const counts = {};
+  let prevPatient = null;
+  const trs = rows.map((rx) => {
+    const status = rxStatus(rx, today);
+    counts[status] = (counts[status] || 0) + 1;
+    const first = norm(rx.patientName) !== prevPatient;
+    prevPatient = norm(rx.patientName);
+    const qty = Number(rx.quantity) || 0;
+    const used = Number(rx.used) || 0;
+    const search = esc(norm(`${rx.patientName} ${rx.ivName} ${rx.prescriber} ${STATUS_LABEL[status]}`));
+    return `<tr class="${first ? 'first' : ''}" data-search="${search}">
+<td class="patient">${esc(rx.patientName)}</td>
+<td>${esc(rx.ivName)}</td>
+<td class="num">${fmtDate(rx.prescribedDate)}</td>
+<td class="num exp ${status === 'expired' ? 'expired' : ''}">${fmtDate(rx.expDate)}</td>
+<td class="num">${qty ? `${used} of ${qty}` : `${used} given`}</td>
+<td>${esc(rx.prescriber)}</td>
+<td>${tag(status)}</td>
+<td>${esc(rx.remarks)}</td>
+<td class="num no-print"><a href="/rx/edit?id=${encodeURIComponent(rx.id)}">Edit</a></td>
+</tr>`;
+  }).join('\n');
+
+  const summary = ['active', 'expiring', 'expired', 'completed']
+    .filter((s) => counts[s]).map((s) => `${counts[s]} ${STATUS_LABEL[s].toLowerCase()}`).join(' · ');
+
+  return `<div class="bar">
+  <h2>IV prescriptions</h2>
+  <span class="muted small">${esc(summary)}</span>
+  <span class="grow"></span>
+  <input id="filter" class="no-print" type="search" placeholder="Filter by patient, IV, prescriber, status" size="36" aria-label="Filter">
+  <a class="btn primary no-print" href="/rx/new">Add prescription</a>
+</div>
+<div class="card">
+${rows.length ? `<table>
+<thead><tr><th>Patient</th><th>IV Rx</th><th>Prescribed</th><th>Expires</th><th>IVs given</th><th>Prescribed by</th><th>Status</th><th>Remarks</th><th class="no-print"></th></tr></thead>
+<tbody>${trs}</tbody></table>`
+    : '<div class="empty">No prescriptions yet. They will appear here after the eCW sync, or add one by hand.</div>'}
+</div>`;
+}
+
+export function rxFormPage({ rx = {}, errors, isNew }) {
+  const f = (name, label, type = 'text', extra = '') => `<div><label for="${name}">${label}</label>
+<input id="${name}" name="${name}" type="${type}" value="${esc(rx[name] ?? '')}" ${extra}></div>`;
+  return `<div class="bar"><h2>${isNew ? 'Add prescription' : 'Edit prescription'}</h2></div>
+${errorBox(errors)}
+${rx.source === 'ecw' ? '<div class="note warn">This record comes from eCW. Changes other than Remarks are replaced at the next morning sync.</div>' : ''}
+<form method="post" action="/rx" class="card pad">
+<input type="hidden" name="id" value="${esc(rx.id ?? '')}">
+<div class="grid">
+${f('patientName', 'Patient name', 'text', 'required autocomplete="off"')}
+${f('ivName', 'IV prescribed (e.g. Mito Boost, Vitamin C)', 'text', 'required')}
+${f('prescriber', 'Prescribed by')}
+${f('prescribedDate', 'Date prescribed', 'date', 'required')}
+${f('expDate', 'Expiration date', 'date', 'required')}
+${f('quantity', 'How many IVs prescribed', 'number', 'min="0" step="1"')}
+${f('used', 'How many given so far', 'number', 'min="0" step="1"')}
+<div class="wide"><label for="remarks">Remarks</label><textarea id="remarks" name="remarks" rows="2">${esc(rx.remarks ?? '')}</textarea></div>
+</div>
+<p><button class="primary" type="submit">Save</button> <a class="btn" href="/">Cancel</a></p>
+</form>
+${isNew ? '' : `<form method="post" action="/rx/delete" data-confirm="Delete this prescription?">
+<input type="hidden" name="id" value="${esc(rx.id)}"><p><button class="link danger" type="submit">Delete this prescription</button></p></form>`}`;
+}
+
+// ---- Daily schedule ----------------------------------------------------------
+
+function apptCard(appt, prescriptions) {
+  const d = describeAppt(appt, prescriptions);
+  const given = appt.status === 'given';
+  const hidden = `<input type="hidden" name="id" value="${esc(appt.id)}"><input type="hidden" name="date" value="${esc(appt.date)}">`;
+  return `<div class="appt ${given ? 'given' : ''}">
+<div><span class="time">${fmtTime(appt.time)}</span> ${given ? '<span class="tag active">Given</span>' : ''}</div>
+<div class="name">${esc(appt.patientName)}</div>
+<div>${esc(appt.ivName)}${d.dose ? ` · ${esc(d.dose)}` : ''}</div>
+${d.rx ? `<div class="small muted">Rx ${fmtDate(d.rx.prescribedDate)} – ${fmtDate(d.rx.expDate)}${d.rx.prescriber ? ` · ${esc(d.rx.prescriber)}` : ''}</div>` : ''}
+${d.warning ? `<div class="warnline">⚠ ${esc(d.warning)}</div>` : ''}
+${appt.notes ? `<div class="small">${esc(appt.notes)}</div>` : ''}
+<div class="acts no-print">
+<form class="inline" method="post" action="/appt/${given ? 'ungiven' : 'given'}">${hidden}<button class="link" type="submit">${given ? 'Undo given' : 'Mark as given'}</button></form>
+<form class="inline" method="post" action="/appt/delete" data-confirm="Remove this appointment?">${hidden}<button class="link danger" type="submit">Remove</button></form>
+</div>
+</div>`;
+}
+
+export function dayPage({ date, today, appointments, prescriptions, errors, draft = {} }) {
+  const todays = appointments.filter((a) => a.date === date)
+    .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+  const cols = IV_COLUMNS.map((c) => {
+    const list = todays.filter((a) => Number(a.column) === c);
+    return `<section class="card col"><h3>IV ${c} <span class="muted small">(${list.length})</span></h3>
+${list.length ? list.map((a) => apptCard(a, prescriptions)).join('\n') : '<div class="empty">No appointments</div>'}
+</section>`;
+  }).join('\n');
+
+  const warnings = todays.filter((a) => describeAppt(a, prescriptions).warning).length;
+  const ivNames = [...new Set(prescriptions.map((r) => r.ivName).filter(Boolean))].sort();
+  const patients = [...new Set(prescriptions.map((r) => r.patientName).filter(Boolean))].sort();
+
+  return `<div class="bar">
+  <h2>${esc(fmtLongDate(date))}${date === today ? ' <span class="muted small">Today</span>' : ''}</h2>
+  <span class="grow"></span>
+  <span class="no-print">
+    <a class="btn" href="/day?date=${addDays(date, -1)}" aria-label="Previous day">‹</a>
+    <form class="inline" method="get" action="/day"><input type="date" name="date" value="${esc(date)}" data-autosubmit aria-label="Date"></form>
+    <a class="btn" href="/day?date=${addDays(date, 1)}" aria-label="Next day">›</a>
+    ${date === today ? '' : '<a class="btn" href="/day">Today</a>'}
+    <a class="btn primary" href="#" data-print>Print</a>
+  </span>
+</div>
+<p class="print-only small">IV appointments · ${todays.length} total</p>
+${warnings ? `<div class="note bad">${warnings} appointment${warnings > 1 ? 's' : ''} today ${warnings > 1 ? 'have' : 'has'} a prescription problem. Check before giving the IV.</div>` : ''}
+<div class="cols">${cols}</div>
+
+<details class="no-print card pad" style="margin-top:20px" ${errors?.length ? 'open' : ''}>
+<summary><strong>Add an appointment</strong></summary>
+${errorBox(errors)}
+<form method="post" action="/appt" style="margin-top:12px">
+<input type="hidden" name="date" value="${esc(date)}">
+<div class="grid">
+<div><label for="time">Time</label><input id="time" name="time" type="time" value="${esc(draft.time ?? '')}" required></div>
+<div><label for="column">IV column</label><select id="column" name="column">${IV_COLUMNS.map((c) => `<option value="${c}" ${Number(draft.column) === c ? 'selected' : ''}>IV ${c}</option>`).join('')}</select></div>
+<div><label for="patientName">Patient name</label><input id="patientName" name="patientName" list="patients" value="${esc(draft.patientName ?? '')}" required autocomplete="off"></div>
+<div><label for="ivName">IV</label><input id="ivName" name="ivName" list="ivs" value="${esc(draft.ivName ?? '')}" required autocomplete="off"></div>
+<div class="wide"><label for="notes">Notes</label><input id="notes" name="notes" value="${esc(draft.notes ?? '')}"></div>
+</div>
+<datalist id="patients">${patients.map((p) => `<option value="${esc(p)}">`).join('')}</datalist>
+<datalist id="ivs">${ivNames.map((p) => `<option value="${esc(p)}">`).join('')}</datalist>
+<p><button class="primary" type="submit">Add appointment</button></p>
+</form>
+</details>`;
+}
+
+export const simplePage = (title, html) => layout({ title, body: `<div class="card pad">${html}</div>` });

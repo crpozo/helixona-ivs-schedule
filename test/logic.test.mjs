@@ -1,0 +1,56 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { describeAppt, fmtDate, fmtTime, isIsoDate, matchRx, parseRx, rxStatus, todayPT } from '../src/shared/logic.mjs';
+
+const rx = (o = {}) => ({ id: 'r', patientName: 'Pat One', ivName: 'Mito Boost', prescribedDate: '2026-02-23', expDate: '2026-07-13', quantity: 10, used: 3, ...o });
+
+test('todayPT uses California time, not UTC', () => {
+  assert.equal(todayPT(new Date('2026-12-21T05:00:00Z')), '2026-12-20'); // 9pm PST the day before
+  assert.equal(todayPT(new Date('2026-12-21T14:00:00Z')), '2026-12-21'); // 6am PST
+});
+
+test('date helpers', () => {
+  assert.equal(fmtDate('2026-07-13'), '7/13/2026');
+  assert.equal(fmtTime('14:05'), '2:05 PM');
+  assert.equal(fmtTime('00:30'), '12:30 AM');
+  assert.equal(isIsoDate('2026-02-30'), false);
+});
+
+test('rxStatus', () => {
+  assert.equal(rxStatus(rx(), '2026-03-01'), 'active');
+  assert.equal(rxStatus(rx(), '2026-07-13'), 'expiring'); // last valid day
+  assert.equal(rxStatus(rx(), '2026-07-14'), 'expired');
+  assert.equal(rxStatus(rx(), '2026-07-01'), 'expiring');
+  assert.equal(rxStatus(rx(), '2026-02-01'), 'pending');
+  assert.equal(rxStatus(rx({ used: 10 }), '2026-03-01'), 'completed');
+  assert.equal(rxStatus(rx({ quantity: 0, used: 50 }), '2026-03-01'), 'active'); // unknown quantity
+});
+
+test('matchRx prefers a prescription valid on the appointment date', () => {
+  const old = rx({ id: 'old', prescribedDate: '2026-02-23', expDate: '2026-07-13' });
+  const cur = rx({ id: 'cur', prescribedDate: '2026-07-21', expDate: '2026-12-08' });
+  const appt = { date: '2026-08-01', patientName: ' pat  one ', ivName: 'MITO BOOST' };
+  assert.equal(matchRx(appt, [old, cur]).id, 'cur');
+  assert.equal(matchRx({ ...appt, ivName: 'Vitamin C' }, [old, cur]), null);
+});
+
+test('describeAppt flags an IV scheduled on an expired prescription', () => {
+  const d = describeAppt({ date: '2026-07-14', patientName: 'Pat One', ivName: 'Mito Boost' }, [rx()]);
+  assert.equal(d.status, 'expired');
+  assert.equal(d.warning, 'Rx expired 7/13/2026');
+  assert.equal(d.dose, 'IV 4 of 10');
+});
+
+test('describeAppt: no prescription, used up, already given', () => {
+  assert.equal(describeAppt({ date: '2026-03-01', patientName: 'Nobody', ivName: 'X' }, [rx()]).warning, 'No prescription on file');
+  assert.match(describeAppt({ date: '2026-03-01', patientName: 'Pat One', ivName: 'Mito Boost' }, [rx({ used: 10 })]).warning, /already given/);
+  const given = describeAppt({ date: '2026-03-01', patientName: 'Pat One', ivName: 'Mito Boost', status: 'given' }, [rx({ used: 4 })]);
+  assert.equal(given.dose, 'IV 4 of 10');
+  assert.equal(given.warning, '');
+});
+
+test('parseRx validates', () => {
+  assert.equal(parseRx(rx()).errors.length, 0);
+  assert.ok(parseRx(rx({ expDate: '2026-01-01' })).errors.length);
+  assert.ok(parseRx({}).errors.length >= 4);
+});

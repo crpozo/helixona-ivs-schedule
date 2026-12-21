@@ -1,0 +1,48 @@
+// Merge a fresh eCW pull into the store.
+import { parseRx, parseAppt } from '../shared/logic.mjs';
+
+/**
+ * Upserts by ecwId. Fields that staff type on the website (remarks / notes) are kept.
+ * Records that came from eCW earlier but are no longer there are removed, except that
+ * appointments are only removed for dates the pull actually covered.
+ * Manually entered records (no ecwId) are never touched.
+ */
+export async function applySync(store, { prescriptions = [], appointments = [] }) {
+  const result = { rxUpserted: 0, rxRemoved: 0, apptUpserted: 0, apptRemoved: 0, skipped: 0 };
+
+  const existingRx = (await store.list('rx')).filter((r) => r.ecwId);
+  const seenRx = new Set();
+  for (const p of prescriptions) {
+    const { rx, errors } = parseRx(p);
+    if (!p.ecwId || errors.length) { result.skipped++; continue; }
+    const id = `ecw-${p.ecwId}`;
+    const prev = existingRx.find((r) => r.id === id);
+    await store.put('rx', { ...rx, remarks: prev?.remarks ?? '', id, ecwId: String(p.ecwId), source: 'ecw' });
+    seenRx.add(id);
+    result.rxUpserted++;
+  }
+  for (const r of existingRx) {
+    if (!seenRx.has(r.id)) { await store.remove('rx', r.id); result.rxRemoved++; }
+  }
+
+  const existingAppt = (await store.list('appt')).filter((a) => a.ecwId);
+  const seenAppt = new Set();
+  const coveredDates = new Set();
+  for (const a of appointments) {
+    const { appt, errors } = parseAppt(a);
+    if (!a.ecwId || errors.length) { result.skipped++; continue; }
+    const id = `ecw-${a.ecwId}`;
+    const prev = existingAppt.find((x) => x.id === id);
+    await store.put('appt', {
+      ...appt, notes: prev?.notes ?? '', id, ecwId: String(a.ecwId), source: 'ecw',
+      status: a.status === 'given' ? 'given' : 'scheduled',
+    });
+    seenAppt.add(id);
+    coveredDates.add(appt.date);
+    result.apptUpserted++;
+  }
+  for (const a of existingAppt) {
+    if (coveredDates.has(a.date) && !seenAppt.has(a.id)) { await store.remove('appt', a.id); result.apptRemoved++; }
+  }
+  return result;
+}

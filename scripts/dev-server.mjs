@@ -1,0 +1,48 @@
+// Local preview: `npm run dev`, then open http://localhost:3000
+// No sign-in, data kept in .data/db.json. Add `-- --seed` for made-up sample records.
+import http from 'node:http';
+
+process.env.AUTH_DISABLED = '1';
+process.env.DATA_FILE ??= '.data/db.json';
+const { handle } = await import('../src/web/app.mjs');
+const { getStore } = await import('../src/shared/store.mjs');
+const { todayPT, addDays } = await import('../src/shared/logic.mjs');
+
+if (process.argv.includes('--seed')) {
+  const store = await getStore();
+  const t = todayPT();
+  const rx = (id, patientName, ivName, start, exp, quantity, used, prescriber, remarks = '') =>
+    store.put('rx', { id, patientName, ivName, prescribedDate: addDays(t, start), expDate: addDays(t, exp), quantity, used, prescriber, remarks, source: 'manual' });
+  const appt = (id, time, column, patientName, ivName, status = 'scheduled') =>
+    store.put('appt', { id, date: t, time, column, patientName, ivName, notes: '', status, source: 'manual' });
+  // Entirely fictional people.
+  await rx('s1', 'Sample Patient A', 'Mito Boost', -150, -10, 10, 6, 'Dr. Example', 'Sample remark');
+  await rx('s2', 'Sample Patient A', 'Mito Boost', -5, 135, 10, 1, 'Dr. Example');
+  await rx('s3', 'Sample Patient B', 'Vitamin C', -130, 8, 6, 4, 'Dr. Sample');
+  await rx('s4', 'Sample Patient C', 'Cellular Boost', -200, -60, 8, 5, 'Dr. Example');
+  await rx('s5', 'Sample Patient D', 'Mast Cell IV', -40, 100, 4, 4, 'Dr. Sample');
+  await appt('a1', '09:00', 1, 'Sample Patient A', 'Mito Boost', 'given');
+  await appt('a2', '10:30', 1, 'Sample Patient C', 'Cellular Boost');
+  await appt('a3', '09:30', 2, 'Sample Patient B', 'Vitamin C');
+  await appt('a4', '13:00', 2, 'Sample Patient D', 'Mast Cell IV');
+  await appt('a5', '11:00', 3, 'Sample Patient E', 'Vitamin C');
+  console.log('Seeded sample data.');
+}
+
+const port = Number(process.env.PORT) || 3000;
+http.createServer(async (req, res) => {
+  const chunks = [];
+  for await (const c of req) chunks.push(c);
+  const url = new URL(req.url, `http://${req.headers.host}`);
+  const out = await handle({
+    rawPath: url.pathname,
+    rawQueryString: url.search.slice(1),
+    headers: { ...req.headers, 'x-forwarded-proto': 'http' },
+    body: Buffer.concat(chunks).toString(),
+    requestContext: { http: { method: req.method }, domainName: req.headers.host },
+  }).catch((e) => { console.error(e); return { statusCode: 500, headers: {}, body: 'error' }; });
+  const { 'strict-transport-security': _hsts, ...headers } = out.headers || {};
+  if (out.cookies) headers['set-cookie'] = out.cookies;
+  res.writeHead(out.statusCode, headers);
+  res.end(out.body);
+}).listen(port, () => console.log(`http://localhost:${port}`));
