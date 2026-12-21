@@ -4,6 +4,7 @@
 // Returns:
 //   prescriptions: [{ ecwId, patientName, ivName, prescribedDate, expDate, quantity, used, prescriber }]
 //   appointments:  [{ ecwId, date, time, column, patientName, ivName, status }]
+//   unreadPatients: how many patients' prescriptions could not be read this run
 // Dates are YYYY-MM-DD, time HH:MM (24h), column 1-3, status 'scheduled' | 'given'.
 // `ecwId` must stay the same from day to day (it is how records are updated, not duplicated).
 import * as defaultScreens from './ecw-screens.mjs';
@@ -29,9 +30,7 @@ export async function fetchEcwData({ credentials, today, screens = defaultScreen
     context.setDefaultTimeout(60_000);
     const page = await context.newPage();
     await screens.login(page, credentials);
-    const prescriptions = await screens.readPrescriptions(page);
-    const appointments = await screens.readAppointments(page, today);
-    return { prescriptions, appointments };
+    return await screens.readAll(page, today);
   } finally {
     await browser.close(); // always sign the browser session off, even after an error
   }

@@ -12,8 +12,9 @@ function syncLine(lastSync) {
   const when = new Intl.DateTimeFormat('en-US', {
     timeZone: 'America/Los_Angeles', dateStyle: 'medium', timeStyle: 'short',
   }).format(new Date(lastSync.at));
+  const unread = Number(lastSync.result?.unreadPatients) || 0;
   return lastSync.ok
-    ? `Last eCW sync: ${esc(when)} Pacific.`
+    ? `Last eCW sync: ${esc(when)} Pacific.${unread ? ` Prescriptions for ${unread} patient${unread > 1 ? 's' : ''} could not be read from eCW and may be out of date.` : ''}`
     : `Last eCW sync attempt (${esc(when)} Pacific) did not complete: ${esc(lastSync.error)}`;
 }
 

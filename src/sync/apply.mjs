@@ -3,12 +3,13 @@ import { parseRx, parseAppt } from '../shared/logic.mjs';
 
 /**
  * Upserts by ecwId. Fields that staff type on the website (remarks / notes) are kept.
- * Records that came from eCW earlier but are no longer there are removed, except that
- * appointments are only removed for dates the pull actually covered.
+ * Prescriptions are never removed here: each pull only covers the patients on that day's
+ * schedule, so an absent prescription just means the patient was not seen today.
+ * Appointments that came from eCW earlier are removed only for dates the pull covered.
  * Manually entered records (no ecwId) are never touched.
  */
 export async function applySync(store, { prescriptions = [], appointments = [] }) {
-  const result = { rxUpserted: 0, rxRemoved: 0, apptUpserted: 0, apptRemoved: 0, skipped: 0 };
+  const result = { rxUpserted: 0, apptUpserted: 0, apptRemoved: 0, skipped: 0 };
 
   const existingRx = (await store.list('rx')).filter((r) => r.ecwId);
   const seenRx = new Set();
@@ -21,10 +22,6 @@ export async function applySync(store, { prescriptions = [], appointments = [] }
     seenRx.add(id);
     result.rxUpserted++;
   }
-  for (const r of existingRx) {
-    if (!seenRx.has(r.id)) { await store.remove('rx', r.id); result.rxRemoved++; }
-  }
-
   const existingAppt = (await store.list('appt')).filter((a) => a.ecwId);
   const seenAppt = new Set();
   const coveredDates = new Set();

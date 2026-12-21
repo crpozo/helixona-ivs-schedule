@@ -1,0 +1,61 @@
+// Pure text handling for what the eCW screens show. No browser here, so it is easy to test.
+import { createHash } from 'node:crypto';
+
+// Labels that appear in an IV encounter note. A value runs from its label to the next label.
+const NOTE_LABELS = [
+  'Patient', 'DOB', 'Account Number', 'Chief Complaint', 'IV Treatment Plan', 'IV Prescription',
+  'Ordering Provider', 'Rx Start Date', 'Rx End Date', 'Frequency/Duration', 'Total',
+  'Prescribed Sequential Infusion', 'Standing Order', 'Primary Diagnosis', 'Start Time', 'Stop Time',
+  'Push Time', 'Length of Primary Infusion', 'Administered by', 'Note verified by',
+];
+const rx = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+const ANY_LABEL = NOTE_LABELS.map(rx).join('|');
+
+function field(text, label) {
+  const m = new RegExp(`(?<![\\w/])${rx(label)}\\s*:\\s*(.*?)(?=\\s*(?:${ANY_LABEL})\\s*:|\\s*This is IV treatment|\\n|$)`, 'i').exec(text);
+  return m ? m[1].trim() : '';
+}
+
+/** "7/13/2026" or "07/13/2026" -> "2026-07-13" ('' when it is not a date). */
+export function usDateToIso(s) {
+  const m = /(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(s || '');
+  if (!m) return '';
+  return `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`;
+}
+
+/** "02:30 PM" -> "14:30" */
+export function time12To24(s) {
+  const m = /(\d{1,2}):(\d{2})\s*([AP])M/i.exec(s || '');
+  if (!m) return '';
+  let h = Number(m[1]) % 12;
+  if (m[3].toUpperCase() === 'P') h += 12;
+  return `${String(h).padStart(2, '0')}:${m[2]}`;
+}
+
+/** Reads the prescription out of the text of an IV encounter note. Returns null if it has none. */
+export function parseIvNote(text) {
+  const t = String(text || '').replace(/\u00a0/g, ' ');
+  const prescribedDate = usDateToIso(field(t, 'Rx Start Date'));
+  const expDate = usDateToIso(field(t, 'Rx End Date'));
+  if (!prescribedDate || !expDate) return null;
+  const nth = /IV treatment\s*#\s*(\d+)\s*\/\s*(\d+)/i.exec(t);
+  const total = Number.parseInt(field(t, 'Total'), 10);
+  return {
+    ivName: field(t, 'IV Prescription'),
+    prescriber: field(t, 'Ordering Provider'),
+    prescribedDate,
+    expDate,
+    quantity: Number.isFinite(total) ? total : nth ? Number(nth[2]) : 0,
+    used: nth ? Number(nth[1]) : 0,
+    accountNumber: field(t, 'Account Number'),
+  };
+}
+
+export const isIvResource = (s) => /^IV\s*-\s*\d/i.test(String(s || '').trim());
+export const isGivenStatus = (s) => /IV\s*(Locked|Comp)/i.test(s || '');
+// Cancelled / no-show / rescheduled visits are left off the daily sheet.
+export const isCancelledStatus = (s) => /^(CANC|N\/S|R\/S)/i.test(String(s || '').trim());
+
+/** Stable id that does not reveal what it was made from. */
+export const stableId = (...parts) =>
+  createHash('sha256').update(parts.map((p) => String(p).trim().toLowerCase()).join('|')).digest('hex').slice(0, 24);

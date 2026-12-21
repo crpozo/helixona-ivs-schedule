@@ -102,13 +102,13 @@ test('eCW sync upserts, keeps staff remarks, leaves manual records alone', async
   assert.ok(await store.get('appt', 'ecw-A1')); // date not covered by second pull -> kept
 
   await applySync(store, { prescriptions: [], appointments: [{ ...a, ecwId: 'A2' }] });
-  assert.equal(await store.get('rx', 'ecw-77'), null);     // gone from eCW -> removed
+  assert.ok(await store.get('rx', 'ecw-77'));              // not in this pull (patient not seen today) -> kept
   assert.equal(await store.get('appt', 'ecw-A1'), null);   // replaced on a covered date
 });
 
 test('sync records a clear status while eCW is not connected', async () => {
   const store = fileStore(path.join(dir, 'sync2.json'));
-  await assert.rejects(runSync({ store, credentials: {} }), /not been built/);
+  await assert.rejects(runSync({ store, credentials: {} }), /not been saved/);
   const meta = await store.get('meta', 'lastSync');
   assert.equal(meta.ok, false);
   assert.equal(meta.notConfigured, true);

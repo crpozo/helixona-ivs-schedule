@@ -19,7 +19,7 @@ export async function runSync({ store, fetch = fetchEcwData, credentials } = {})
   try {
     credentials ??= await loadCredentials();
     const data = await fetch({ credentials, today: todayPT() });
-    const result = await applySync(store, data);
+    const result = { ...await applySync(store, data), unreadPatients: data.unreadPatients ?? 0 };
     await store.put('meta', { id: 'lastSync', at: startedAt, ok: true, result });
     return { ok: true, result };
   } catch (err) {

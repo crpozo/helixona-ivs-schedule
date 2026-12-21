@@ -1,0 +1,80 @@
+<!doctype html>
+<!-- Stand-in for the eCW screens, built from the written description of their structure.
+     All people here are fictional. It records every click on something the robot must not touch. -->
+<meta charset="utf-8"><title>eCW mock</title>
+<style>.modal{display:none;border:1px solid #000;padding:8px}.modal.in{display:block}#leftnavApp{display:none}</style>
+<a id="jellybean-panelLink4" class="navgator mainMenu">Menu</a>
+<div id="leftnavApp"><a class="cursor"><i class="icon nav-label"></i>Menu</a><a class="cursor"><i class="icon nav-label"></i>Practice</a>
+  <a id="OFFICE_VISITS_PRACTICE" style="display:none">Office Visits</a></div>
+<div id="ov" style="display:none">
+  <ul><li id="resourceTab"><a id="officeVisitsLink17">Resources</a></li></ul>
+  <select id="officeVisitsSel3"><option value="0">All</option><option value="31">IV - 3</option><option value="11">IV-1</option><option value="21">IV-2</option></select>
+  <input id="officeVisitsIpt3"><button id="officeVisitsBtn6">Filter</button>
+  <button class="hub-btn" title="Open Patient Hub">Hub</button>
+  <div id="officeVisitListWrapper"><table id="this-tableOV"><thead><tr><th>Visit Type</th></tr></thead><tbody></tbody></table></div>
+</div>
+<div id="patient_hub" class="modal"><div id="phub_dialog"><button class="close">x</button>
+  <ul><li id="patient-hubLinkEncounters">Encounters</li></ul></div></div>
+<div id="patientEncounter9" class="modal patient-encounter"><div id="enc-modal"><button id="Encounter-lookupBtn1" class="close">x</button>
+  <div class="encounter-table-container"><table id="Encounter-lookupTbl2"><tbody></tbody></table></div>
+  <button id="Encounter-lookupBtn5">View</button><button id="Encounter-lookupBtn11" data-forbidden="View Orders">View Orders</button></div></div>
+<div id="encounterPreviewApp" class="modal"><button class="close">x</button><div id="encounterPreviewContent" class="bgcolorWhite"></div></div>
+<script>
+const $ = (s) => document.querySelector(s);
+window.forbidden = [];
+document.addEventListener('click', (e) => { const f = e.target.closest('[data-forbidden]'); if (f) window.forbidden.push(f.dataset.forbidden); }, true);
+const d = new Date(), mmddyyyy = (x) => `${String(x.getMonth() + 1).padStart(2, '0')}/${String(x.getDate()).padStart(2, '0')}/${x.getFullYear()}`;
+const note = (pt, acct, iv, who, start, end, total, n) => `<div class="dynamic-forms-details-wrapper">
+ <span class="disabled-content"><b>Patient:</b></span><span> ${pt} </span><span class="disabled-content"><b>DOB:</b></span><span> 01/02/1960 </span>
+ <span class="disabled-content"><b>Account Number:</b></span><span> ${acct}</span><br><b>Procedures:</b><br>${iv} IV Infusion<br>
+ <span class="disabled-content"><b>Chief Complaint:</b></span><span> fatigue </span>
+ <span class="disabled-content"><b>IV Prescription:</b></span><span> ${iv} </span><span class="disabled-content"><b>Ordering Provider:</b></span><span> ${who} </span>
+ <span class="disabled-content"><b>Rx Start Date:</b></span><span> ${start} </span><span class="disabled-content"><b>Rx End Date:</b></span><span> ${end} </span>
+ <span class="disabled-content"><b>Frequency/Duration:</b></span><span> 1-2 x per week </span><span class="disabled-content"><b>Total:</b></span><span> ${total} </span><br>
+ <span class="disabled-content"><b>Primary Diagnosis:</b></span><span> R53.83 </span><span>This is IV treatment # ${n}/${total}</span><br>
+ <span class="disabled-content"><b>Start Time:</b></span><span> 09:00 </span><span class="disabled-content"><b>Administered by:</b></span><span> Nurse Example</span></div>`;
+// enc: [date, time, type, status, resource, noteHtml]
+const patients = {
+  'Alpha, Ann A': [['12/28/2099', '09:00 AM', 'Mito Boost', 'PEN', 'IV-1', ''],
+    ['12/14/2026', '09:00 AM', 'Mito Boost', 'IV Locked', 'IV-1', note('Ann Alpha', '1001', 'Mito Boost', 'Sam Sample, MD', '9/18/2026', '02/05/2027', 10, 4)],
+    ['12/01/2026', '10:00 AM', 'Follow Up', 'CHK', '', ''],
+    ['11/30/2026', '09:00 AM', 'Mito Boost', 'IV Comp', 'IV-2', note('Ann Alpha', '1001', 'Mito Boost', 'Sam Sample, MD', '9/18/2026', '02/05/2027', 10, 3)],
+    ['06/01/2026', '09:00 AM', 'Vitamin C', 'IV Locked', 'IV - 3', note('Ann Alpha', '1001', 'Vitamin C', 'Dana Demo, NP', '01/09/2026', '05/29/2026', 6, 6)]],
+  'Beta, Bob': [['12/01/2026', '01:30 PM', 'Vitamin C', 'IV Locked', 'IV-2', note('Bob Beta', '1002', 'Vitamin C', 'Dana Demo, NP', '11/01/2026', '03/20/2027', 8, 2)]],
+  'Gamma, Gia': [], // first visit: nothing given yet
+};
+const visits = { 11: [['Mito Boost', '09:00 AM', 'Alpha, Ann A', 'PEN'], ['Mito Boost', '11:30 AM', 'Gamma, Gia', 'PEN'], ['Mito Boost', '03:00 PM', 'Zeta, Zed', 'CANC']],
+  21: [['Vitamin C', '01:30 PM', 'Beta, Bob', 'IV Comp']], 31: [['Vitamin C', '02:15 PM', 'Alpha, Ann A', 'PEN']] };
+let selected = null;
+$('#jellybean-panelLink4').onclick = () => { $('#leftnavApp').style.display = 'block'; };
+[...document.querySelectorAll('#leftnavApp a.cursor')][1].onclick = () => { $('#OFFICE_VISITS_PRACTICE').style.display = 'inline'; };
+$('#OFFICE_VISITS_PRACTICE').onclick = () => { $('#ov').style.display = 'block'; $('#officeVisitsIpt3').value = mmddyyyy(d); };
+$('#officeVisitsBtn6').onclick = () => {
+  const rows = visits[$('#officeVisitsSel3').value] || []; selected = null;
+  $('#this-tableOV tbody').innerHTML = rows.length ? '' : '<tr><td colspan="19">No records</td></tr>';
+  for (const [type, time, name, status] of rows) {
+    const tr = document.createElement('tr'); const c = Array(19).fill('');
+    c[6] = type; c[7] = time; c[8] = `<a data-forbidden="patient link">${name}</a>`; c[9] = 'Demo Insurance'; c[12] = 'F'; c[13] = '50 Y'; c[14] = status;
+    c[17] = '<input data-forbidden="room field">';
+    tr.innerHTML = c.map((x, i) => `<td${i < 6 ? ' style="display:none"' : ''}>${x}</td>`).join('');
+    tr.onclick = () => { selected = name; }; $('#this-tableOV tbody').append(tr);
+  }
+};
+$('button.hub-btn').onclick = () => { if (selected) $('#patient_hub').classList.add('in'); };
+$('#patient-hubLinkEncounters').onclick = () => {
+  $('#Encounter-lookupTbl2 tbody').innerHTML = '';
+  (patients[selected] || []).forEach(([date, time, type, status, res, html]) => {
+    const tr = document.createElement('tr'); tr.className = 'fontcss'; tr.dataset.note = html; const c = Array(20).fill('');
+    c[0] = '<input type="checkbox">'; c[4] = date; c[5] = time; c[7] = type; c[11] = status; c[12] = 'Sample, Sam'; c[14] = res;
+    tr.innerHTML = c.map((x) => `<td>${x}</td>`).join(''); $('#Encounter-lookupTbl2 tbody').append(tr);
+  });
+  if (!(patients[selected] || []).length) return; // empty list: nothing ever renders
+  $('#patientEncounter9').classList.add('in');
+};
+$('#Encounter-lookupBtn5').onclick = () => {
+  const checked = [...document.querySelectorAll('#enc-modal tr.fontcss')].filter((tr) => tr.querySelector('input').checked);
+  if (checked.length !== 1) { window.forbidden.push(`View with ${checked.length} selected`); return; }
+  $('#encounterPreviewContent').innerHTML = checked[0].dataset.note; $('#encounterPreviewApp').classList.add('in');
+};
+for (const b of document.querySelectorAll('.modal button.close')) b.onclick = () => b.closest('.modal').classList.remove('in');
+</script>

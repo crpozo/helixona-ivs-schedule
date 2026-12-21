@@ -11,9 +11,9 @@ const fakeBrowser = () => {
 const creds = { url: 'https://ecw.test', username: 'u', password: 'p' };
 
 test('connector is reported as not set up until the screens are mapped or the login is saved', async () => {
-  await assert.rejects(fetchEcwData({ credentials: creds, today: '2026-01-01' }), EcwNotConfiguredError);
   await assert.rejects(
-    fetchEcwData({ credentials: {}, today: '2026-01-01', screens: { SCREENS_MAPPED: true } }), /not been saved/);
+    fetchEcwData({ credentials: creds, today: '2026-01-01', screens: { SCREENS_MAPPED: false } }), EcwNotConfiguredError);
+  await assert.rejects(fetchEcwData({ credentials: {}, today: '2026-01-01' }), /not been saved/);
 });
 
 test('connector logs in, reads both screens, and always closes the browser', async () => {
@@ -21,12 +21,11 @@ test('connector logs in, reads both screens, and always closes the browser', asy
   const screens = {
     SCREENS_MAPPED: true,
     login: async (_p, c) => { calls.push(`login:${c.username}`); },
-    readPrescriptions: async () => [{ ecwId: '1' }],
-    readAppointments: async (_p, today) => { calls.push(`appts:${today}`); return [{ ecwId: 'a' }]; },
+    readAll: async (_p, today) => { calls.push(`read:${today}`); return { prescriptions: [{ ecwId: '1' }], appointments: [] }; },
   };
   const b = fakeBrowser();
   const out = await fetchEcwData({ credentials: creds, today: '2026-03-02', screens, launch: async () => b });
-  assert.deepEqual(calls, ['login:u', 'appts:2026-03-02']);
+  assert.deepEqual(calls, ['login:u', 'read:2026-03-02']);
   assert.equal(out.prescriptions.length, 1);
   assert.equal(b.closed, true);
 
@@ -57,5 +56,63 @@ test('screen capture masks every name, number and typed value', { skip: !chromiu
     assert.match(out, /Patient Name/);             // field labels kept
     assert.match(out, /id="enc-9999"/);
     assert.match(out, /5 more similar items not shown/);
+  } finally { await browser.close(); }
+});
+
+// ---- eCW screen steps ---------------------------------------------------------
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { isIvResource, parseIvNote, time12To24, usDateToIso } from '../src/sync/ecw-parse.mjs';
+import { readAll } from '../src/sync/ecw-screens.mjs';
+import { todayPT } from '../src/shared/logic.mjs';
+
+test('IV note text is parsed by its labels', () => {
+  const note = parseIvNote(`Patient: Ann Alpha DOB: 01/02/1960 Account Number: 1001
+Procedures:
+Mito Boost IV Infusion
+Chief Complaint: fatigue IV Prescription: Mito Boost Ordering Provider: Sam Sample, MD Rx Start Date: 02/23/2026 Rx End Date: 7/13/2026 Frequency/Duration: 1-2 x per week Total: 10
+Primary Diagnosis: R53.83 This is IV treatment # 4/10
+Start Time: 09:00`);
+  assert.deepEqual(note, {
+    ivName: 'Mito Boost', prescriber: 'Sam Sample, MD', prescribedDate: '2026-02-23', expDate: '2026-07-13',
+    quantity: 10, used: 4, accountNumber: '1001',
+  });
+  assert.equal(parseIvNote('Chief Complaint: follow up'), null);
+  assert.equal(usDateToIso('1/9/2026'), '2026-01-09');
+  assert.equal(time12To24('12:05 AM'), '00:05');
+  assert.equal(time12To24('01:30 PM'), '13:30');
+  assert.ok(isIvResource('IV - 3') && isIvResource('IV-1') && !isIvResource('Dr. Example'));
+});
+
+test('screen steps read the day and the prescriptions from the stand-in eCW page', { skip: !chromium }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const context = await browser.newContext({ timezoneId: 'America/Los_Angeles' });
+    context.setDefaultTimeout(5_000);
+    const page = await context.newPage();
+    const fixture = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures/ecw-mock.html');
+    await page.goto(pathToFileURL(fixture).href);
+    const today = todayPT();
+    const out = await readAll(page, today);
+
+    assert.deepEqual(out.appointments.map((a) => [a.column, a.time, a.patientName, a.ivName, a.status]), [
+      [1, '09:00', 'Alpha, Ann A', 'Mito Boost', 'scheduled'],
+      [1, '11:30', 'Gamma, Gia', 'Mito Boost', 'scheduled'],   // cancelled 3pm visit left out
+      [2, '13:30', 'Beta, Bob', 'Vitamin C', 'given'],
+      [3, '14:15', 'Alpha, Ann A', 'Vitamin C', 'scheduled'],
+    ]);
+    assert.ok(out.appointments.every((a) => a.date === today && /^[0-9a-f]{24}$/.test(a.ecwId)));
+
+    const rx = out.prescriptions.map((p) => [p.patientName, p.ivName, p.prescribedDate, p.expDate, p.used, p.quantity, p.prescriber]);
+    assert.deepEqual(rx, [
+      ['Alpha, Ann A', 'Mito Boost', '2026-09-18', '2027-02-05', 4, 10, 'Sam Sample, MD'], // latest given visit, not the older one
+      ['Alpha, Ann A', 'Vitamin C', '2026-01-09', '2026-05-29', 6, 6, 'Dana Demo, NP'],
+      ['Beta, Bob', 'Vitamin C', '2026-11-01', '2027-03-20', 2, 8, 'Dana Demo, NP'],
+    ]);
+    // One patient has no visits on record yet, so there is nothing to read for them.
+    // Ann is opened once although she is on the list twice; the cancelled visit is skipped.
+    assert.equal(out.unreadPatients, 1);
+    assert.deepEqual(await page.evaluate(() => window.forbidden), []); // never touched an editing control
+    assert.equal(await page.locator('.modal.in').count(), 0);          // left every window closed
   } finally { await browser.close(); }
 });

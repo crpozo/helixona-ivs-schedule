@@ -18,43 +18,39 @@ A small website for tracking IV prescriptions and printing each day's IV appoint
 | Website, daily print sheet, manual entry | Working; tested locally |
 | AWS template (database, staff sign-in, 6 AM schedule) | Written and linted; **not yet deployed** |
 | eCW sync: headless browser, flow, merge | Built and tested (browser bundle starts; not yet run in AWS) |
-| eCW sync: the eCW screen steps | **Not built** – see below |
+| eCW sync: the eCW screen steps | Written from a description of the screens; **never run against eCW** – see below |
+
+### How the eCW sync works
+
+Each morning the job signs in to eCW (web, V12) with a headless browser and:
+
+1. Opens Practice → Office Visits → Resources and, for each of the resources `IV-1`, `IV-2` and
+   `IV - 3`, reads today's visits (time, patient, visit type, status). These become the three
+   columns of the daily sheet. Cancelled, no-show and rescheduled visits are left out.
+2. For every patient on that list, opens Hub → Encounters and, for each kind of IV, views the note
+   of the most recent visit where the IV was given (status `IV Locked` or `IV Comp`). From the note
+   it reads `IV Prescription`, `Ordering Provider`, `Rx Start Date`, `Rx End Date`, `Total` and
+   "This is IV treatment # n/total".
+
+So prescriptions are picked up patient by patient as they appear on the schedule; eCW has no screen
+listing every patient's IV prescriptions at once. A prescription whose first IV has not been given
+yet is not visible to the job until that first visit's note exists.
+
+The job is read-only. It never opens "View Orders" (eCW saves on its own when that window is used),
+never clicks patient-name links, the Room field or calendar appointments, and never logs web
+addresses or anything it reads.
 
 ### What the eCW connection still needs
 
-The sync signs in to eCW with an automated (headless) browser. The browser, the sign-in/read flow
-and the merge into the database are built and tested; the eCW-specific steps in
-`src/sync/ecw-screens.mjs` (which fields to type into, where to click, which cells to read) are not,
-because they have to be written against the real screens. Until then the 6 AM job runs, records
-"Reading the eCW screens has not been built yet", and the website shows that banner; records can be
-entered by hand in the meantime. To finish it we need:
-
-1. The practice's eCW web address and a dedicated login for this job. The login must not require a
-   texted or app code at sign-in, or the job cannot log in unattended.
-2. An outline of each screen, captured with the helper below.
-
-#### Capturing the eCW screens safely
-
-On a computer that can open eCW (Node 22+ installed):
-
-```bash
-npm install --no-save playwright
-```
-
-```bash
-npx playwright install chromium
-```
-
-```bash
-node scripts/ecw-capture.mjs https://<your eCW address>
-```
-
-A browser opens. Log in by hand, go to a screen, then type a name for it in the terminal and press
-Enter. Capture: the login page, the page after login, Patient Encounters (last page, showing IV
-prescriptions), one opened IV prescription, and the schedule with the IV 1 / IV 2 / IV 3 columns.
-Each capture is saved under `.data/ecw-capture/` with every letter and digit masked (names become
-`Xxxx Xxx`, dates `9/99/9999`); only column headings and field labels keep their wording. The
-password is never recorded. Look the files over before sharing them.
+- **The login page has not been seen.** `login()` in `src/sync/ecw-screens.mjs` is a best guess
+  (user name, then password). It must be checked on a first supervised run.
+- **Nothing has run against eCW itself.** The steps were written from a written description of the
+  screens and pass against a stand-in page (`test/fixtures/ecw-mock.html`) built from that same
+  description. Expect adjustments on the first real run; `scripts/ecw-capture.mjs` can capture a
+  masked outline of any screen that behaves differently.
+- **A dedicated eCW login** that does not ask for a texted or app code at sign-in, saved in the eCW
+  secret together with the eCW address.
+- Only one IV note was examined (Mito Boost). Other IVs are assumed to use the same labels.
 
 ## Run locally
 
@@ -86,7 +82,7 @@ After deploying:
    aws cognito-idp admin-create-user --user-pool-id <UserPoolId> --username <staff email>
    ```
 
-2. When the eCW screen steps exist, save the eCW address and login in the secret shown as
+2. Save the eCW address and login in the secret shown as
    `EcwSecretArn` (JSON keys `url`, `username`, `password`). Never put them in this repository.
 
 3. To run the sync on demand:
@@ -108,7 +104,7 @@ fictional.
 ```
 src/shared/   business rules (status, matching, validation) and storage
 src/web/      website: routing, pages, sign-in
-src/sync/     6 AM job: headless browser, eCW screen steps (not mapped yet), merge into the database
+src/sync/     6 AM job: headless browser, eCW screen steps, merge into the database
 scripts/      local dev server, build, deploy, eCW screen capture
 template.yaml AWS resources
 ```
