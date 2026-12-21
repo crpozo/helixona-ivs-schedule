@@ -79,7 +79,7 @@ The site has no accounts of its own. It uses the shared Helixona login (the `hel
 user pool, the same account people use for the other Helixona systems). The deploy script registers
 the site there as the app client `helixona-ivs` and creates the access group `iv-schedule`.
 
-A person can open the site if they are in the `admin` or `iv-schedule` group. To give someone access:
+A person can open the site if they are in the `admin`, `staff` or `iv-schedule` group. To give access to someone outside those groups:
 
 ```bash
 aws cognito-idp admin-add-user-to-group --region us-east-1 --user-pool-id <shared pool id> --username <their login email> --group-name iv-schedule

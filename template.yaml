@@ -11,7 +11,7 @@ Parameters:
     Description: App client id of this site in the shared Helixona user pool (created by scripts/deploy.sh).
   AllowedGroups:
     Type: String
-    Default: admin,iv-schedule
+    Default: admin,staff,iv-schedule
     Description: Groups of the shared login that may open this site (comma separated).
 
 Globals:
