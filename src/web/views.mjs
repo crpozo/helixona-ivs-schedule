@@ -10,7 +10,7 @@ const displayName = (s) => esc(String(s ?? '').replace(/,?\s*\([^)]*(?:\.\.\.|�
 
 /** Links to the PDF copies of the eCW notes a prescription was read from. */
 const noteLinks = (rx) => (rx?.notes ?? []).map((n, i) =>
-  `<a href="/rx/note?id=${encodeURIComponent(rx.id)}&amp;n=${i}" target="_blank" rel="noopener">PDF ${fmtDate(n.date)}</a>`).join(' ');
+  `<a href="/rx/note?id=${encodeURIComponent(rx.id)}&amp;n=${i}" target="_blank" rel="noopener">${n.kind === 'fu' ? 'F/U' : 'PDF'} ${fmtDate(n.date)}</a>`).join(' ');
 
 const tag = (status) => `<span class="tag ${status}">${esc(STATUS_LABEL[status] ?? 'No Rx')}</span>`;
 
@@ -74,10 +74,10 @@ export function rxListPage({ prescriptions, today }) {
     const search = esc(norm(`${rx.patientName} ${rx.ivName} ${rx.prescriber} ${STATUS_LABEL[status]}`));
     return `<tr class="${first ? 'first' : ''}" data-search="${search}">
 <td class="patient">${displayName(rx.patientName)}</td>
-<td data-label="IV Rx">${esc(rx.ivName)}</td>
+<td data-label="IV Rx"><span>${esc(rx.ivName)}${rx.nameFrom === 'contents' ? ' <span class="muted small">name blank in F/U note; contains NAD</span>' : ''}</span></td>
 <td data-label="Prescribed" class="num">${fmtDate(rx.prescribedDate)}</td>
 <td data-label="Expires" class="num exp ${status === 'expired' ? 'expired' : ''}">${fmtDate(rx.expDate)}</td>
-<td data-label="IVs given" class="num">${rx.usedUnknown ? (rx.visitCount ? `About ${Number(rx.visitCount)} given <span class="muted small">counted from eCW visits</span>` : '<span class="muted" title="The eCW notes have no treatment number">Not recorded in eCW</span>') : `${qty ? `${used} of ${qty}` : `${used} given`}${rx.usedAsOf ? ` <span class="muted small">as of ${fmtDate(rx.usedAsOf)}</span>` : ''}`}</td>
+<td data-label="IVs given" class="num">${rx.usedUnknown ? (rx.visitCount ? `About ${Number(rx.visitCount)}${qty ? ` of ${qty}` : ''} given <span class="muted small">counted from eCW visits</span>` : '<span class="muted" title="The eCW notes have no treatment number">Not recorded in eCW</span>' + (qty ? ` <span class="muted small">(total ${qty})</span>` : '')) : `${qty ? `${used} of ${qty}` : `${used} given`}${rx.usedAsOf ? ` <span class="muted small">as of ${fmtDate(rx.usedAsOf)}</span>` : ''}`}</td>
 <td data-label="Prescribed by">${esc(rx.prescriber)}</td>
 <td class="status">${tag(status)}</td>
 <td data-label="Remarks">${esc(rx.remarks)}</td>
@@ -142,7 +142,7 @@ ${d.rx ? `<div class="small muted">Rx ${fmtDate(d.rx.prescribedDate)} – ${fmtD
 ${d.warning ? `<div class="warnline">⚠ ${esc(d.warning)}</div>` : ''}
 ${appt.notes ? `<div class="small">${esc(appt.notes)}</div>` : ''}
 <div class="acts no-print">
-${d.rx?.notes?.length ? `<a href="/rx/note?id=${encodeURIComponent(d.rx.id)}&amp;n=0" target="_blank" rel="noopener">eCW note (PDF)</a>` : ''}
+${d.rx?.notes?.length ? `<a href="/rx/note?id=${encodeURIComponent(d.rx.id)}&amp;n=0" target="_blank" rel="noopener">eCW ${d.rx.notes[0].kind === 'fu' ? 'F/U order' : 'note'} (PDF)</a>` : ''}
 <form class="inline" method="post" action="/appt/${given ? 'ungiven' : 'given'}">${hidden}<button class="link" type="submit">${given ? 'Undo given' : 'Mark as given'}</button></form>
 <form class="inline" method="post" action="/appt/delete" data-confirm="Remove this appointment?">${hidden}<button class="link danger" type="submit">Remove</button></form>
 </div>

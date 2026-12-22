@@ -1,5 +1,6 @@
 // Pure text handling for what the eCW screens show. No browser here, so it is easy to test.
 import { createHash } from 'node:crypto';
+import { addDays, canonIv } from '../shared/logic.mjs';
 
 // Labels that appear in an IV encounter note. A value runs from its label to the next label.
 const NOTE_LABELS = [
@@ -88,3 +89,45 @@ export const isCancelledStatus = (s) => /^(CANC|N\/S|R\/S)/i.test(String(s || ''
 /** Stable id that does not reveal what it was made from. */
 export const stableId = (...parts) =>
   createHash('sha256').update(parts.map((p) => String(p).trim().toLowerCase()).join('|')).digest('hex').slice(0, 24);
+
+/** Header fields shared by every kind of note. */
+export const noteHeader = (text) => {
+  const t = String(text || '').replace(/\u00a0/g, ' ');
+  return { patient: field(t, 'Patient'), accountNumber: field(t, 'Account Number') };
+};
+
+/**
+ * IV orders written in a provider's follow-up note. This is where a prescription is started or
+ * renewed, often before any IV note mentions it. Each is a block like:
+ *   IV Prescription: Mito Boost Rx          (the name is often left blank)
+ *   IV infusion of Nicotinamide Adenine Dinucleotide (NAD) ...
+ *   IV Rx Start Date: 12/07/2026
+ *   Duration: 20 weeks                      (the end date is not written: start + weeks)
+ *   Total number of IVs: 60
+ * `nameFrom`: 'note', 'contents' (blank name, but it contains NAD, as Mito Boost does) or 'none'.
+ */
+export function parseIvOrders(text) {
+  const blocks = String(text || '').replace(/\u00a0/g, ' ').split(/IV Prescription[ \t]*:/i).slice(1);
+  const orders = [];
+  for (const raw of blocks) {
+    const block = raw.split(/\n\s*_{10,}/)[0];
+    const prescribedDate = usDateToIso(/IV\s*Rx\s*Start\s*Date\s*:\s*([\d/-]+)/i.exec(block)?.[1]);
+    const weeks = Number(/Duration\s*:\s*(\d{1,3})\s*w(?:ee)?ks?/i.exec(block)?.[1]);
+    if (!prescribedDate || !weeks) continue;
+    const written = canonIv(block.split('\n')[0]);
+    const hasNad = /\bNAD\b/.test(block);
+    orders.push({
+      ivName: written || (hasNad ? 'Mito Boost' : 'IV not named in note'),
+      nameFrom: written ? 'note' : hasNad ? 'contents' : 'none',
+      prescribedDate,
+      expDate: addDays(prescribedDate, weeks * 7),
+      quantity: Number(/Total\s+number\s+of\s+IVs\s*:\s*(\d+)/i.exec(block)?.[1]) || 0,
+      text: `IV Prescription:${block}`.trim(),
+    });
+  }
+  return orders;
+}
+
+/** Visits where a provider writes or renews orders (not IVs, vitals, calls or devices). */
+export const isProviderVisit = (type) =>
+  /\bF\/?U\b|\bFUP\b|follow|\bNP\b|TOCPT|telemed/i.test(type || '') && !/MEAD|web/i.test(type || '');

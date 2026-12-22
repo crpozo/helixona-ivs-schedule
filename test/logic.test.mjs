@@ -69,3 +69,14 @@ test('an unread patient is never reported as having no prescription', () => {
   assert.match(describeAppt({ ...appt, rxRead: false }, []).warning, /could not be read/);
   assert.equal(describeAppt({ ...appt, rxRead: true }, [rx()]).warning, 'No Flow 25 prescription found in recent eCW notes (current Rx: Mito Boost)');
 });
+
+test('a renewal in a follow-up note clears the expired flag; an unnamed one is only pointed out', () => {
+  const appt = { date: '2026-12-21', patientName: 'Pat One', ivName: 'Mito Boost' };
+  const old = rx({ expDate: '2026-12-09' });
+  const renewed = rx({ id: 'n', prescribedDate: '2026-12-07', expDate: '2027-04-26', quantity: 60, used: 0, usedUnknown: true, visitCount: 1 });
+  assert.match(describeAppt(appt, [old]).warning, /expired 12\/9\/2026/);
+  assert.equal(describeAppt(appt, [old, renewed]).warning, '');
+  assert.equal(describeAppt(appt, [old, renewed]).rx.id, 'n');
+  const unnamed = { ...renewed, ivName: 'IV not named in note', nameFrom: 'none' };
+  assert.match(describeAppt(appt, [old, unnamed]).warning, /expired 12\/9\/2026\. A newer Rx \(12\/7\/2026/);
+});

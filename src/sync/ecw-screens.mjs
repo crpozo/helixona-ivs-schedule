@@ -8,12 +8,12 @@
 //   - read only: never type into or click anything that edits (Room field, patient-name links,
 //     calendar appointments, "View Orders" - opening that window makes eCW save by itself);
 //   - never log URLs (eCW puts patient details in some of them) or anything read from a screen.
-import { addDays, isNonInfusion } from '../shared/logic.mjs';
+import { addDays, canonIv, isNonInfusion } from '../shared/logic.mjs';
 import { fmtDate } from '../shared/logic.mjs';
 import { EcwError } from './ecw.mjs';
-import { copyVisibleNote, pdfMaker } from './note-pdf.mjs';
+import { copyVisibleNote, orderHtml, pdfMaker } from './note-pdf.mjs';
 import {
-  isAdministeredStatus, isCancelledStatus, isGivenStatus, isIvResource, nameMatch, parseIvNote, stableId, time12To24, usDateToIso,
+  isAdministeredStatus, isCancelledStatus, isGivenStatus, isIvResource, isProviderVisit, nameMatch, noteHeader, parseIvNote, parseIvOrders, stableId, time12To24, usDateToIso,
 } from './ecw-parse.mjs';
 
 export const SCREENS_MAPPED = true;
@@ -23,7 +23,7 @@ const squash = (s) => String(s || '').replace(/\s+/g, '').toLowerCase();
 
 // Column positions (0-based) in the two eCW tables.
 const OV = { visitType: 6, time: 7, patient: 8, status: 14 };
-const ENC = { date: 4, type: 7, status: 11, resource: 14 };
+const ENC = { date: 4, type: 7, status: 11, provider: 12, resource: 14 };
 
 const settle = async (page) => {
   await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {});
@@ -156,6 +156,11 @@ async function showResource(page, label, today) {
   if (shown && shown !== today) throw new Error('eCW Office Visits is not showing today\'s date');
 }
 
+async function previousDay(page) {
+  await page.locator('#officeVisitsLink9').locator('i, img, span').first().click(); // the icon, not the link
+  await steady(page, '#officeVisitListWrapper');
+}
+
 const readRows = (page, selector) =>
   page.locator(selector).evaluateAll((trs) => trs.map((tr) => [...tr.children].map((td) => td.innerText.trim())));
 
@@ -180,6 +185,8 @@ const MAX_NOTES_OTHER_IV = 2;
 // IVs the patient is not here for today and has not had for this long are skipped: prescriptions
 // run about 140 days, so theirs has expired, and reading them all does not fit in the time limit.
 const RECENT_DAYS = 180;
+// Provider visits opened per patient to look for started or renewed prescriptions.
+const MAX_PROVIDER_NOTES = 3;
 
 /** Opens Hub -> Encounters for a row of Office Visits. Returns its rows, newest first. */
 async function openEncounters(page, rowIndex, at) {
@@ -266,7 +273,7 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
       }
     }
     if (!rx) { if (isToday(key)) problem('todays-iv:notes-have-no-rx-dates'); continue; }
-    const ecwId = stableId(rx.accountNumber || patientName, rx.type, rx.prescribedDate);
+    const ecwId = stableId(rx.accountNumber || patientName, canonIv(rx.type), rx.prescribedDate);
     const notes = [];
     for (const { html, date } of savePdf ? sources : []) {
       try {
@@ -286,6 +293,48 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
       visitCount: visits.filter((v) => v.administered && v.date >= rx.prescribedDate).length,
     });
   }
+
+  // Orders in the provider's own notes. These start or renew a prescription, and the IV notes can
+  // keep showing the old dates for a while. Past, non-pending visits only, newest first.
+  at('provider-notes');
+  const providerVisits = rows.map((cells, dom) => ({ cells, dom, date: cells.length === 20 ? usDateToIso(cells[ENC.date]) : '' }))
+    .filter((v) => v.date && v.date <= today && v.date >= addDays(today, -RECENT_DAYS) && isProviderVisit(v.cells[ENC.type])
+      && !isIvResource(v.cells[ENC.resource]) && !isCancelledStatus(v.cells[ENC.status]) && !/^PEN$/i.test(v.cells[ENC.status]));
+  const seenOrders = new Set();
+  for (const v of providerVisits.slice(0, MAX_PROVIDER_NOTES)) {
+    const { header, orders } = await withNote(page, v.dom, async (content) => {
+      const text = await content.innerText();
+      return { header: noteHeader(text), orders: parseIvOrders(text) };
+    });
+    const match = nameMatch(patientName, header.patient);
+    if (match !== 'same') { at(`wrong-patient:${match}`); throw new Error('note is not for this patient'); }
+    for (const [i, o] of orders.entries()) {
+      const id = stableId(header.accountNumber || patientName, o.ivName, o.prescribedDate, ...(o.nameFrom === 'none' ? [i] : []));
+      if (seenOrders.has(id)) continue; // the same order copied forward into an older note
+      seenOrders.add(id);
+      const copies = [];
+      if (savePdf) {
+        try {
+          // Only the order itself is kept, not the rest of the provider's note.
+          copies.push({ key: await savePdf(id, o.text, v.date, 'fu'), date: v.date, kind: 'fu' });
+        } catch { problem('pdf-not-saved'); }
+      }
+      const known = found.find((f) => f.ecwId === id);
+      if (known) { // already read from an IV note: the provider's order decides the end date
+        known.expDate = o.expDate;
+        known.prescriber ||= v.cells[ENC.provider];
+        known.notes.push(...copies);
+        continue;
+      }
+      const given = [...byIv.values()].flat().filter((x) => x.administered && x.date >= o.prescribedDate && canonIv(x.type) === o.ivName);
+      found.push({
+        ecwId: id, notes: copies, patientName, ivName: o.ivName, nameFrom: o.nameFrom,
+        prescribedDate: o.prescribedDate, expDate: o.expDate, prescriber: v.cells[ENC.provider],
+        quantity: o.quantity, used: 0, usedUnknown: true, usedAsOf: '', visitCount: given.length,
+      });
+      problem(`order-from-provider-note:name-from-${o.nameFrom}`);
+    }
+  }
   return found;
 }
 
@@ -293,11 +342,16 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
  * Today's appointments on IV-1 / IV-2 / IV - 3, plus the current IV prescriptions of every
  * patient on that list. `budgetMs` leaves room to finish inside the job's 15-minute limit.
  * `only`: one IV column (1-3), so three runs can share the day; by default all of them.
+ * `daysBack`: with `today` set to that earlier date, re-reads a past day's patients.
  * `saveNote(key, pdf)`: where to keep PDF copies of the notes the prescriptions were read from.
  * Each appointment carries `rxRead`: whether that patient's prescriptions could be read, so the
  * site never presents "could not read" as "has no prescription".
  */
-export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTimeoutMs = 20_000, only, saveNote } = {}) {
+export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTimeoutMs = 20_000, only, saveNote, daysBack = 0 } = {}) {
+  const openDay = async () => {
+    await openOfficeVisits(page);
+    for (let i = 0; i < daysBack; i++) await previousDay(page);
+  };
   answerMs = answerTimeoutMs;
   const started = Date.now();
   const appointments = [];
@@ -307,7 +361,7 @@ export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTim
   const problem = (step) => { problems[step] = (problems[step] || 0) + 1; };
   const seenIds = new Map();
 
-  await openOfficeVisits(page);
+  await openDay();
   // The whole day's schedule first: it is quick, and the sheet needs it even if time runs out.
   for (const { label, column } of IV_RESOURCES) {
     await showResource(page, label, today);
@@ -328,9 +382,10 @@ export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTim
   }
 
   const pdf = saveNote ? await pdfMaker(page.context().browser()) : null;
-  const savePdf = pdf && (async (ecwId, html, date) => {
-    const key = `notes/${ecwId}/${date}.pdf`;
-    await saveNote(key, await pdf.make(html, { visitDate: fmtDate(date), capturedAt: fmtDate(today) }));
+  const savePdf = pdf && (async (ecwId, content, date, kind) => {
+    const key = `notes/${ecwId}/${date}${kind ? `-${kind}` : ''}.pdf`;
+    const html = kind === 'fu' ? orderHtml(content) : content;
+    await saveNote(key, await pdf.make(html, { part: kind === 'fu' ? 'IV order in the provider’s note' : 'note', visitDate: fmtDate(date), capturedAt: fmtDate(today) }));
     return key;
   });
   const mine = appointments.filter((a) => !only || a.column === only);
@@ -360,7 +415,7 @@ export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTim
     if (!(await closePatientWindows(page))) {
       await page.reload({ waitUntil: 'domcontentloaded' });
       await page.locator('#jellybean-panelLink4').waitFor({ timeout: 120_000 });
-      await openOfficeVisits(page);
+      await openDay();
     }
   }
   await pdf?.close();
@@ -379,10 +434,7 @@ export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTim
  */
 export async function probeFollowUps(page, today, { column = 3, daysBack = 0, patients = 12 } = {}) {
   await openOfficeVisits(page);
-  for (let i = 0; i < daysBack; i++) {
-    await page.locator('#officeVisitsLink9').locator('i, img, span').first().click();
-    await steady(page, '#officeVisitListWrapper');
-  }
+  for (let i = 0; i < daysBack; i++) await previousDay(page);
   const day = addDays(today, -daysBack);
   const { label } = IV_RESOURCES.find((r) => r.column === column);
   const raw = [];

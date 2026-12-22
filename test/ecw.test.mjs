@@ -117,17 +117,25 @@ test('screen steps read the day and the prescriptions from the stand-in eCW page
       // Newest note (still "IV in sess", new format) says tbd; the number comes from the previous
       // note of the same prescription (old format), with its date. The cancelled visit, the lab
       // draw and the earlier prescription's 43/60 are not used.
-      ['Alpha, Ann A', 'Mito Boost', '2026-09-18', '2027-02-05', 35, 60, false, '2026-11-30', ''],
+      ['Alpha, Ann A', 'Mito Boost', '2026-09-18', '2027-02-05', 35, 60, false, '2026-11-30', 'Sample, Sam'],
       ['Alpha, Ann A', 'MegaC 75g', '2026-01-09', '2026-05-29', 6, 6, false, '2026-06-01', 'Dana Demo, NP'],
+      // Renewed in a follow-up note on 12/8, which no IV note shows yet: 20 weeks from the start date.
+      // One order has no name but contains NAD; the other gives no clue, so it is not guessed.
+      ['Alpha, Ann A', 'Mito Boost', '2026-12-07', '2027-04-26', 0, 60, true, '', 'Sample, Sam'],
+      ['Alpha, Ann A', 'IV not named in note', '2026-12-07', '2027-04-26', 0, 60, true, '', 'Sample, Sam'],
       // Newest note has no end date and "NEED RX": dates from the visit left in ARR, number from the one before.
       ['Beta, Bob', 'MegaC 75g', '2026-11-01', '2027-03-20', 2, 8, false, '2026-11-24', 'Dana Demo, NP'],
     ]);
     // Cross-check count for Ann's Mito Boost: the in-session visit and the 11/30 one (not the cancelled one).
-    assert.deepEqual(out.prescriptions.map((p) => p.visitCount), [2, 1, 2]);
+    assert.deepEqual(out.prescriptions.map((p) => p.visitCount), [2, 1, 1, 0, 2]);
+    assert.deepEqual(out.prescriptions.map((p) => p.nameFrom ?? ''), ['', '', 'contents', 'none', '']);
     // Gia's only visit has not happened yet, so there is no note to read: nothing found, no failure.
     assert.equal(out.unreadPatients, 0);
     // Gia's Flow 10 and Bob's Flow 25 have never been given before.
-    assert.deepEqual(out.problems, { 'read-but-no-prescription': 1, 'todays-iv:never-given-before': 2 });
+    assert.deepEqual(out.problems, {
+      'read-but-no-prescription': 1, 'todays-iv:never-given-before': 2,
+      'order-from-provider-note:name-from-contents': 1, 'order-from-provider-note:name-from-none': 1,
+    });
     assert.deepEqual(out.appointments.map((a) => a.rxRead), [null, true, true, true, true, true]);
 
     // One column only, keeping PDF copies of the notes used.
@@ -137,7 +145,7 @@ test('screen steps read the day and the prescriptions from the stand-in eCW page
     assert.deepEqual(one.covered, { date: today, columns: [1] });
     assert.ok(one.appointments.length === 3 && one.appointments.every((a) => a.column === 1));
     const ann = one.prescriptions.find((p) => p.ivName === 'Mito Boost');
-    assert.deepEqual(ann.notes.map((n) => n.date), ['2026-12-14', '2026-11-30']); // dates note, then number note
+    assert.deepEqual(ann.notes.map((n) => n.date), ['2026-12-14', '2026-11-30', '2026-12-08']); // dates note, number note, provider's order
     for (const n of ann.notes) assert.equal(Buffer.from(pdfs.get(n.key)).subarray(0, 5).toString(), '%PDF-');
     if (process.env.KEEP_PDF) (await import('node:fs')).writeFileSync(process.env.KEEP_PDF, pdfs.get(ann.notes[1].key));
     assert.equal(one.problems['pdf-not-saved'], undefined);

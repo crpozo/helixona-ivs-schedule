@@ -71,18 +71,37 @@ export const STATUS_LABEL = {
 };
 
 /**
+ * One spelling for the names used in notes and on the schedule: "Modified Mito Boost Rx" ->
+ * "Mito Boost", "Foundational Flow 25g" -> "Flow 25", "Mega C 75 g" -> "MegaC 75g".
+ */
+export function canonIv(name) {
+  const s = String(name ?? '').replace(/\bI?V?\s*Rx\b/gi, ' ').replace(/[_*:]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (/mito\s*boost/i.test(s) && !/mini/i.test(s)) return 'Mito Boost';
+  const dose = /(\d+)\s*g?\b/i.exec(s)?.[1];
+  if (/\bflow\b/i.test(s)) return dose ? `Flow ${dose}` : 'Flow';
+  if (/mega\s*c\b/i.test(s)) return dose ? `MegaC ${dose}g` : 'MegaC';
+  return s;
+}
+
+/** Same IV? An order written without a dose ("Flow") covers every dose of that IV. */
+export function sameIv(scheduled, prescribed) {
+  const [a, b] = [norm(canonIv(scheduled)), norm(canonIv(prescribed))];
+  return a === b || (['flow', 'megac'].includes(b) && a.startsWith(`${b} `));
+}
+
+/**
  * Find the prescription that covers an appointment (same patient + same IV).
  * Prefers one that is usable on the appointment date; otherwise returns the most
  * recent one so the sheet can show *why* it is not valid (expired / used up).
  */
 export function matchRx(appt, prescriptions) {
   const candidates = prescriptions.filter(
-    (rx) => norm(rx.patientName) === norm(appt.patientName) && norm(rx.ivName) === norm(appt.ivName),
+    (rx) => norm(rx.patientName) === norm(appt.patientName) && sameIv(appt.ivName, rx.ivName),
   );
   if (!candidates.length) return null;
   const usable = candidates
     .filter((rx) => ['active', 'expiring'].includes(rxStatus(rx, appt.date)))
-    .sort((a, b) => (a.expDate || '').localeCompare(b.expDate || '')); // use the one expiring first
+    .sort((a, b) => (b.prescribedDate || '').localeCompare(a.prescribedDate || '')); // a renewal replaces the one before it
   if (usable.length) return usable[0];
   return candidates.sort((a, b) => (b.expDate || '').localeCompare(a.expDate || ''))[0];
 }
@@ -119,11 +138,17 @@ export function describeAppt(appt, prescriptions) {
   // say so instead of guessing which number today is.
   const asOf = rx.usedAsOf && rx.usedAsOf < appt.date && !given
     ? `Last recorded: IV ${used}${qty ? ` of ${qty}` : ''} on ${fmtDate(rx.usedAsOf)}` : '';
-  const counted = rx.usedUnknown && rx.visitCount ? `About ${rx.visitCount} given so far (counted from eCW visits)` : '';
+  const counted = rx.usedUnknown && rx.visitCount ? `About ${rx.visitCount}${qty ? ` of ${qty}` : ''} given so far (counted from eCW visits)` : '';
   const dose = asOf || counted || (rx.usedUnknown ? '' : qty ? `IV ${Math.max(n, 1)} of ${qty}` : `IV #${Math.max(n, 1)}`);
   let warning = '';
   if (!given) {
-    if (status === 'expired') warning = `Rx expired ${fmtDate(rx.expDate)}`;
+    if (status === 'expired') {
+      warning = `Rx expired ${fmtDate(rx.expDate)}`;
+      // A newer order that could be its renewal, but whose note does not clearly say for which IV.
+      const newer = prescriptions.find((r) => r.nameFrom === 'none' && r.prescribedDate > rx.prescribedDate
+        && norm(r.patientName) === norm(appt.patientName) && ['active', 'expiring'].includes(rxStatus(r, appt.date)));
+      if (newer) warning += `. A newer Rx (${fmtDate(newer.prescribedDate)} – ${fmtDate(newer.expDate)}) does not name its IV: check the F/U note`;
+    }
     else if (status === 'completed') warning = `All ${qty} prescribed IVs already given`;
     else if (status === 'pending') warning = `Rx starts ${fmtDate(rx.prescribedDate)}`;
   }

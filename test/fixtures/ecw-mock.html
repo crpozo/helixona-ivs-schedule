@@ -41,12 +41,15 @@ const oldNote = (pt, acct, iv, who, start, end, total, n) => `<div class="dynami
  <span class="disabled-content"><b>Rx Start Date:</b></span><span> ${start} </span><span class="disabled-content"><b>Rx End Date:</b></span><span> ${end} </span>
  <span class="disabled-content"><b>Frequency/Duration:</b></span><span> 1-2 x per week </span><span class="disabled-content"><b>Total:</b></span><span> ${total} </span><br>
  <span class="disabled-content"><b>Primary Diagnosis:</b></span><span> R53.83 </span><span>This is IV treatment # ${n}/${total}</span></div>`;
+const line = '_'.repeat(60);
+const fu = (pt, acct, orders) => `<div>Patient: ${pt} DOB: 01/02/1960 Account Number: ${acct}</div><div>Therapies prescribed:</div><div>**Continue IVRx: Mito Boost</div>` + orders.map(([name, what, start]) =>
+  [line, `IV Prescription: ${name}`, what, 'Glutathione: NO GSH', `IV Rx Start Date: ${start}`, 'Duration: 20 weeks', 'Number of IVs per week: 1-3 x per week', 'Total number of IVs: 60', 'Other: _', line].map((l) => `<div>${l}</div>`).join('')).join('');
 // enc: [date, time, type, status, resource, noteHtml]
 const patients = {
   'Alpha, Ann A': [['12/28/2099', '09:00 AM', 'Mito Boost', 'PEN', 'IV-1', ''],
     ['12/14/2026', '09:00 AM', 'Mito Boost', 'IV in sess', 'IV-1', note('Ann Alpha', '1001', 'Mito Boost', '', '09/18/2026', '02/05/2027', 0, 'tbd')],
     ['12/07/2026', '08:00 AM', 'Lab Draw', 'IV Comp', 'IV-1', ''],
-    ['12/01/2026', '10:00 AM', 'Follow Up', 'CHK', '', ''],
+    ['12/08/2026', '10:00 AM', 'F/U', 'CHK', '', fu('Ann Alpha', '1001', [['', 'IV infusion of Nicotinamide Adenine Dinucleotide (NAD) 20mg/mL', '12/07/2026'], ['', 'IV infusion Sterile water with Ascorbic Acid', '12/07/2026'], ['Mito Boost Rx', 'IV infusion of NAD', '09/18/2026']])],
     ['11/30/2026', '09:00 AM', 'Mito Boost', 'IV Locked', 'IV-2', oldNote('Ann Alpha', '1001', 'Mito Boost', 'Sam Sample, MD', '9/18/2026', '2/5/2027', 60, 35)],
     ['11/20/2026', '09:00 AM', 'Mito Boost', 'CANC', 'IV-2', ''],
     ['07/01/2026', '09:00 AM', 'Mito Boost', 'IV Locked', 'IV-2', oldNote('Ann Alpha', '1001', 'Mito Boost', 'Sam Sample, MD', '2/23/2026', '7/13/2026', 60, 43)],
