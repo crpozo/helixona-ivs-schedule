@@ -4,10 +4,11 @@ import { describeAppt, isIsoDate, parseAppt, parseRx, todayPT } from '../shared/
 import { CSS, JS } from './assets.mjs';
 import * as auth from './auth.mjs';
 import * as views from './views.mjs';
+import { handleLogin, loginAsset, LOGIN_CSS } from './login.mjs';
 
 const SECURITY_HEADERS = {
   'cache-control': 'no-store',
-  'content-security-policy': "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+  'content-security-policy': "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self'; font-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'same-origin',
   'strict-transport-security': 'max-age=31536000',
@@ -44,49 +45,38 @@ export async function handle(event) {
   const path = event.rawPath || '/';
   const query = Object.fromEntries(new URLSearchParams(event.rawQueryString || ''));
   // Plain http is only ever used by the local dev server.
-  const proto = auth.authDisabled() ? event.headers?.['x-forwarded-proto'] || 'https' : 'https';
+  const proto = process.env.AWS_LAMBDA_FUNCTION_NAME ? 'https' : event.headers?.['x-forwarded-proto'] || 'https';
   const baseUrl = `${proto}://${event.requestContext?.domainName || event.headers?.host}`;
   const cookies = parseCookies(event);
 
   if (path === '/app.css') return asset(CSS, 'text/css; charset=utf-8');
   if (path === '/app.js') return asset(JS, 'text/javascript; charset=utf-8');
-  if (path === '/signed-out') {
-    return html(views.simplePage('Signed out', '<h2>You are signed out</h2><p><a class="btn primary" href="/login">Sign in</a></p>'));
-  }
+  if (path === '/login.css') return asset(LOGIN_CSS, 'text/css; charset=utf-8');
+  const file = loginAsset(path);
+  if (file) return file;
 
-  // ---- sign-in ----
-  let user;
-  if (auth.authDisabled()) {
-    user = { email: 'local-dev' };
-  } else {
-    const cfg = await auth.getAuthConfig();
-    if (path === '/login') {
-      const { location, cookies: set } = auth.startLogin(cfg, baseUrl);
-      return redirect(location, set);
-    }
-    if (path === '/auth/callback') {
-      const who = await auth.finishLogin(cfg, baseUrl, { code: query.code, state: query.state, oauthCookie: cookies.oauth });
-      if (!who) return html(views.simplePage('Sign-in failed', '<h2>Sign-in did not complete</h2><p><a class="btn primary" href="/login">Try again</a></p>'), 401);
-      if (!auth.isAllowed(cfg, who)) {
-        console.log(JSON.stringify({ audit: true, user: who.email, action: 'login.denied' }));
-        return html(views.simplePage('No access', `<h2>Your account does not have access to the IV Schedule</h2>
-<p>You signed in correctly, but this system has not been enabled for your account. Ask an administrator to add you to the IV Schedule group.</p>
-<p><a class="btn" href="/logout">Sign out</a></p>`), 403);
-      }
-      console.log(JSON.stringify({ audit: true, user: who.email, action: 'login' }));
-      return redirect('/day', [auth.cookie('session', auth.makeSession(who, cfg.sessionSecret), 8 * 3600), auth.cookie('oauth', '', 0)]);
-    }
-    if (path === '/logout') return redirect(auth.logoutUrl(cfg, baseUrl), [auth.cookie('session', '', 0)]);
-    user = auth.readSession(cookies.session, cfg.sessionSecret);
-    if (!user) return method === 'GET' ? redirect('/login') : html(views.simplePage('Signed out', '<p>Your session ended. <a href="/login">Sign in again</a>.</p>'), 401);
-  }
-
-  // ---- cross-site request protection for anything that changes data ----
+  // ---- cross-site request protection for anything that changes data or signs in ----
   if (method !== 'GET' && method !== 'HEAD') {
     const origin = event.headers?.origin;
     if (method !== 'POST' || !origin || origin !== baseUrl) {
       return html(views.simplePage('Not allowed', '<p>That request was not accepted.</p>'), 403);
     }
+  }
+
+  // ---- sign-in (the shared Helixona login) ----
+  let user;
+  if (auth.authDisabled()) {
+    user = { email: 'local-dev' };
+  } else {
+    const cfg = await auth.getAuthConfig();
+    if (path === '/logout') return redirect('/login', [auth.cookie('session', '', 0)]);
+    if (path === '/login' || path.startsWith('/login/')) {
+      const form = method === 'POST' ? parseForm(event) : {};
+      const out = await handleLogin({ method, path, form, cfg, respond: { html, redirect } });
+      if (out) return out;
+    }
+    user = auth.readSession(cookies.session, cfg.sessionSecret);
+    if (!user) return redirect('/login');
   }
 
   const store = await getStore();

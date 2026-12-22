@@ -3,12 +3,15 @@ Transform: AWS::Serverless-2016-10-31
 Description: Helixona IV schedule - website, database and the 6am eCW sync (sign-in uses the shared Helixona login).
 
 Parameters:
-  LoginDomain:
+  LoginPoolId:
     Type: String
-    Description: Sign-in page of the shared Helixona login, e.g. helixona-clinic.auth.us-east-1.amazoncognito.com
+    Description: Id of the shared Helixona user pool (the same accounts as the other Helixona systems).
   LoginClientId:
     Type: String
-    Description: App client id of this site in the shared Helixona user pool (created by scripts/deploy.sh).
+    Description: App client id of this site in that pool (created by scripts/deploy.sh).
+  LoginRegion:
+    Type: String
+    Default: us-east-1
   AllowedGroups:
     Type: String
     Default: admin,staff,iv-schedule
@@ -65,7 +68,8 @@ Resources:
           TABLE_NAME: !Ref Table
           SESSION_SECRET_ARN: !Ref SessionSecret
           COGNITO_CLIENT_ID: !Ref LoginClientId
-          COGNITO_DOMAIN: !Ref LoginDomain
+          COGNITO_POOL_ID: !Ref LoginPoolId
+          COGNITO_REGION: !Ref LoginRegion
           ALLOWED_GROUPS: !Ref AllowedGroups
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref Table }
@@ -73,6 +77,10 @@ Resources:
             - Effect: Allow
               Action: secretsmanager:GetSecretValue
               Resource: !Ref SessionSecret
+            # Reads this site's own app-client secret from the shared login at start-up.
+            - Effect: Allow
+              Action: cognito-idp:DescribeUserPoolClient
+              Resource: !Sub 'arn:${AWS::Partition}:cognito-idp:${LoginRegion}:${AWS::AccountId}:userpool/${LoginPoolId}'
 
   # ---- eCW sync, every day at 6:00 AM California time ---------------------------
   SyncFunction:

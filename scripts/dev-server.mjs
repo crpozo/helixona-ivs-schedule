@@ -2,11 +2,33 @@
 // No sign-in, data kept in .data/db.json. Add `-- --seed` for made-up sample records.
 import http from 'node:http';
 
-process.env.AUTH_DISABLED = '1';
+// `-- --login` shows the sign-in screens with a pretend login (any email, password "demo",
+// code 123456) instead of skipping sign-in.
+const previewLogin = process.argv.includes('--login');
+process.env.AUTH_DISABLED = previewLogin ? '0' : '1';
 process.env.DATA_FILE ??= '.data/db.json';
 const { handle } = await import('../src/web/app.mjs');
 const { getStore } = await import('../src/shared/store.mjs');
 const { todayPT, addDays } = await import('../src/shared/logic.mjs');
+
+if (previewLogin) {
+  const auth = await import('../src/web/auth.mjs');
+  const { SignInError } = await import('../src/web/cognito.mjs');
+  auth.setAuthConfigForTests({
+    sessionSecret: 'local-preview', allowedGroups: ['staff'],
+    backend: {
+      async signIn(email, password) {
+        if (password !== 'demo') throw new SignInError('invalid_credentials', 'Incorrect email or password.');
+        return email.startsWith('new') ? { challenge: 'mfa-setup', session: 's', secret: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP' } : { challenge: 'mfa', session: 's' };
+      },
+      async respond(email, _s, _c, { code }) {
+        if (code !== '123456') throw new SignInError('invalid_code', 'The code is incorrect or has expired.');
+        return { ok: true, user: { email, groups: ['staff'] } };
+      },
+      async forgotPassword() {}, async resetPassword() {},
+    },
+  });
+}
 
 if (process.argv.includes('--seed')) {
   const store = await getStore();
@@ -39,10 +61,11 @@ http.createServer(async (req, res) => {
     rawQueryString: url.search.slice(1),
     headers: { ...req.headers, 'x-forwarded-proto': 'http' },
     body: Buffer.concat(chunks).toString(),
+    cookies: (req.headers.cookie || '').split(/;\s*/).filter(Boolean),
     requestContext: { http: { method: req.method }, domainName: req.headers.host },
   }).catch((e) => { console.error(e); return { statusCode: 500, headers: {}, body: 'error' }; });
   const { 'strict-transport-security': _hsts, ...headers } = out.headers || {};
-  if (out.cookies) headers['set-cookie'] = out.cookies;
+  if (out.cookies) headers['set-cookie'] = out.cookies.map((c) => c.replace(' Secure;', ''));
   res.writeHead(out.statusCode, headers);
-  res.end(out.body);
+  res.end(out.isBase64Encoded ? Buffer.from(out.body, 'base64') : out.body);
 }).listen(port, () => console.log(`http://localhost:${port}`));

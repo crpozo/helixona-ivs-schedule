@@ -3,7 +3,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 rm -rf build && mkdir -p build/web build/sync
-cp -r src/shared src/web build/web/ && echo '{"type":"module"}' > build/web/package.json
+cp -r src/shared src/web build/web/
+echo '{"type":"module","private":true,"dependencies":{"qrcode-generator":"1.4.4"}}' > build/web/package.json
+(cd build/web && npm install --omit=dev --no-audit --no-fund --silent)   # QR code for authenticator setup
 cp -r src/shared src/sync src/package.json build/sync/
 # Linux x64 binaries, whatever machine this is run from.
 (cd build/sync && npm install --omit=dev --no-audit --no-fund --os=linux --cpu=x64 --silent)

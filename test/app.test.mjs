@@ -12,6 +12,7 @@ const { handle } = await import('../src/web/app.mjs');
 const { getStore, fileStore } = await import('../src/shared/store.mjs');
 const { todayPT } = await import('../src/shared/logic.mjs');
 const auth = await import('../src/web/auth.mjs');
+const { SignInError } = await import('../src/web/cognito.mjs');
 const { applySync } = await import('../src/sync/apply.mjs');
 const { runSync } = await import('../src/sync/index.mjs');
 
@@ -61,31 +62,99 @@ test('posts from another site are refused', async () => {
   assert.equal(r.statusCode, 403);
 });
 
-test('with sign-in on, pages redirect to login and sessions are verified', async () => {
+// A stand-in for the shared Helixona login: one staff member with an authenticator, one outsider.
+function fakeBackend() {
+  const calls = [];
+  return {
+    calls,
+    async signIn(email, password) {
+      calls.push(['signIn', email]);
+      if (password !== 'right-password') throw new SignInError('invalid_credentials', 'Incorrect email or password.');
+      if (email === 'new@helixona.test') return { challenge: 'new-password', session: 'S-NEW' };
+      if (email === 'enroll@helixona.test') return { challenge: 'mfa-setup', session: 'S-SETUP', secret: 'ABCDEFGHIJKLMNOP' };
+      return { challenge: 'mfa', session: 'S-MFA' };
+    },
+    async respond(email, session, challenge, { code, newPassword }) {
+      calls.push(['respond', email, session, challenge]);
+      if (challenge === 'new-password') return { challenge: 'mfa-setup', session: 'S-SETUP', secret: 'ABCDEFGHIJKLMNOP' };
+      if (code !== '123456') throw new SignInError('invalid_code', 'The code is incorrect or has expired.');
+      return { ok: true, user: { email, groups: email.startsWith('outsider') ? ['finance'] : ['staff'] } };
+    },
+    async forgotPassword(email) { calls.push(['forgot', email]); },
+    async resetPassword(email, code) { calls.push(['reset', email, code]); },
+  };
+}
+
+test('sign-in uses the shared Helixona login: password, authenticator code, group check', async () => {
   process.env.AUTH_DISABLED = '0';
-  process.env.AUTH_TEST_CONFIG = JSON.stringify({ clientId: 'cid', sessionSecret: 's3cret', cognitoBase: 'https://login.test', allowedGroups: ['admin', 'iv-schedule'] });
+  const backend = fakeBackend();
+  auth.setAuthConfigForTests({ sessionSecret: 's3cret', backend, allowedGroups: ['admin', 'staff', 'iv-schedule'] });
   try {
     let r = await req('GET', '/');
     assert.equal(r.statusCode, 303);
     assert.equal(r.headers.location, '/login');
     r = await req('GET', '/login');
-    assert.match(r.headers.location, /^https:\/\/login\.test\/oauth2\/authorize\?.*code_challenge=/);
-    r = await req('POST', '/rx/delete', { id: 'x' });
-    assert.equal(r.statusCode, 401);
+    assert.equal(r.statusCode, 200);
+    assert.match(r.body, /Work email/);
+    assert.match(r.body, /IV Schedule/);
+    assert.equal((await req('POST', '/rx/delete', { id: 'x' })).headers.location, '/login'); // not signed in
+    assert.equal((await req('POST', '/login', { email: 'a@helixona.test', password: 'x' }, { origin: 'https://evil.example' })).statusCode, 403);
 
-    const good = auth.makeSession({ email: 'a@b.c' }, 's3cret');
-    assert.equal((await req('GET', '/', null, { cookie: `session=${good}` })).statusCode, 200);
+    r = await req('POST', '/login', { email: ' Staff@Helixona.test ', password: 'wrong' });
+    assert.equal(r.statusCode, 401);
+    assert.match(r.body, /Incorrect email or password/);
+    assert.doesNotMatch(r.body, /wrong/); // the password is never echoed back
+
+    r = await req('POST', '/login', { email: 'staff@helixona.test', password: 'right-password' });
+    assert.match(r.body, /Authenticator code/);
+    assert.match(r.body, /name="session" value="S-MFA"/);
+    assert.equal(r.cookies, undefined); // not signed in until the code is checked
+
+    r = await req('POST', '/login/challenge', { email: 'staff@helixona.test', session: 'S-MFA', challenge: 'mfa', code: '000000' });
+    assert.equal(r.statusCode, 401);
+    assert.match(r.body, /code is incorrect/);
+    r = await req('POST', '/login/challenge', { email: 'staff@helixona.test', session: 'S-MFA', challenge: 'mfa', code: '123456' });
+    assert.equal(r.statusCode, 303);
+    assert.equal(r.headers.location, '/day');
+    const session = r.cookies[0].split(';')[0];
+    assert.match(r.cookies[0], /HttpOnly; Secure; SameSite=Lax/);
+    assert.equal((await req('GET', '/', null, { cookie: session })).statusCode, 200);
+
+    // Right password and code, but not in a group that may open this system.
+    r = await req('POST', '/login/challenge', { email: 'outsider@helixona.test', session: 'S-MFA', challenge: 'mfa', code: '123456' });
+    assert.equal(r.statusCode, 403);
+    assert.match(r.body, /No access to IV Schedule/);
+    assert.equal(r.cookies, undefined);
+
+    // First sign-in: temporary password -> new password -> authenticator enrollment.
+    r = await req('POST', '/login', { email: 'new@helixona.test', password: 'right-password' });
+    assert.match(r.body, /Choose a new password/);
+    r = await req('POST', '/login/challenge', { email: 'new@helixona.test', session: 'S-NEW', challenge: 'new-password', newPassword: 'a', confirm: 'b' });
+    assert.match(r.body, /passwords do not match/);
+    r = await req('POST', '/login/challenge', { email: 'new@helixona.test', session: 'S-NEW', challenge: 'new-password', newPassword: 'Long-enough-1!', confirm: 'Long-enough-1!' });
+    assert.match(r.body, /Set up your authenticator/);
+    assert.match(r.body, /ABCD EFGH IJKL MNOP/);
+
+    r = await req('POST', '/login/forgot', { email: 'staff@helixona.test' });
+    assert.match(r.body, /Enter your code/);
+    r = await req('POST', '/login/reset', { email: 'staff@helixona.test', code: '9', newPassword: 'Long-enough-1!', confirm: 'Long-enough-1!' });
+    assert.match(r.body, /Password updated/);
+    assert.deepEqual(backend.calls.at(-1), ['reset', 'staff@helixona.test', '9']);
+
+    r = await req('GET', '/logout', null, { cookie: session });
+    assert.equal(r.headers.location, '/login');
+    assert.match(r.cookies[0], /^session=; .*Max-Age=0/);
+
     const forged = auth.makeSession({ email: 'a@b.c' }, 'wrong');
     assert.equal((await req('GET', '/', null, { cookie: `session=${forged}` })).statusCode, 303);
-    const cfg = await auth.getAuthConfig();
-    assert.equal(auth.isAllowed(cfg, { email: 'a@b.c', groups: ['staff', 'iv-schedule'] }), true);
-    assert.equal(auth.isAllowed(cfg, { email: 'a@b.c', groups: ['staff'] }), false);
-    assert.equal(auth.isAllowed(cfg, { email: 'a@b.c', groups: [] }), false);
     const old = auth.makeSession({ email: 'a@b.c' }, 's3cret', Date.now() - 9 * 3600e3);
     assert.equal(auth.readSession(old, 's3cret'), null);
+    for (const f of ['/login.css', '/brand/helixona-logo.png', '/fonts/playfair-display-400.woff2']) {
+      assert.equal((await req('GET', f)).statusCode, 200);
+    }
   } finally {
     process.env.AUTH_DISABLED = '1';
-    delete process.env.AUTH_TEST_CONFIG;
+    auth.setAuthConfigForTests(undefined);
   }
 });
 

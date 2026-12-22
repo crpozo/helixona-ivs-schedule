@@ -77,6 +77,15 @@ document.addEventListener('click', function (e) {
   var t = e.target.closest('[data-print]');
   if (t) { e.preventDefault(); window.print(); }
 });
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-pw]');
+  if (!b) return;
+  var input = document.getElementById(b.getAttribute('data-pw'));
+  var show = input.type === 'password';
+  input.type = show ? 'text' : 'password';
+  b.textContent = show ? 'Hide' : 'Show';
+  b.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+});
 document.addEventListener('submit', function (e) {
   var msg = e.target.getAttribute('data-confirm');
   if (msg && !window.confirm(msg)) e.preventDefault();

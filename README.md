@@ -59,7 +59,7 @@ npm run dev -- --seed
 ```
 
 Opens on http://localhost:3000 with made-up sample records and no sign-in. Data is kept in
-`.data/db.json`. Run the tests with `npm test`. There are no dependencies to install (Node 22+).
+`.data/db.json`. Run the tests with `npm test`. The site itself needs nothing installed (Node 22+); `npm install` adds the QR-code library used on the authenticator setup screen.
 
 ## Deploy to AWS
 
@@ -76,23 +76,29 @@ sync), two Secrets Manager secrets, and an EventBridge schedule (`cron(0 6 * * ?
 ### Sign-in
 
 The site has no accounts of its own. It uses the shared Helixona login (the `helixona-prod-users`
-user pool, the same account people use for the other Helixona systems). The deploy script registers
-the site there as the app client `helixona-ivs` and creates the access group `iv-schedule`.
+user pool): the same email, password and authenticator app as Helixona Assistant and the other
+Helixona systems. The sign-in screen is the site's own page, built to match Helixona Assistant's
+(same design, wording and steps: password, new password for a temporary one, authenticator setup,
+authenticator code, forgot password). It talks to the shared login server to server
+(`src/web/cognito.mjs`); the deploy script registers the site there as the app client
+`helixona-ivs` and creates the access group `iv-schedule`.
 
-A person can open the site if they are in the `admin`, `staff` or `iv-schedule` group. To give access to someone outside those groups:
+A person can open the site if they are in the `admin`, `staff` or `iv-schedule` group. To give
+access to someone outside those groups:
 
 ```bash
 aws cognito-idp admin-add-user-to-group --region us-east-1 --user-pool-id <shared pool id> --username <their login email> --group-name iv-schedule
 ```
 
-The sign-in page itself is the shared login's page, styled with the Helixona logo and colours by
-`scripts/login-branding.py` (the deploy script runs it; it needs `python3` with `botocore`). To give
-another Helixona app the same look, run it with that app's client id.
-
-If the site is also served on another address, pass it so sign-in is allowed from there:
+To look at the sign-in screens locally with a pretend login (any email, password `demo`, code
+`123456`; an email starting with `new` shows authenticator setup):
 
 ```bash
-SITE_URLS="https://<address>" ./scripts/deploy.sh
+npm install
+```
+
+```bash
+npm run dev -- --login --seed
 ```
 
 ### eCW login
