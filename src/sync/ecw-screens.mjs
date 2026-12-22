@@ -243,13 +243,13 @@ async function withPhoneNote(page, dom, use, at = () => {}) {
   const tab = page.locator(`${PHONE}Link2`); // "Virtual Visit"
   await tab.waitFor({ timeout: 30_000 });
   await page.waitForTimeout(Math.min(answerMs, 1500));
-  await tab.click();
+  await tab.click({ timeout: 15_000 });
   at('phone:virtual-visit');
   const content = page.locator('#telEncSummary');
   // Many telephone encounters have nothing under "Virtual Visit": then the result is null.
   const appears = (timeout) => content.waitFor({ timeout }).then(() => true, () => false);
   let result = null;
-  if (await appears(Math.min(9000, answerMs * 10)) || (await tab.click(), await appears(Math.min(5000, answerMs * 10)))) {
+  if (await appears(Math.min(9000, answerMs * 10)) || (await tab.click({ timeout: 8000 }), await appears(Math.min(5000, answerMs * 10)))) {
     await steady(page, '#telEncSummary', 900);
     result = await use(content);
   }
@@ -625,6 +625,8 @@ export async function probePatient(page, today, { column, daysBack = 0, patient,
   const visits = rows.map((c, dom) => ({ c, dom, date: c.length === 20 ? usDateToIso(c[ENC.date]) : '' }))
     .filter((v) => v.date && v.date <= today && v.date >= addDays(today, -days) && !isCancelledStatus(v.c[ENC.status]));
   const seen = {};
+  let fails = 0;
+  let t0 = Date.now();
   const out = [];
   for (const { c, dom, date } of visits) {
     const iv = isIvResource(c[ENC.resource]);
@@ -636,7 +638,7 @@ export async function probePatient(page, today, { column, daysBack = 0, patient,
       try {
         const phone = isPhoneVisit(c[ENC.type]);
         if (phone && !isIvReason(c.slice(ENC.resource + 1).join(' '))) { out.push(row); continue; }
-        const t0 = Date.now();
+        t0 = Date.now();
         row.found = await (phone ? withPhoneNote : withNote)(page, dom, async (content) => {
           row.ms = Date.now() - t0;
           const text = await content.innerText();
@@ -645,7 +647,25 @@ export async function probePatient(page, today, { column, daysBack = 0, patient,
             orders: parseIvOrders(text).map((o) => [o.ivName, o.nameFrom, o.prescribedDate, o.expDate]),
             blocks: (text.match(/IV Prescription/gi) ?? []).length, rxDates: (text.match(/Rx\s*(Start|End)\s*Date/gi) ?? []).length };
         }, (s) => { row.step = s; });
-      } catch (e) { row.found = `${e.name} ${String(e.message).split('\n').filter((l) => /resolved to|intercepts|Timeout/.test(l)).join(' ').replace(/>[^<]*</g, '><').slice(0, 400)}`; out.push(row); break; }
+      } catch (e) { row.found = `${e.name} ${String(e.message).split('\n').filter((l) => /resolved to|intercepts|Timeout/.test(l)).join(' ').replace(/>[^<]*</g, '><').slice(0, 400)}`; row.ms = Date.now() - t0;
+        // Ids, classes and sizes only.
+        row.state = await page.evaluate((id) => {
+          const box = (e) => { const b = e.getBoundingClientRect(); return `${Math.round(b.x)},${Math.round(b.y)} ${Math.round(b.width)}x${Math.round(b.height)}`; };
+          const name = (e) => (e ? `${e.tagName}#${e.id}.${String(e.className).slice(0, 50)}` : '');
+          const tabs = [...document.querySelectorAll(`[id="${id}Link2"]`)];
+          return {
+            tabs: tabs.map((t) => { const b = t.getBoundingClientRect(); return `${box(t)} li:${t.parentElement?.className} over:${name(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2))}`; }),
+            summaries: [...document.querySelectorAll('[id="telEncSummary"]')].map((e) => `${box(e)} chars:${e.textContent.length} display:${getComputedStyle(e).display} in:${name(e.offsetParent)}`),
+            cancel: [...document.querySelectorAll(`[id="${id}Btn26"]`)].map(box),
+            modals: [...document.querySelectorAll('.modal,.bootbox,[role=dialog],.modal-backdrop')].filter((e) => e.getBoundingClientRect().width).map(name),
+          };
+        }, PHONE.slice(1)).catch((x) => x.name);
+        const cancel = page.locator(`${PHONE}Btn26`).first();
+        if (await cancel.isVisible().catch(() => false)) await cancel.click({ timeout: 5000 }).catch(() => { row.stuck = true; });
+        await page.waitForTimeout(2000);
+        const tick = page.locator(ENC_ROWS).nth(dom).locator('td').first().locator('input');
+        if (await tick.isChecked().catch(() => false)) await tick.click({ timeout: 5000 }).catch(() => { row.stuck = true; });
+        out.push(row); if (row.stuck || ++fails > 3) break; }
     }
     out.push(row);
   }
