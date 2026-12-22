@@ -231,3 +231,27 @@ test('the page status combines the three column runs', async () => {
   assert.match(combineSyncs([m('lastSync-1', '3'), m('lastSync-2', '3', false)]).error, /IV 2/);
   assert.equal(combineSyncs([m('lastSync', '9'), m('lastSync-1', '3')]).at, '9');
 });
+
+test('treatment log: rows come from the schedule, each box saves by itself, nothing typed is lost', async () => {
+  const store = await getStore();
+  const date = '2031-05-06';
+  for (const [id, column, time] of [['l1', 2, '08:00'], ['l2', 1, '09:00'], ['l3', 1, '08:30']]) {
+    await store.put('appt', { id, date, column, time, patientName: `Log ${id}`, ivName: 'Flow 25', status: 'scheduled' });
+  }
+  const save = (id, field, value) => req('POST', '/log/save', { id, field, value });
+  assert.equal((await save('l1', 'ivStart', '08:05')).statusCode, 200);
+  await Promise.all([save('l1', 'vitals', '<120/80>'), save('l1', 'ivInitials', ' AB ')]); // different boxes do not overwrite each other
+  assert.equal((await save('l1', 'ivStart', '25:99')).statusCode, 400);
+  assert.equal((await save('l1', 'id', 'x')).statusCode, 400);
+  assert.equal((await save('nobody', 'notes', 'x')).statusCode, 404);
+  let r = await req('GET', `/log?date=${date}`);
+  assert.match(r.headers['content-security-policy'], /connect-src 'self'/); // or the browser blocks saving
+  assert.match(r.body, /&lt;120\/80&gt;/);
+  assert.deepEqual([...r.body.matchAll(/data-row="(\w+)"/g)].map((m) => m[1]), ['l3', 'l2', 'l1']); // IV 1 by time, then IV 2
+  const values = async () => JSON.parse((await req('GET', `/log/values?date=${date}`)).body).rows;
+  assert.deepEqual([(await values()).l1.ivStart, (await values()).l1.ivInitials, (await values()).l2.visitType], ['08:05', 'AB', 'Flow 25']);
+  await store.remove('appt', 'l1'); // e.g. moved in eCW after the entries were made
+  r = await req('GET', `/log?date=${date}`);
+  assert.match(r.body, /No longer on the schedule[\s\S]*data-row="l1"/);
+  assert.equal((await save('l1', 'notes', 'still editable')).statusCode, 200);
+});

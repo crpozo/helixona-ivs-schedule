@@ -2,6 +2,8 @@ import {
   IV_COLUMNS, STATUS_LABEL, addDays, describeAppt, fmtDate, fmtLongDate, fmtTime, norm, rxStatus,
 } from '../shared/logic.mjs';
 
+import { LOG_FIELDS } from '../shared/log.mjs';
+
 export const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -35,11 +37,11 @@ export function layout({ title, active, user, lastSync, body }) {
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="stylesheet" href="/app.css?v=3"></head>
+<link rel="stylesheet" href="/app.css?v=4"></head>
 <body>
 <header class="top">
   <a class="logo" href="/day"><img src="/brand/helixona-logo.png" alt="Helixona"><span>IV Schedule</span></a>
-  <nav>${nav('/day', 'day', 'Daily schedule')}${nav('/', 'rx', 'Prescriptions')}</nav>
+  <nav>${nav('/day', 'day', 'Daily schedule')}${nav('/log', 'log', 'Treatment log')}${nav('/', 'rx', 'Prescriptions')}</nav>
   ${user ? `<div class="who">${esc(user.email)} · <a href="/logout">Sign out</a></div>` : ''}
 </header>
 <main>
@@ -47,7 +49,7 @@ ${lastSync && !lastSync.ok ? `<div class="note warn no-print">${syncLine(lastSyn
 ${body}
 <footer>${!lastSync || lastSync.ok ? syncLine(lastSync) : ''}</footer>
 </main>
-<script src="/app.js"></script>
+<script src="/app.js?v=2"></script>
 </body></html>`;
 }
 
@@ -150,6 +152,14 @@ ${info ? '' : `<form class="inline" method="post" action="/appt/${given ? 'ungiv
 </div>`;
 }
 
+const dateNav = (path, date, today) => `<span class="no-print">
+    <a class="btn" href="${path}?date=${addDays(date, -1)}" aria-label="Previous day">‹</a>
+    <form class="inline" method="get" action="${path}"><input type="date" name="date" value="${esc(date)}" data-autosubmit aria-label="Date"></form>
+    <a class="btn" href="${path}?date=${addDays(date, 1)}" aria-label="Next day">›</a>
+    ${date === today ? '' : `<a class="btn" href="${path}">Today</a>`}
+    <a class="btn primary" href="#" data-print>Print</a>
+  </span>`;
+
 export function dayPage({ date, today, appointments, prescriptions, errors, draft = {} }) {
   const todays = appointments.filter((a) => a.date === date)
     .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
@@ -167,13 +177,7 @@ ${list.length ? list.map((a) => apptCard(a, prescriptions)).join('\n') : '<div c
   return `<div class="bar">
   <h2>${esc(fmtLongDate(date))}${date === today ? ' <span class="muted small">Today</span>' : ''}</h2>
   <span class="grow"></span>
-  <span class="no-print">
-    <a class="btn" href="/day?date=${addDays(date, -1)}" aria-label="Previous day">‹</a>
-    <form class="inline" method="get" action="/day"><input type="date" name="date" value="${esc(date)}" data-autosubmit aria-label="Date"></form>
-    <a class="btn" href="/day?date=${addDays(date, 1)}" aria-label="Next day">›</a>
-    ${date === today ? '' : '<a class="btn" href="/day">Today</a>'}
-    <a class="btn primary" href="#" data-print>Print</a>
-  </span>
+  ${dateNav('/day', date, today)}
 </div>
 <p class="print-only small">IV appointments · ${todays.length} total</p>
 ${warnings ? `<div class="note bad">${warnings} appointment${warnings > 1 ? 's' : ''} today ${warnings > 1 ? 'have' : 'has'} a prescription problem. Check before giving the IV.</div>` : ''}
@@ -196,6 +200,52 @@ ${errorBox(errors)}
 <p><button class="primary" type="submit">Add appointment</button></p>
 </form>
 </details>`;
+}
+
+// ---- Treatment log -----------------------------------------------------------
+
+const GROUP_CLASS = { Vitals: 'g-vit', IV: 'g-iv', NAD: 'g-nad', 'Pushes/Piggybacks': 'g-push', Glut: 'g-glut', 'Final Pull': 'g-pull' };
+
+function logCell(row, f, first) {
+  const label = f.group ? `${f.group}: ${f.label}` : f.label;
+  const value = row.log[f.key] ?? (f.key === 'visitType' ? row.ivName : '');
+  const attrs = `data-log="${f.key}" data-saved="${esc(value)}" aria-label="${esc(`${label}, ${row.patientName}`)}" autocomplete="off"`;
+  const input = f.type === 'time'
+    ? `<input type="time" value="${esc(value)}" ${attrs}><button type="button" class="now no-print" data-now tabindex="-1">Now</button>`
+    : ['vitals', 'pushNotes', 'notes'].includes(f.key)
+      ? `<textarea rows="1" ${attrs}>${esc(value)}</textarea>`
+      : `<input type="text" value="${esc(value)}" ${f.mode ? `inputmode="${f.mode}"` : ''} ${attrs}>`;
+  return `<td class="${GROUP_CLASS[f.group] ?? ''}${first ? ' start' : ''} f-${f.key}" data-label="${esc(label)}">${input}</td>`;
+}
+
+export function logPage({ date, today, rows }) {
+  const [visitType, ...rest] = LOG_FIELDS;
+  const groups = [];
+  for (const f of rest) {
+    if (f.group && groups.at(-1)?.name === f.group) groups.at(-1).span++;
+    else groups.push({ name: f.group, span: 1 });
+  }
+  const starts = new Set(rest.filter((f, i) => i === 0 || !f.group || f.group !== rest[i - 1].group).map((f) => f.key));
+  let column = null;
+  const body = rows.map((r, i) => {
+    const section = r.offSchedule ? 'No longer on the schedule' : `IV ${r.column}`;
+    const head = section === column ? '' : `<tr class="sec"><th colspan="${4 + rest.length}">${section}</th></tr>`;
+    column = section;
+    return `${head}<tr data-row="${esc(r.id)}">
+<td class="n">${i + 1}</td><td class="patient">${displayName(r.patientName)}</td><td class="num" data-label="Appt time">${fmtTime(r.time)}</td>
+${logCell(r, visitType)}${rest.map((f) => logCell(r, f, starts.has(f.key))).join('')}</tr>`;
+  }).join('\n');
+  return `<div class="bar">
+  <h2>${esc(fmtLongDate(date))}${date === today ? ' <span class="muted small">Today</span>' : ''}</h2>
+  <span class="grow"></span>
+  <span id="log-status" class="small muted no-print" role="status">Saves as you type</span>
+  ${dateNav('/log', date, today)}
+</div>
+${rows.length ? `<div class="card scroll logwrap"><table class="log" data-date="${esc(date)}">
+<thead><tr><th colspan="4"></th>${groups.map((g) => `<th colspan="${g.span}" class="start ${GROUP_CLASS[g.name] ?? ''}">${esc(g.name)}</th>`).join('')}</tr>
+<tr><th></th><th>Patient Name</th><th>Appt Time</th><th>Visit Type</th>${rest.map((f) => `<th class="${GROUP_CLASS[f.group] ?? ''}${starts.has(f.key) ? ' start' : ''}">${esc(f.label)}</th>`).join('')}</tr></thead>
+<tbody>${body}</tbody></table></div>` : '<div class="card empty">No appointments on this day.</div>'}
+<p class="small muted no-print">Patients come from the eCW schedule. To add someone, use “Add an appointment” on the <a href="/day?date=${esc(date)}">daily schedule</a>. What you type here is saved in IV Schedule only; it is not sent to eCW.</p>`;
 }
 
 export const simplePage = (title, html) => layout({ title, body: `<div class="card pad">${html}</div>` });

@@ -81,7 +81,8 @@ tr[hidden]{display:none!important}
 @media screen and (max-width:860px){
  header.top{gap:6px 24px}
  header.top .logo img{height:28px}
- header.top nav{flex-basis:100%;order:3}
+ header.top nav{flex-basis:100%;order:3;flex-wrap:wrap;gap:0 18px}
+ header.top nav a{letter-spacing:.06em}
  header.top nav a{padding:10px 0}
  .bar .grow{display:none}
  #filter{width:100%;font-size:16px;padding:11px 12px}
@@ -103,6 +104,45 @@ tr[hidden]{display:none!important}
  .appt .acts{flex-wrap:wrap;gap:10px}
  .appt .acts a,.appt .acts button.link{display:inline-block;text-decoration:none;border:1px solid var(--line-gold);border-radius:6px;padding:9px 13px}
 }
+main:has(table.log){max-width:none}
+table.log{min-width:1500px;--vit:#fff2cc;--iv:#d9ead3;--nad:#fce5cd;--push:#d0e0e3;--glut:#ead1dc;--pull:#dd7e6b}
+table.log th,table.log td{border:1px solid var(--line);padding:4px 6px;vertical-align:middle}
+table.log thead th{text-align:center}
+table.log thead th.g-vit,table.log thead th.g-iv,table.log thead th.g-nad,table.log thead th.g-push,table.log thead th.g-glut,table.log thead th.g-pull{color:#1c1a15}
+table.log th.g-vit{background:var(--vit)}table.log th.g-iv{background:var(--iv)}table.log th.g-nad{background:var(--nad)}
+table.log th.g-push{background:var(--push)}table.log th.g-glut{background:var(--glut)}table.log th.g-pull{background:var(--pull)}
+table.log .start{border-left:2px solid var(--brand)}
+table.log tr.sec th{text-align:left;font-family:var(--heading);font-size:16px;letter-spacing:0;text-transform:none;padding:7px 12px}
+table.log td.n{color:var(--muted);text-align:right}
+table.log td.patient{white-space:nowrap;position:sticky;left:0;background:var(--card);z-index:1}
+table.log td input,table.log td textarea{width:100%;min-width:64px;border-color:transparent;background:transparent;padding:8px 6px;border-radius:4px;resize:none;display:block;field-sizing:content}
+table.log td input:hover,table.log td textarea:hover{border-color:#6f6859}
+table.log td input:focus,table.log td textarea:focus{border-color:var(--brand);background:var(--field)}
+table.log td.f-visitType input{min-width:110px}table.log td.f-vitals textarea,table.log td.f-ivLocation input{min-width:120px}
+table.log td.f-pushNotes textarea{min-width:160px}table.log td.f-notes textarea{min-width:220px}
+table.log td:has(input[type=time]){position:relative;min-width:122px}
+table.log .now{position:absolute;right:6px;top:50%;transform:translateY(-50%);padding:1px 8px;font-size:12px;background:var(--card2)}
+table.log td:has(input[type=time]:not([data-saved=""])) .now,table.log input[type=time]:focus+.now{display:none}
+table.log .unsaved{border-color:var(--bad)!important;background:var(--badbg)!important}
+#log-status.bad{color:var(--bad);font-weight:600}
+@media screen and (max-width:860px){
+ #log-status{order:5;flex-basis:100%}
+ .logwrap{border:0;background:none;overflow:visible}
+ table.log{min-width:0}
+ table.log,table.log tbody{display:block}
+ table.log thead{display:none}
+ table.log tr{display:grid;grid-template-columns:1fr 1fr;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin-bottom:12px}
+ table.log tr.sec{display:block;border:0;background:none;padding:6px 0;margin:0}
+ table.log tr.sec th{display:block;border:0;background:none;padding:0;font-size:21px}
+ table.log td{display:block;border:0;padding:0}
+ table.log .start{border-left:0}
+ table.log td.n{display:none}
+ table.log td.patient{grid-column:1/-1;position:static;font-size:17px;white-space:normal}
+ table.log td.f-vitals,table.log td.f-pushNotes,table.log td.f-notes{grid-column:1/-1}
+ table.log td[data-label]::before{content:attr(data-label);display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
+ table.log td input,table.log td textarea{border-color:#6f6859;background:var(--field);min-width:0!important;padding:10px}
+ table.log .now{top:auto;bottom:5px;transform:none;padding:6px 12px}
+}
 @media print{
  @page{margin:12mm}
  :root{color-scheme:light;--ink:#000;--muted:#333;--line:#888;--line-gold:#000;--bg:#fff;--card:#fff}
@@ -119,7 +159,21 @@ tr[hidden]{display:none!important}
  .appt .warnline{color:#000;text-decoration:underline}
  .note{background:#fff!important;border-color:#000;color:#000!important}
  .tag{border:1px solid #000;background:#fff!important;color:#000!important}
+ body:has(table.log){font-size:8pt;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ table.log{min-width:0}
+ table.log th,table.log td{border:1px solid #000;padding:2px 3px;letter-spacing:0}
+ table.log tr{break-inside:avoid;height:9mm}
+ table.log tr.sec{height:auto}
+ table.log td.f-notes{width:16%}table.log td.f-pushNotes{width:12%}table.log td.f-vitals{width:8%}
+ table.log .start{border-left:2px solid #000}
+ table.log td.patient{position:static;background:none}
+ table.log td input,table.log td textarea{min-width:0!important;padding:0;border:0;color:#000;font-size:8pt}
+ table.log td:has(input[type=time]){min-width:0}
+ table.log input[type=time][data-saved=""]{visibility:hidden}
+ table.log input::-webkit-calendar-picker-indicator{display:none}
 }
+@page log{size:landscape;margin:8mm}
+@media print{main:has(table.log){page:log}}
 `;
 
 export const JS = `
@@ -150,4 +204,70 @@ document.addEventListener('input', function (e) {
 document.addEventListener('change', function (e) {
   if (e.target.hasAttribute('data-autosubmit')) e.target.form.submit();
 });
+// ---- treatment log: every box saves by itself; what others type shows up by itself ----
+(function () {
+  var table = document.querySelector('table.log');
+  if (!table) return;
+  var status = document.getElementById('log-status');
+  var timers = new Map(), busy = 0;
+  function say(text, bad) { status.textContent = text; status.className = 'small no-print ' + (bad ? 'bad' : 'muted'); }
+  function boxes() { return Array.prototype.slice.call(table.querySelectorAll('[data-log]')); }
+  function pending() { return boxes().filter(function (b) { return b.value.trim() !== b.getAttribute('data-saved'); }); }
+  function report(message) {
+    var left = pending();
+    if (message) return say(message, true);
+    if (left.some(function (b) { return b.classList.contains('unsaved'); })) return say('Some boxes are NOT saved (in red)', true);
+    say(left.length || busy ? 'Saving…' : 'All saved');
+  }
+  function save(box) {
+    clearTimeout(timers.get(box)); timers.delete(box);
+    if (box.saving) { box.again = true; return; }
+    var value = box.value.trim();
+    if (value === box.getAttribute('data-saved')) { box.classList.remove('unsaved'); return report(); }
+    box.saving = true; busy++; report();
+    fetch('/log/save', { method: 'POST', body: new URLSearchParams({ id: box.closest('[data-row]').getAttribute('data-row'), field: box.getAttribute('data-log'), value: value }) })
+      .then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (d) {
+          if (r.ok) return null;
+          return r.status === 401 ? 'NOT saved: you were signed out. Sign in again in another tab, then come back here.' : 'NOT saved: ' + (d.error || 'please try again.');
+        });
+      }, function () { return 'NOT saved: no connection. Trying again…'; })
+      .then(function (problem) {
+        box.saving = false; busy--;
+        if (problem) { box.classList.add('unsaved'); timers.set(box, setTimeout(function () { save(box); }, 10000)); return report(problem); }
+        box.setAttribute('data-saved', value); box.classList.remove('unsaved');
+        if (box.again || box.value.trim() !== value) { box.again = false; return save(box); }
+        report();
+      });
+  }
+  table.addEventListener('input', function (e) {
+    var box = e.target.closest('[data-log]');
+    if (!box) return;
+    clearTimeout(timers.get(box));
+    timers.set(box, setTimeout(function () { save(box); }, 900));
+    say('Saving…');
+  });
+  table.addEventListener('focusout', function (e) { var box = e.target.closest('[data-log]'); if (box) save(box); });
+  table.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-now]');
+    if (!b) return;
+    var box = b.parentNode.querySelector('[data-log]');
+    box.value = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Los_Angeles', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
+    save(box);
+  });
+  window.addEventListener('beforeunload', function (e) { if (pending().length) { e.preventDefault(); e.returnValue = ''; } });
+  setInterval(function () {
+    if (document.hidden) return;
+    fetch('/log/values?date=' + table.getAttribute('data-date')).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+      if (!d) return;
+      boxes().forEach(function (box) {
+        var row = d.rows[box.closest('[data-row]').getAttribute('data-row')];
+        // Never touch a box someone is typing in or that still has something to save.
+        if (!row || box === document.activeElement || box.saving || box.value.trim() !== box.getAttribute('data-saved')) return;
+        var v = row[box.getAttribute('data-log')];
+        if (v !== box.getAttribute('data-saved')) { box.value = v; box.setAttribute('data-saved', v); }
+      });
+    }).catch(function () {});
+  }, 20000);
+})();
 `;

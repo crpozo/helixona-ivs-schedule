@@ -1,6 +1,7 @@
 // Request routing. Input/outputs use the Lambda Function URL (payload v2) shapes.
 import { getStore, newId } from '../shared/store.mjs';
 import { mergeSameOrders, combineSyncs, describeAppt, isIsoDate, parseAppt, parseRx, todayPT } from '../shared/logic.mjs';
+import { LOG_FIELDS, logRows, parseLogValue } from '../shared/log.mjs';
 import { getNote } from '../shared/notes.mjs';
 import { CSS, JS } from './assets.mjs';
 import * as auth from './auth.mjs';
@@ -9,7 +10,7 @@ import { handleLogin, loginAsset, LOGIN_CSS } from './login.mjs';
 
 const SECURITY_HEADERS = {
   'cache-control': 'no-store',
-  'content-security-policy': "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self'; font-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+  'content-security-policy': "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; img-src 'self'; font-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'same-origin',
   'strict-transport-security': 'max-age=31536000',
@@ -37,6 +38,11 @@ function parseForm(event) {
   const raw = event.isBase64Encoded ? Buffer.from(event.body || '', 'base64').toString() : event.body || '';
   return Object.fromEntries(new URLSearchParams(raw));
 }
+
+const json = (body, statusCode = 200) => ({
+  statusCode, body: JSON.stringify(body),
+  headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
+});
 
 // Audit trail: who did what to which record. Never log names or other record contents.
 const audit = (user, action, id) => console.log(JSON.stringify({ audit: true, user: user.email, action, id }));
@@ -77,7 +83,7 @@ export async function handle(event) {
       if (out) return out;
     }
     user = auth.readSession(cookies.session, cfg.sessionSecret);
-    if (!user) return redirect('/login');
+    if (!user) return path.startsWith('/log/') ? json({ error: 'Signed out' }, 401) : redirect('/login');
   }
 
   const store = await getStore();
@@ -167,6 +173,28 @@ export async function handle(event) {
     }
     audit(user, path.slice(1).replace('/', '.'), id);
     return redirect(`/day?date=${appt.date}`);
+  }
+
+  // ---- treatment log ----
+  if (method === 'GET' && (path === '/log' || path === '/log/values')) {
+    const date = isIsoDate(query.date) ? query.date : today;
+    const rows = logRows(date, ...await Promise.all([store.list('appt'), store.list('log')]));
+    if (path === '/log') return page('Treatment log', 'log', views.logPage({ date, today, rows }));
+    return json({ rows: Object.fromEntries(rows.map((r) => [r.id, Object.fromEntries(LOG_FIELDS.map((f) => [f.key, r.log[f.key] ?? (f.key === 'visitType' ? r.ivName : '')]))])) });
+  }
+  if (method === 'POST' && path === '/log/save') {
+    const { id, field, value: raw } = parseForm(event);
+    const { value, error } = parseLogValue(field, raw);
+    if (error) return json({ error }, 400);
+    // The row must be a visit on the schedule, or one that already has entries.
+    const row = id ? await store.get('appt', id) ?? await store.get('log', id) : null;
+    if (!row) return json({ error: 'This visit is no longer on the schedule. Reload the page.' }, 404);
+    await store.patch('log', id, {
+      date: row.date, column: Number(row.column), time: row.time ?? '', patientName: row.patientName, ivName: row.ivName ?? '',
+      [field]: value, updatedAt: new Date().toISOString(), updatedBy: user.email,
+    });
+    audit(user, `log.${field}`, id);
+    return json({ ok: true, value });
   }
 
   return page('Not found', '', '<p>Page not found.</p>', 404);

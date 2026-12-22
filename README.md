@@ -11,6 +11,13 @@ A small website for tracking IV prescriptions and printing each day's IV appoint
 - **Morning sync** – a job that runs every day at 6:00 AM California time to pull the data from
   eClinicalWorks (eCW).
 
+
+## Treatment log
+
+`/log` has the columns of the staff's paper/sheet log (vitals, IV start, NAD, pushes, glutathione, final pull,
+notes). Rows come from the day's eCW schedule; each box saves by itself (`log` records, keyed by the visit).
+Nothing typed there is sent to eCW.
+
 ## Status
 
 | Part | State |

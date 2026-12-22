@@ -36,7 +36,7 @@ export async function fetchEcwData({ credentials, today, only, saveNote, daysBac
     const page = await context.newPage();
     page.on('dialog', (d) => d.dismiss().catch(() => {}));
     await screens.login(page, credentials);
-    if (probe) return await (probe.patient ? screens.probePatient : screens.probeFollowUps)(page, today, probe);
+    if (probe) return await (probe.view ? screens.probeView : probe.patient ? screens.probePatient : screens.probeFollowUps)(page, today, probe);
     return await screens.readAll(page, today, { only, saveNote, daysBack, known });
   } finally {
     await browser.close(); // always sign the browser session off, even after an error

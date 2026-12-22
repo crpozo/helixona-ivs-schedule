@@ -436,10 +436,46 @@ export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTim
 }
 
 /**
+ * Diagnostic: what "View" opens for a kind of visit whose note does not appear in the usual preview.
+ * Reports element ids, classes and request names only. Presses nothing inside what opens; the
+ * browser is simply closed afterwards.
+ */
+export async function probeView(page, today, { column, daysBack = 0, patient, view }) {
+  await openOfficeVisits(page);
+  for (let i = 0; i < daysBack; i++) await previousDay(page);
+  const { label } = IV_RESOURCES.find((r) => r.column === column);
+  await showResource(page, label, addDays(today, -daysBack));
+  const at = (await readRows(page, '#this-tableOV tbody tr')).findIndex((c) => norm(c[OV.patient]).startsWith(norm(patient)));
+  const rows = await openEncounters(page, at, () => {});
+  const dom = rows.findIndex((c) => c.length === 20 && new RegExp(view, 'i').test(c[ENC.type]) && /\bIV\b|script/i.test(c.slice(ENC.resource + 1).join(' ')));
+  if (at < 0 || dom < 0) return [{ notes: `row ${at}, visit ${dom}` }];
+  const shown = () => page.evaluate(() => [...document.querySelectorAll('[id]')].filter((e) => e.offsetParent && e.getBoundingClientRect().width > 300).map((e) => e.id));
+  const before = new Set(await shown());
+  const requests = [];
+  page.on('request', (r) => requests.push(`${r.method()} ${new URL(r.url()).pathname.split('/').pop()}`));
+  let popup = false;
+  page.context().on('page', () => { popup = true; });
+  await page.locator(ENC_ROWS).nth(dom).locator('td').first().locator('input').click();
+  await page.locator('#enc-modal #Encounter-lookupBtn5').click(); // "View"
+  await page.waitForTimeout(12_000);
+  const opened = (await shown()).filter((id) => !before.has(id));
+  const holders = [];
+  for (const frame of page.frames()) {
+    holders.push({ frame: new URL(frame.url() || 'about:blank').pathname.split('/').pop(), ...(await frame.evaluate(() => {
+      const all = [...document.querySelectorAll('body *')].filter((e) => /IV\s*Rx\s*Start/i.test(e.textContent) || /IV\s*Rx\s*Start/i.test(e.value || ''));
+      const path = (e) => { const p = []; for (; e && p.length < 8; e = e.parentElement) p.push(`${e.tagName}#${e.id}.${String(e.className).slice(0, 60)}`); return p; };
+      return { count: all.length, inner: all.length ? path(all.at(-1)) : [], visible: all.length ? Boolean(all.at(-1).offsetParent) : null,
+        buttons: [...document.querySelectorAll('button,[ng-click]')].filter((b) => b.offsetParent && b.closest('.modal')).map((b) => `${b.id}.${String(b.className).slice(0, 40)}|${b.getAttribute('ng-click') || ''}`.slice(0, 120)).slice(-40) };
+    }).catch(() => ({ count: -1 }))) });
+  }
+  return [{ popup }, { opened: opened.slice(0, 60) }, { requests: requests.slice(0, 50) }, ...holders];
+}
+
+/**
  * Diagnostic for one patient whose prescriptions look incomplete: what each recent visit's note
  * yields. The result has visit types, statuses, dates and Rx dates, never the name or note text.
  */
-export async function probePatient(page, today, { column, daysBack = 0, patient, days = 220 }) {
+export async function probePatient(page, today, { column, daysBack = 0, patient, days = 220, types = '' }) {
   await openOfficeVisits(page);
   for (let i = 0; i < daysBack; i++) await previousDay(page);
   const { label } = IV_RESOURCES.find((r) => r.column === column);
@@ -453,14 +489,16 @@ export async function probePatient(page, today, { column, daysBack = 0, patient,
   const out = [];
   for (const { c, dom, date } of visits) {
     const iv = isIvResource(c[ENC.resource]);
-    const row = { date, type: c[ENC.type], status: c[ENC.status], iv };
-    const skip = iv ? isNonInfusion(row.type) || (seen[row.type] = (seen[row.type] || 0) + 1) > 4 : /web|^tel$|draw|vitals/i.test(row.type);
+    // `types`: read only these visit types (a pattern), all of them.
+    if (types && !new RegExp(types, 'i').test(c[ENC.type])) continue;
+    const row = { date, type: c[ENC.type], status: c[ENC.status], iv, ivReason: c.slice(ENC.resource + 1).findIndex((t) => /\bIV\b|script|\brx\b/i.test(t)) };
+    const skip = types ? false : iv ? isNonInfusion(row.type) || (seen[row.type] = (seen[row.type] || 0) + 1) > 4 : /web|^tel$|draw|vitals/i.test(row.type);
     if (!skip) {
       try {
         row.found = await withNote(page, dom, async (content) => {
           const text = await content.innerText();
           const n = parseIvNote(text);
-          return { length: text.length, iv: n && [n.prescribedDate, n.expDate, n.used, n.quantity],
+          return { length: text.length, match: noteMatch(patient, text), iv: n && [n.prescribedDate, n.expDate, n.used, n.quantity],
             orders: parseIvOrders(text).map((o) => [o.ivName, o.nameFrom, o.prescribedDate, o.expDate]),
             blocks: (text.match(/IV Prescription/gi) ?? []).length, rxDates: (text.match(/Rx\s*(Start|End)\s*Date/gi) ?? []).length };
         });
