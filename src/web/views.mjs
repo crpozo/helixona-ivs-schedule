@@ -37,7 +37,7 @@ export function layout({ title, active, user, lastSync, body }) {
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="stylesheet" href="/app.css?v=4"></head>
+<link rel="stylesheet" href="/app.css?v=5"></head>
 <body>
 <header class="top">
   <a class="logo" href="/day"><img src="/brand/helixona-logo.png" alt="Helixona"><span>IV Schedule</span></a>
@@ -49,7 +49,7 @@ ${lastSync && !lastSync.ok ? `<div class="note warn no-print">${syncLine(lastSyn
 ${body}
 <footer>${!lastSync || lastSync.ok ? syncLine(lastSync) : ''}</footer>
 </main>
-<script src="/app.js?v=2"></script>
+<script src="/app.js?v=3"></script>
 </body></html>`;
 }
 
@@ -58,23 +58,28 @@ const errorBox = (errors) =>
 
 // ---- Prescriptions -----------------------------------------------------------
 
+const RX_COLUMNS = ['Patient', 'IV Rx', 'Prescribed', 'Expires', 'IVs given', 'Prescribed by', 'Status', 'Remarks', 'eCW note'];
+
 export function rxListPage({ prescriptions, today }) {
+  // Starts with what needs attention: soonest to expire first, then the already expired, latest first.
+  const gone = (rx) => ((rx.expDate || '') < today ? 1 : 0);
   const rows = [...prescriptions].sort((a, b) =>
+    gone(a) - gone(b) ||
+    (a.expDate || '').localeCompare(b.expDate || '') * (gone(a) ? -1 : 1) ||
     norm(a.patientName).localeCompare(norm(b.patientName)) ||
-    norm(a.ivName).localeCompare(norm(b.ivName)) ||
-    (a.prescribedDate || '').localeCompare(b.prescribedDate || ''));
+    norm(a.ivName).localeCompare(norm(b.ivName)));
 
   const counts = {};
-  let prevPatient = null;
   const trs = rows.map((rx) => {
     const status = rxStatus(rx, today);
     counts[status] = (counts[status] || 0) + 1;
-    const first = norm(rx.patientName) !== prevPatient;
-    prevPatient = norm(rx.patientName);
     const qty = Number(rx.quantity) || 0;
     const used = Number(rx.used) || 0;
     const search = esc(norm(`${rx.patientName} ${rx.ivName} ${rx.prescriber} ${STATUS_LABEL[status]}`));
-    return `<tr class="${first ? 'first' : ''}" data-search="${search}">
+    // One sort value per column, in the order of the headers.
+    const given = rx.usedUnknown ? Number(rx.visitCount) || 0 : used;
+    const sort = [norm(rx.patientName), norm(rx.ivName), rx.prescribedDate, rx.expDate, String(given).padStart(5, '0'), norm(rx.prescriber), STATUS_LABEL[status], norm(rx.remarks), rx.notes?.map((n) => n.date).sort().at(-1) ?? ''];
+    return `<tr data-search="${search}" data-status="${status}" data-exp="${esc(rx.expDate)}" data-sort="${esc(JSON.stringify(sort.map((v) => v ?? '')))}">
 <td class="patient">${displayName(rx.patientName)}</td>
 <td data-label="IV Rx"><span>${esc(rx.ivName)}${rx.nameFrom === 'contents' ? ' <span class="muted small">name blank in F/U note; taken from its contents</span>' : ''}</span></td>
 <td data-label="Prescribed" class="num">${fmtDate(rx.prescribedDate)}</td>
@@ -98,9 +103,22 @@ export function rxListPage({ prescriptions, today }) {
   <input id="filter" class="no-print" type="search" placeholder="Filter by patient, IV, prescriber, status" size="36" aria-label="Filter">
   <a class="btn primary no-print" href="/rx/new">Add prescription</a>
 </div>
+<div class="filters no-print">
+  <div><label for="f-status">Status</label><select id="f-status"><option value="">All</option>${Object.entries(STATUS_LABEL).filter(([k]) => counts[k]).map(([k, v]) => `<option value="${k}">${esc(v)} (${counts[k]})</option>`).join('')}</select></div>
+  <div><label for="f-exp">Expiration date</label><select id="f-exp">
+    <option value="">Any date</option>
+    ${[['Expires in the next 7 days', 0, 7], ['Expires in the next 14 days', 0, 14], ['Expires in the next 30 days', 0, 30], ['Expires in the next 60 days', 0, 60], ['Expired in the last 30 days', -30, -1], ['Expired in the last 90 days', -90, -1]]
+    .map(([t, from, to]) => `<option value="${addDays(today, from)}|${addDays(today, to)}">${t}</option>`).join('')}
+    <option value="custom">Choose dates…</option></select></div>
+  <div class="custom" hidden><label for="f-from">From</label><input id="f-from" type="date"></div>
+  <div class="custom" hidden><label for="f-to">To</label><input id="f-to" type="date"></div>
+  <div class="m-sort"><label for="f-sort">Sort by</label><select id="f-sort"><option value="">Soonest to expire</option>${RX_COLUMNS.slice(0, 8).flatMap((c, i) => [['▲', 1], ['▼', -1]].map(([m, d]) => `<option value="${i}|${d}">${c} ${m}</option>`)).join('')}</select></div>
+  <button type="button" id="f-clear" hidden>Clear filters</button>
+  <span id="f-count" class="muted small" role="status"></span>
+</div>
 <div class="card scroll">
-${rows.length ? `<table class="stack">
-<thead><tr><th>Patient</th><th>IV Rx</th><th>Prescribed</th><th>Expires</th><th>IVs given</th><th>Prescribed by</th><th>Status</th><th>Remarks</th><th class="no-print">eCW note</th><th class="no-print"></th></tr></thead>
+${rows.length ? `<table class="stack" id="rx-table">
+<thead><tr>${RX_COLUMNS.map((c, i) => `<th${i === 8 ? ' class="no-print"' : ''}><button type="button" class="sort" data-col="${i}">${c}</button></th>`).join('')}<th class="no-print"></th></tr></thead>
 <tbody>${trs}</tbody></table>`
     : '<div class="empty">No prescriptions yet. They will appear here after the eCW sync, or add one by hand.</div>'}
 </div>`;

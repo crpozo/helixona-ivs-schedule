@@ -77,7 +77,14 @@ footer{margin-top:28px;font-size:13px;color:var(--muted)}
 .print-only{display:none}
 @media (max-width:860px){.cols{grid-template-columns:1fr}header.top{padding:12px 16px}main{padding:20px 16px 48px}h2{font-size:25px}}
 td.links a{display:block}
-tr[hidden]{display:none!important}
+tr[hidden],[hidden]{display:none!important}
+.filters{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:flex-end;margin:0 0 18px}
+.filters .m-sort{display:none}
+.filters #f-count{margin-left:auto}
+th button.sort,th button.sort:hover{border:0;background:none;padding:0;font:inherit;color:inherit;letter-spacing:inherit;text-transform:inherit;white-space:nowrap}
+th button.sort::after{content:"↕";opacity:.45;margin-left:5px;letter-spacing:0}
+th[aria-sort=ascending] button.sort::after{content:"▲";opacity:1}
+th[aria-sort=descending] button.sort::after{content:"▼";opacity:1}
 @media screen and (max-width:860px){
  header.top{gap:6px 24px}
  header.top .logo img{height:28px}
@@ -85,6 +92,7 @@ tr[hidden]{display:none!important}
  header.top nav a{letter-spacing:.06em}
  header.top nav a{padding:10px 0}
  .bar .grow{display:none}
+ .filters>div{flex:1 1 45%}.filters .m-sort{display:block}.filters select,.filters input{width:100%}
  #filter{width:100%;font-size:16px;padding:11px 12px}
  input,select,textarea{font-size:16px}
  .bar .btn.primary{padding:12px 18px}
@@ -194,13 +202,49 @@ document.addEventListener('submit', function (e) {
   var msg = e.target.getAttribute('data-confirm');
   if (msg && !window.confirm(msg)) e.preventDefault();
 });
-document.addEventListener('input', function (e) {
-  if (e.target.id !== 'filter') return;
-  var q = e.target.value.trim().toLowerCase();
-  document.querySelectorAll('tr[data-search]').forEach(function (tr) {
-    tr.hidden = q && tr.getAttribute('data-search').indexOf(q) === -1;
-  });
-});
+// ---- prescriptions: search, status and expiration filters, sort by any column ----
+(function () {
+  var table = document.getElementById('rx-table');
+  if (!table) return;
+  var $ = function (id) { return document.getElementById(id); };
+  var body = table.tBodies[0], original = Array.prototype.slice.call(body.rows), heads = table.querySelectorAll('button.sort');
+  original.forEach(function (tr) { tr.sortValues = JSON.parse(tr.getAttribute('data-sort')); });
+  var state = { sort: '', status: '', exp: '', from: '', to: '' };
+  // Going to Edit and back keeps the view. Only these choices are kept, never the search text.
+  try { Object.assign(state, JSON.parse(sessionStorage.getItem('rx-view') || '{}')); } catch (e) {}
+  function apply() {
+    var q = $('filter').value.trim().toLowerCase(), shown = 0;
+    var range = state.exp === 'custom' ? [state.from, state.to] : state.exp ? state.exp.split('|') : ['', ''];
+    original.forEach(function (tr) {
+      var exp = tr.getAttribute('data-exp');
+      var ok = (!q || tr.getAttribute('data-search').indexOf(q) !== -1) && (!state.status || tr.getAttribute('data-status') === state.status)
+        && (!range[0] || exp >= range[0]) && (!range[1] || (exp && exp <= range[1]));
+      tr.hidden = !ok; if (ok) shown++;
+    });
+    var s = state.sort ? state.sort.split('|').map(Number) : null;
+    var rows = !s ? original : original.slice().sort(function (a, b) {
+      var x = a.sortValues[s[0]], y = b.sortValues[s[0]];
+      if (!x !== !y) return x ? -1 : 1; // empty ones last, either way
+      return x.localeCompare(y, 'en', { numeric: true }) * s[1] || a.sortValues[0].localeCompare(b.sortValues[0]) || a.sortValues[3].localeCompare(b.sortValues[3]);
+    });
+    rows.forEach(function (tr) { body.appendChild(tr); });
+    heads.forEach(function (h, i) {
+      if (s && s[0] === i) h.parentNode.setAttribute('aria-sort', s[1] > 0 ? 'ascending' : 'descending'); else h.parentNode.removeAttribute('aria-sort');
+    });
+    $('f-status').value = state.status; $('f-exp').value = state.exp; $('f-from').value = state.from; $('f-to').value = state.to; $('f-sort').value = state.sort;
+    document.querySelectorAll('.filters .custom').forEach(function (d) { d.hidden = state.exp !== 'custom'; });
+    $('f-clear').hidden = !(q || state.status || state.exp || state.sort);
+    $('f-count').textContent = 'Showing ' + shown + ' of ' + original.length;
+    try { sessionStorage.setItem('rx-view', JSON.stringify(state)); } catch (e) {}
+  }
+  // A saved choice that this page no longer offers (yesterday's dates, a status nobody has) is dropped.
+  ['status', 'exp', 'sort'].forEach(function (k) { $('f-' + k).value = state[k]; if ($('f-' + k).selectedIndex < 0) state[k] = ''; });
+  $('filter').addEventListener('input', apply);
+  ['status', 'exp', 'from', 'to', 'sort'].forEach(function (k) { $('f-' + k).addEventListener('change', function () { state[k] = this.value; apply(); }); });
+  heads.forEach(function (h, i) { h.addEventListener('click', function () { state.sort = i + '|' + (state.sort === i + '|1' ? -1 : 1); apply(); }); });
+  $('f-clear').addEventListener('click', function () { $('filter').value = ''; state = { sort: '', status: '', exp: '', from: '', to: '' }; apply(); });
+  apply();
+})();
 document.addEventListener('change', function (e) {
   if (e.target.hasAttribute('data-autosubmit')) e.target.form.submit();
 });

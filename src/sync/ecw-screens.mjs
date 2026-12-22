@@ -437,8 +437,8 @@ export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTim
 
 /**
  * Diagnostic: what "View" opens for a kind of visit whose note does not appear in the usual preview.
- * Reports element ids, classes and request names only. Presses nothing inside what opens; the
- * browser is simply closed afterwards.
+ * Reports element ids, classes and request names only. In the telephone/web
+ * encounter window it presses only the "Virtual Visit" tab and "Cancel", never "Save".
  */
 export async function probeView(page, today, { column, daysBack = 0, patient, view }) {
   await openOfficeVisits(page);
@@ -453,12 +453,12 @@ export async function probeView(page, today, { column, daysBack = 0, patient, vi
   const before = new Set(await shown());
   const requests = [];
   page.on('request', (r) => requests.push(`${r.method()} ${new URL(r.url()).pathname.split('/').pop()}`));
-  let popup = false;
-  page.context().on('page', () => { popup = true; });
   await page.locator(ENC_ROWS).nth(dom).locator('td').first().locator('input').click();
   await page.locator('#enc-modal #Encounter-lookupBtn5').click(); // "View"
   await page.waitForTimeout(12_000);
   const opened = (await shown()).filter((id) => !before.has(id));
+  await page.locator('#JellyBeanT-Telephone-Encounter-DetailViewLink2').click(); // the "Virtual Visit" tab
+  await page.waitForTimeout(6_000);
   const holders = [];
   for (const frame of page.frames()) {
     holders.push({ frame: new URL(frame.url() || 'about:blank').pathname.split('/').pop(), ...(await frame.evaluate(() => {
@@ -468,7 +468,15 @@ export async function probeView(page, today, { column, daysBack = 0, patient, vi
         buttons: [...document.querySelectorAll('button,[ng-click]')].filter((b) => b.offsetParent && b.closest('.modal')).map((b) => `${b.id}.${String(b.className).slice(0, 40)}|${b.getAttribute('ng-click') || ''}`.slice(0, 120)).slice(-40) };
     }).catch(() => ({ count: -1 }))) });
   }
-  return [{ popup }, { opened: opened.slice(0, 60) }, { requests: requests.slice(0, 50) }, ...holders];
+  const mark = requests.length;
+  await page.locator('#JellyBeanT-Telephone-Encounter-DetailViewBtn26').click(); // "Cancel"
+  await page.waitForTimeout(3_000);
+  const after = await page.evaluate(() => ({
+    still: Boolean(document.querySelector('#telencrightpanel')?.offsetParent),
+    prompts: [...document.querySelectorAll('.modal,.bootbox,[role=dialog]')].filter((e) => e.offsetParent).map((e) => `${e.id}.${e.className}`.slice(0, 100)),
+    buttons: [...document.querySelectorAll('.modal button,.bootbox button')].filter((b) => b.offsetParent && /^(yes|no|ok|cancel|close|save|don.t save)$/i.test(b.innerText.trim())).map((b) => `${b.id}|${b.innerText.trim()}|${b.getAttribute('ng-click') || ''}`),
+  }));
+  return [{ after, late: requests.slice(mark) }, { opened: opened.slice(0, 60) }, { requests: requests.slice(0, 50) }, ...holders];
 }
 
 /**
