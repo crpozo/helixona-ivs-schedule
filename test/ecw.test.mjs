@@ -62,7 +62,7 @@ test('screen capture masks every name, number and typed value', { skip: !chromiu
 // ---- eCW screen steps ---------------------------------------------------------
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { isIvResource, parseIvNote, time12To24, usDateToIso } from '../src/sync/ecw-parse.mjs';
+import { isIvResource, parseIvNote, samePatient, time12To24, usDateToIso } from '../src/sync/ecw-parse.mjs';
 import { readAll } from '../src/sync/ecw-screens.mjs';
 import { todayPT } from '../src/shared/logic.mjs';
 
@@ -75,7 +75,7 @@ Primary Diagnosis: R53.83 Treatment #: 4/10
 Start Time: 09:00`);
   assert.deepEqual(note, {
     ivName: '', prescriber: 'Sam Sample, MD', prescribedDate: '2026-02-23', expDate: '2026-07-13',
-    quantity: 10, used: 4, accountNumber: '1001',
+    quantity: 10, used: 4, accountNumber: '1001', patient: 'Ann Alpha',
   });
   // "tbd" and no ordering provider (as on Mito Boost notes): number unknown, not zero.
   const tbd = parseIvNote('Account Number: 7 IVRx Start Date: 09-18-2026 IVRx End Date: 02-05-2027 Total Infusion Time: 45 min Treatment #: tbd');
@@ -99,15 +99,17 @@ test('screen steps read the day and the prescriptions from the stand-in eCW page
     const fixture = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures/ecw-mock.html');
     await page.goto(pathToFileURL(fixture).href);
     const today = todayPT();
-    const out = await readAll(page, today);
+    const out = await readAll(page, today, { answerTimeoutMs: 50 });
 
     assert.deepEqual(out.appointments.map((a) => [a.column, a.time, a.patientName, a.ivName, a.status]), [
       [1, '08:00', 'Delta, Dee', 'Lab Draw', 'scheduled'],     // on the sheet, but no prescription is looked up
       [1, '09:00', 'Alpha, Ann A', 'Mito Boost', 'scheduled'], // arrived is not yet given
       [1, '11:30', 'Gamma, Gia', 'Flow 10', 'scheduled'],      // cancelled 3pm visit left out
       [2, '13:30', 'Beta, Bob', 'MegaC 75g', 'given'],
+      [2, '13:30', 'Beta, Bob', 'Flow 25', 'scheduled'],       // second visit, same time and column
       [3, '14:15', 'Alpha, Ann A', 'MegaC 75g', 'scheduled'],
     ]);
+    assert.equal(new Set(out.appointments.map((a) => a.ecwId)).size, 6);
     assert.ok(out.appointments.every((a) => a.date === today && /^[0-9a-f]{24}$/.test(a.ecwId)));
 
     const rx = out.prescriptions.map((p) => [p.patientName, p.ivName, p.prescribedDate, p.expDate, p.used, p.quantity, p.usedUnknown, p.usedAsOf, p.prescriber]);
@@ -124,7 +126,24 @@ test('screen steps read the day and the prescriptions from the stand-in eCW page
     assert.deepEqual(out.prescriptions.map((p) => p.visitCount), [2, 1, 2]);
     // Gia's only visit has not happened yet, so there is no note to read: nothing found, no failure.
     assert.equal(out.unreadPatients, 0);
+    assert.deepEqual(out.problems, { 'read-but-no-prescription': 1 });
+    assert.deepEqual(out.appointments.map((a) => a.rxRead), [null, true, true, true, true, true]);
+
+    // Out of time: the day's schedule is still complete, and patients are reported as unread.
+    await page.goto(pathToFileURL(fixture).href);
+    const late = await readAll(page, today, { answerTimeoutMs: 50, budgetMs: -1 });
+    assert.equal(late.appointments.length, 6);
+    assert.equal(late.unreadPatients, 3);
+    assert.ok(late.appointments.filter((a) => a.ivName !== 'Lab Draw').every((a) => a.rxRead === false));
     assert.deepEqual(await page.evaluate(() => window.forbidden), []); // never touched an editing control
     assert.equal(await page.locator('.modal.in').count(), 0);          // left every window closed
   } finally { await browser.close(); }
+});
+
+test('a note is matched to the scheduled patient', () => {
+  assert.ok(samePatient('Alpha, Ann A', 'Ann Alpha'));
+  assert.ok(samePatient('Núñez-Demo, José', 'Jose M Nunez Demo'));
+  assert.ok(samePatient('Alpha, Ann', ''));
+  assert.ok(!samePatient('Alpha, Ann', 'Bob Alpha'));
+  assert.ok(!samePatient('Alpha, Ann', 'Bob Beta'));
 });

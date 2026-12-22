@@ -33,6 +33,7 @@ export async function applySync(store, { prescriptions = [], appointments = [] }
     await store.put('appt', {
       ...appt, notes: prev?.notes ?? '', id, ecwId: String(a.ecwId), source: 'ecw',
       status: a.status === 'given' ? 'given' : 'scheduled',
+      rxRead: a.rxRead ?? null,
     });
     seenAppt.add(id);
     coveredDates.add(appt.date);

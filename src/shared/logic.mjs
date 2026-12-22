@@ -96,7 +96,18 @@ export function describeAppt(appt, prescriptions) {
   if (isNonInfusion(appt.ivName)) return { rx: null, status: 'n/a', warning: '', dose: '' };
   // Once an IV has been counted against a prescription, keep showing that prescription.
   const rx = (appt.countedRxId && prescriptions.find((r) => r.id === appt.countedRxId)) || matchRx(appt, prescriptions);
-  if (!rx) return { rx: null, status: 'none', warning: 'No prescription on file', dose: '' };
+  if (!rx) {
+    let warning = 'No prescription on file';
+    if (appt.rxRead === false) warning = 'Prescription could not be read from eCW. Check eCW';
+    else if (appt.rxRead) {
+      // One prescription can cover several kinds of IV, so point at the patient's other current ones.
+      const others = [...new Set(prescriptions
+        .filter((r) => norm(r.patientName) === norm(appt.patientName) && ['active', 'expiring'].includes(rxStatus(r, appt.date)))
+        .map((r) => r.ivName))];
+      warning = `No ${appt.ivName} prescription found in eCW${others.length ? ` (current Rx: ${others.join(', ')})` : ''}`;
+    }
+    return { rx: null, status: 'none', warning, dose: '' };
+  }
   const status = rxStatus(rx, appt.date);
   const qty = Number(rx.quantity) || 0;
   const used = Number(rx.used) || 0;

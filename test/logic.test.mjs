@@ -63,3 +63,9 @@ test('draws and port access are not infusions; a missing number falls back to th
   assert.equal(describeAppt(appt, [rx({ usedUnknown: true, visitCount: 9, used: 0, quantity: 0 })]).dose, 'About 9 given so far (counted from eCW visits)');
   assert.equal(describeAppt(appt, [rx({ used: 35, quantity: 60, usedAsOf: '2026-02-25' })]).dose, 'Last recorded: IV 35 of 60 on 2/25/2026');
 });
+
+test('an unread patient is never reported as having no prescription', () => {
+  const appt = { date: '2026-03-01', patientName: 'Pat One', ivName: 'Flow 25' };
+  assert.match(describeAppt({ ...appt, rxRead: false }, []).warning, /could not be read/);
+  assert.equal(describeAppt({ ...appt, rxRead: true }, [rx()]).warning, 'No Flow 25 prescription found in eCW (current Rx: Mito Boost)');
+});

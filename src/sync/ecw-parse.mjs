@@ -51,6 +51,7 @@ export function parseIvNote(text) {
   const nth = /treatment\s*#\s*:?\s*(\d+)\s*\/\s*(\d+)/i.exec(t);
   const total = Number.parseInt(field(t, 'Total'), 10);
   return {
+    patient: field(t, 'Patient'),
     ivName: field(t, 'IV Prescription'),
     prescriber: field(t, 'Ordering Provider'),
     prescribedDate,
@@ -59,6 +60,18 @@ export function parseIvNote(text) {
     used: nth ? Number(nth[1]) : null,
     accountNumber: field(t, 'Account Number'),
   };
+}
+
+/**
+ * Is the note's "Ann Alpha" the schedule's "Alpha, Ann A"? True when either name is missing or
+ * both the surname and the first name share a word. Guards against reading another chart.
+ */
+export function samePatient(scheduleName, noteName) {
+  const words = (s) => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().match(/\p{L}{2,}/gu) ?? [];
+  const inNote = new Set(words(noteName));
+  if (!inNote.size) return true;
+  const [last, first = ''] = String(scheduleName || '').split(',');
+  return [last, first].every((part) => !words(part).length || words(part).some((w) => inNote.has(w)));
 }
 
 export const isIvResource = (s) => /^IV\s*-\s*\d/i.test(String(s || '').trim());

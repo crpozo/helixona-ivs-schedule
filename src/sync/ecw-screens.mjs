@@ -11,7 +11,7 @@
 import { isNonInfusion } from '../shared/logic.mjs';
 import { EcwError } from './ecw.mjs';
 import {
-  isAdministeredStatus, isCancelledStatus, isGivenStatus, isIvResource, parseIvNote, stableId, time12To24, usDateToIso,
+  isAdministeredStatus, isCancelledStatus, isGivenStatus, isIvResource, parseIvNote, samePatient, stableId, time12To24, usDateToIso,
 } from './ecw-parse.mjs';
 
 export const SCREENS_MAPPED = true;
@@ -27,6 +27,25 @@ const settle = async (page) => {
   await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {});
   await page.waitForTimeout(500);
 };
+
+// eCW keeps talking to its server in the background, so "network idle" never comes. Instead, wait
+// for the specific answer a click asks for, then until the text on screen stops changing.
+let answerMs = 20_000;
+const answer = (page, part) =>
+  page.waitForResponse((r) => r.url().includes(part), { timeout: answerMs }).then((r) => r.finished()).catch(() => {});
+
+async function steady(page, selector, minMs = 1200, maxMs = 12_000) {
+  await page.waitForTimeout(minMs);
+  const read = () => page.locator(selector).first().innerText().catch(() => '');
+  const until = Date.now() + maxMs;
+  let before = await read();
+  while (Date.now() < until) {
+    await page.waitForTimeout(400);
+    const now = await read();
+    if (now === before) return;
+    before = now;
+  }
+}
 
 const TURNSTILE = '[name="cf-turnstile-response"]';
 
@@ -130,7 +149,7 @@ async function showResource(page, label, today) {
   if (!option) throw new Error(`eCW resource list has no "${label}"`);
   await select.selectOption(option.value);
   await page.locator('#officeVisitsBtn6').click();
-  await settle(page);
+  await steady(page, '#officeVisitListWrapper');
   const shown = usDateToIso(await page.locator('#officeVisitsIpt3').inputValue().catch(() => ''));
   if (shown && shown !== today) throw new Error('eCW Office Visits is not showing today\'s date');
 }
@@ -155,14 +174,18 @@ const ENC_ROWS = '#enc-modal .encounter-table-container tr'; // NOT tr.fontcss: 
 const MAX_NOTES_PER_IV = 3;
 
 /** Opens the patient's encounter list from a row of Office Visits and reads their IV prescriptions. */
-async function readPatientPrescriptions(page, rowIndex, patientName, today) {
+async function readPatientPrescriptions(page, rowIndex, patientName, today, at) {
+  at('hub');
   const row = page.locator('#this-tableOV tbody tr').nth(rowIndex);
   await row.locator('td').nth(OV.visitType).click(); // a plain cell: selects the row without opening anything
   await page.locator('#officeVisitsBtnPH1').click(); // "Hub" (button.hub-btn also exists but is hidden)
   await page.locator('#phub_dialog').waitFor();
+  at('encounters');
+  const listed = answer(page, 'getPtEncounters');
   await page.locator('#patient-hubLinkEncounters').click();
+  await listed;
   await page.locator(`${ENC_ROWS} td`).first().waitFor();
-  await settle(page);
+  await steady(page, '#enc-modal .encounter-table-container');
 
   // Newest first (first page: the 200 most recent visits). Data rows have 20 cells.
   const rows = await page.locator(ENC_ROWS).evaluateAll((trs) =>
@@ -186,17 +209,21 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today) {
   const viewNote = async (dom) => {
     const box = page.locator(ENC_ROWS).nth(dom).locator('td').first().locator('input');
     await box.click();
+    const loaded = answer(page, 'printChartOptions');
     await page.locator('#enc-modal #Encounter-lookupBtn5').click(); // "View" (never "View Orders")
+    await loaded;
     const content = page.locator('#encounterPreviewContent');
     await content.waitFor();
-    await settle(page);
+    await steady(page, '#encounterPreviewContent', 600);
     const note = parseIvNote(await content.innerText());
+    if (note && !samePatient(patientName, note.patient)) { at('wrong-patient'); throw new Error('note is not for this patient'); }
     await page.locator('#encounterPreviewApp button.close').first().click();
     await content.waitFor({ state: 'hidden' }).catch(() => {});
     await box.click(); // untick, so the next "View" opens only the next visit
     return note;
   };
 
+  at('notes');
   const found = [];
   for (const visits of byIv.values()) {
     // The newest note that has prescription dates gives the prescription. The treatment number is
@@ -232,53 +259,68 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today) {
 /**
  * Today's appointments on IV-1 / IV-2 / IV - 3, plus the current IV prescriptions of every
  * patient on that list. `budgetMs` leaves room to finish inside the job's 15-minute limit.
+ * Each appointment carries `rxRead`: whether that patient's prescriptions could be read, so the
+ * site never presents "could not read" as "has no prescription".
  */
-export async function readAll(page, today, { budgetMs = 11 * 60_000 } = {}) {
+export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTimeoutMs = 20_000 } = {}) {
+  answerMs = answerTimeoutMs;
   const started = Date.now();
   const appointments = [];
   const prescriptions = [];
-  const done = new Set();
-  let unread = 0;
+  const outcome = new Map(); // patient -> read successfully?
+  const problems = {}; // step name -> count; step names only, never anything from the screen
+  const problem = (step) => { problems[step] = (problems[step] || 0) + 1; };
+  const seenIds = new Map();
 
   await openOfficeVisits(page);
+  // The whole day's schedule first: it is quick, and the sheet needs it even if time runs out.
   for (const { label, column } of IV_RESOURCES) {
     await showResource(page, label, today);
-    const rows = (await readRows(page, '#this-tableOV tbody tr'))
-      .map((cells, index) => ({ cells, index }))
-      .filter(({ cells }) => cells.length > OV.status && cells[OV.patient] && time12To24(cells[OV.time]));
-
-    for (const { cells, index } of rows) {
-      const patientName = cells[OV.patient];
+    for (const cells of await readRows(page, '#this-tableOV tbody tr')) {
+      if (cells.length <= OV.status || !cells[OV.patient] || !time12To24(cells[OV.time])) continue;
       if (isCancelledStatus(cells[OV.status])) continue;
-      {
-        appointments.push({
-          ecwId: stableId(today, label, cells[OV.time], patientName),
-          date: today, time: time12To24(cells[OV.time]), column, patientName,
-          ivName: cells[OV.visitType],
-          status: isGivenStatus(cells[OV.status]) ? 'given' : 'scheduled',
-        });
-      }
-      if (isNonInfusion(cells[OV.visitType])) continue; // lab draw / port access: no IV prescription to read
-      if (done.has(squash(patientName))) continue;
-      done.add(squash(patientName));
-      if (Date.now() - started > budgetMs) { unread++; continue; }
-      try {
-        // "Filter" clears every selected row; eCW refuses the Hub unless exactly one is selected.
-        await showResource(page, label, today);
-        const now = await readRows(page, '#this-tableOV tbody tr');
-        const at = now.findIndex((c) => c[OV.patient] === patientName && c[OV.time] === cells[OV.time]);
-        if (at < 0) throw new Error('row moved');
-        prescriptions.push(...await readPatientPrescriptions(page, at, patientName, today));
-      } catch {
-        unread++; // deliberately not logged: the error text could contain what was on screen
-      }
-      if (!(await closePatientWindows(page))) {
-        await page.reload({ waitUntil: 'domcontentloaded' });
-        await page.locator('#jellybean-panelLink4').waitFor({ timeout: 120_000 });
-        await openOfficeVisits(page);
-        await showResource(page, label, today);
-      }
+      // The same patient can have two visits at the same time in the same column.
+      const base = stableId(today, label, cells[OV.time], cells[OV.patient], cells[OV.visitType]);
+      const n = (seenIds.get(base) || 0) + 1;
+      seenIds.set(base, n);
+      appointments.push({
+        ecwId: n > 1 ? `${base}-${n}` : base,
+        date: today, time: time12To24(cells[OV.time]), column, patientName: cells[OV.patient],
+        ivName: cells[OV.visitType],
+        status: isGivenStatus(cells[OV.status]) ? 'given' : 'scheduled',
+      });
     }
   }
-  return { prescriptions, appointments, unreadPatients: unread };
+
+  for (const appt of appointments) {
+    const { patientName } = appt;
+    if (isNonInfusion(appt.ivName) || outcome.has(squash(patientName))) continue;
+    outcome.set(squash(patientName), false);
+    if (Date.now() - started > budgetMs) { problem('out-of-time'); continue; }
+    const { label } = IV_RESOURCES.find((x) => x.column === appt.column);
+    let step = 'schedule-row';
+    try {
+      // "Filter" clears every selected row; eCW refuses the Hub unless exactly one is selected.
+      await showResource(page, label, today);
+      const rows = await readRows(page, '#this-tableOV tbody tr');
+      const at = rows.findIndex((c) => c[OV.patient] === patientName && time12To24(c[OV.time]) === appt.time);
+      if (at < 0) throw new Error('row moved');
+      const found = await readPatientPrescriptions(page, at, patientName, today, (s) => { step = s; });
+      prescriptions.push(...found);
+      outcome.set(squash(patientName), true);
+      if (!found.length) problem('read-but-no-prescription');
+    } catch {
+      problem(step); // the error itself is not logged: its text could contain what was on screen
+    }
+    if (!(await closePatientWindows(page))) {
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.locator('#jellybean-panelLink4').waitFor({ timeout: 120_000 });
+      await openOfficeVisits(page);
+    }
+  }
+  for (const a of appointments) a.rxRead = outcome.get(squash(a.patientName)) ?? null;
+  return {
+    prescriptions, appointments, problems,
+    unreadPatients: [...outcome.values()].filter((ok) => !ok).length,
+  };
 }

@@ -88,7 +88,7 @@ Resources:
       Handler: sync/index.handler
       Architectures: [x86_64]   # the bundled headless browser is built for x86_64
       Timeout: 900
-      MemorySize: 2048
+      MemorySize: 3008
       EphemeralStorage: { Size: 1024 }
       Environment:
         Variables:
