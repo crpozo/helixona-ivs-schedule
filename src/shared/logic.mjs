@@ -77,6 +77,10 @@ export const STATUS_LABEL = {
 export function canonIv(name) {
   const s = String(name ?? '').replace(/\bI?V?\s*Rx\b/gi, ' ').replace(/[_*:]+/g, ' ').replace(/\s+/g, ' ').trim();
   if (/mito\s*boost/i.test(s) && !/mini/i.test(s)) return 'Mito Boost';
+  if (/\bess(ential)?\.?\s*amino/i.test(s)) return 'Ess Amino';
+  if (/\bmast\s*(c|cell)\b/i.test(s)) return 'MastC';
+  if (/eboo\s*boost/i.test(s)) return 'EBOO Boost';
+  if (/^hyd(ration)?\b/i.test(s)) return 'Hydration';
   const dose = /(\d+)\s*g?\b/i.exec(s)?.[1];
   if (/\bflow\b/i.test(s)) return dose ? `Flow ${dose}` : 'Flow';
   if (/mega\s*c\b/i.test(s)) return dose ? `MegaC ${dose}g` : 'MegaC';

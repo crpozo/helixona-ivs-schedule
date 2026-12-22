@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isNonInfusion, describeAppt, fmtDate, fmtTime, isIsoDate, matchRx, parseRx, rxStatus, todayPT } from '../src/shared/logic.mjs';
+import { canonIv, sameIv, isNonInfusion, describeAppt, fmtDate, fmtTime, isIsoDate, matchRx, parseRx, rxStatus, todayPT } from '../src/shared/logic.mjs';
 
 const rx = (o = {}) => ({ id: 'r', patientName: 'Pat One', ivName: 'Mito Boost', prescribedDate: '2026-02-23', expDate: '2026-07-13', quantity: 10, used: 3, ...o });
 
@@ -79,4 +79,10 @@ test('a renewal in a follow-up note clears the expired flag; an unnamed one is o
   assert.equal(describeAppt(appt, [old, renewed]).rx.id, 'n');
   const unnamed = { ...renewed, ivName: 'IV not named in note', nameFrom: 'none' };
   assert.match(describeAppt(appt, [old, unnamed]).warning, /expired 12\/9\/2026\. A newer Rx \(12\/7\/2026/);
+});
+
+test('IV names written differently are the same IV', () => {
+  const pairs = { 'Modified Mito Boost Rx': 'Mito Boost', MitoBoost: 'Mito Boost', 'Mini Mito Boost': 'Mini Mito Boost', 'Foundational Flow 25g': 'Flow 25', 'Essential Amino Acid': 'Ess Amino', 'Mast Cell IV': 'MastC', Hydration: 'Hydration', 'Mega C 75 g': 'MegaC 75g' };
+  for (const [a, b] of Object.entries(pairs)) assert.equal(canonIv(a), b);
+  assert.ok(sameIv('Flow 15', 'Foundational Flow') && !sameIv('Flow 15', 'Flow 25') && !sameIv('Mini MB', 'Mito Boost'));
 });

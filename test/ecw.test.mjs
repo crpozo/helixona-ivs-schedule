@@ -151,6 +151,12 @@ test('screen steps read the day and the prescriptions from the stand-in eCW page
     assert.equal(one.problems['pdf-not-saved'], undefined);
     assert.deepEqual(await page.evaluate(() => window.forbidden), []);
 
+    // Recently read patients are not opened again when going through earlier days.
+    await page.goto(pathToFileURL(fixture).href);
+    const skip = await readAll(page, today, { answerTimeoutMs: 50, only: 2, known: new Set(['beta, bob']) });
+    assert.equal(skip.prescriptions.length, 0);
+    assert.deepEqual([skip.unreadPatients, skip.appointments[0].rxRead, skip.appointments[0].justRead], [0, true, false]);
+
     // Out of time: the day's schedule is still complete, and patients are reported as unread.
     await page.goto(pathToFileURL(fixture).href);
     const late = await readAll(page, today, { answerTimeoutMs: 50, budgetMs: -1 });

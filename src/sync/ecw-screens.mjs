@@ -8,7 +8,7 @@
 //   - read only: never type into or click anything that edits (Room field, patient-name links,
 //     calendar appointments, "View Orders" - opening that window makes eCW save by itself);
 //   - never log URLs (eCW puts patient details in some of them) or anything read from a screen.
-import { addDays, canonIv, isNonInfusion } from '../shared/logic.mjs';
+import { addDays, canonIv, isNonInfusion, norm } from '../shared/logic.mjs';
 import { fmtDate } from '../shared/logic.mjs';
 import { EcwError } from './ecw.mjs';
 import { copyVisibleNote, orderHtml, pdfMaker } from './note-pdf.mjs';
@@ -342,12 +342,14 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
  * Today's appointments on IV-1 / IV-2 / IV - 3, plus the current IV prescriptions of every
  * patient on that list. `budgetMs` leaves room to finish inside the job's 15-minute limit.
  * `only`: one IV column (1-3), so three runs can share the day; by default all of them.
- * `daysBack`: with `today` set to that earlier date, re-reads a past day's patients.
+ * `daysBack`: use an earlier day's schedule to find patients. `known`: patients (normalised names)
+ * read recently, so not opened again.
  * `saveNote(key, pdf)`: where to keep PDF copies of the notes the prescriptions were read from.
  * Each appointment carries `rxRead`: whether that patient's prescriptions could be read, so the
  * site never presents "could not read" as "has no prescription".
  */
-export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTimeoutMs = 20_000, only, saveNote, daysBack = 0 } = {}) {
+export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTimeoutMs = 20_000, only, saveNote, daysBack = 0, known = new Set() } = {}) {
+  const day = addDays(today, -daysBack); // whose schedule; prescriptions are always read as of today
   const openDay = async () => {
     await openOfficeVisits(page);
     for (let i = 0; i < daysBack; i++) await previousDay(page);
@@ -364,17 +366,17 @@ export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTim
   await openDay();
   // The whole day's schedule first: it is quick, and the sheet needs it even if time runs out.
   for (const { label, column } of IV_RESOURCES) {
-    await showResource(page, label, today);
+    await showResource(page, label, day);
     for (const cells of await readRows(page, '#this-tableOV tbody tr')) {
       if (cells.length <= OV.status || !cells[OV.patient] || !time12To24(cells[OV.time])) continue;
       if (isCancelledStatus(cells[OV.status])) continue;
       // The same patient can have two visits at the same time in the same column.
-      const base = stableId(today, label, cells[OV.time], cells[OV.patient], cells[OV.visitType]);
+      const base = stableId(day, label, cells[OV.time], cells[OV.patient], cells[OV.visitType]);
       const n = (seenIds.get(base) || 0) + 1;
       seenIds.set(base, n);
       appointments.push({
         ecwId: n > 1 ? `${base}-${n}` : base,
-        date: today, time: time12To24(cells[OV.time]), column, patientName: cells[OV.patient],
+        date: day, time: time12To24(cells[OV.time]), column, patientName: cells[OV.patient],
         ivName: cells[OV.visitType],
         status: isGivenStatus(cells[OV.status]) ? 'given' : 'scheduled',
       });
@@ -393,13 +395,14 @@ export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTim
   for (const appt of mine) {
     const { patientName } = appt;
     if (isNonInfusion(appt.ivName) || outcome.has(squash(patientName))) continue;
+    if (known.has(norm(patientName))) { outcome.set(squash(patientName), 'known'); continue; }
     outcome.set(squash(patientName), false);
     if (Date.now() - started > budgetMs) { problem('out-of-time'); continue; }
     const { label } = IV_RESOURCES.find((x) => x.column === appt.column);
     let step = 'schedule-row';
     try {
       // "Filter" clears every selected row; eCW refuses the Hub unless exactly one is selected.
-      await showResource(page, label, today);
+      await showResource(page, label, day);
       const rows = await readRows(page, '#this-tableOV tbody tr');
       const at = rows.findIndex((c) => c[OV.patient] === patientName && time12To24(c[OV.time]) === appt.time);
       if (at < 0) throw new Error('row moved');
@@ -419,9 +422,13 @@ export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTim
     }
   }
   await pdf?.close();
-  for (const a of mine) a.rxRead = outcome.get(squash(a.patientName)) ?? null;
+  for (const a of mine) {
+    const o = outcome.get(squash(a.patientName));
+    a.rxRead = o === undefined ? null : Boolean(o);
+    a.justRead = o === true;
+  }
   return {
-    prescriptions, appointments: mine, problems, covered: { date: today, columns: only ? [only] : IV_RESOURCES.map((x) => x.column) },
+    prescriptions, appointments: mine, problems, covered: { date: day, columns: only ? [only] : IV_RESOURCES.map((x) => x.column) },
     unreadPatients: [...outcome.values()].filter((ok) => !ok).length,
   };
 }

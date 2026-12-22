@@ -34,6 +34,7 @@ export async function applySync(store, { prescriptions = [], appointments = [], 
       ...appt, notes: prev?.notes ?? '', id, ecwId: String(a.ecwId), source: 'ecw',
       status: a.status === 'given' ? 'given' : 'scheduled',
       rxRead: a.rxRead ?? null,
+      rxReadAt: a.justRead ? new Date().toISOString() : prev?.rxReadAt ?? '',
     });
     seenAppt.add(id);
     coveredDates.add(appt.date);

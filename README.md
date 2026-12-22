@@ -61,6 +61,10 @@ The job is read-only. It never opens "View Orders" (eCW saves on its own when th
 never clicks patient-name links, the Room field or calendar appointments, and never logs web
 addresses or anything it reads.
 
+To load patients who are not on today's schedule, run the job for earlier days: payload
+`{"column":1,"daysBack":5}` uses the IV-1 schedule of five days ago and skips anyone read in the last week.
+`scripts/backfill.sh <first> <last>` does this for a range of days, one day at a time.
+
 ### What the eCW connection still needs
 
 - **The login page has not been seen.** `login()` in `src/sync/ecw-screens.mjs` is a best guess

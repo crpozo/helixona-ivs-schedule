@@ -1,7 +1,7 @@
 // Runs every morning at 6:00 AM America/Los_Angeles (see template.yaml), once per IV column:
 // reading all three in one run does not leave room inside Lambda's 15-minute limit.
 import { getStore } from '../shared/store.mjs';
-import { addDays, IV_COLUMNS, todayPT } from '../shared/logic.mjs';
+import { IV_COLUMNS, norm, todayPT } from '../shared/logic.mjs';
 import { putNote } from '../shared/notes.mjs';
 import { fetchEcwData, EcwNotConfiguredError } from './ecw.mjs';
 import { applySync } from './apply.mjs';
@@ -21,7 +21,11 @@ export async function runSync({ store, fetch = fetchEcwData, credentials, column
   const startedAt = new Date().toISOString();
   try {
     credentials ??= await loadCredentials();
-    const data = await fetch({ credentials, today: addDays(todayPT(), -daysBack), only: column, saveNote, daysBack });
+    // Going through past days is for finding patients the site does not have yet, so anyone read in
+    // the last week is skipped. The morning run always reads everyone on the day's schedule.
+    const weekAgo = new Date(Date.now() - 7 * 86400e3).toISOString();
+    const known = new Set(daysBack ? (await store.list('appt')).filter((a) => a.rxReadAt > weekAgo).map((a) => norm(a.patientName)) : []);
+    const data = await fetch({ credentials, today: todayPT(), only: column, saveNote, daysBack, known });
     const result = { ...await applySync(store, data), unreadPatients: data.unreadPatients ?? 0, problems: data.problems ?? {} };
     // Re-reading a past day is a manual repair; it must not pass for this morning's sync.
     if (!daysBack) await store.put('meta', { id, at: startedAt, ok: true, result });
@@ -48,7 +52,7 @@ export const handler = async (event = {}) => {
   const column = IV_COLUMNS.includes(Number(event.column)) ? Number(event.column) : undefined;
   // Sign in one after another rather than all at the same instant.
   if (column > 1) await new Promise((r) => setTimeout(r, (column - 1) * 20_000));
-  const out = await runSync({ column, daysBack: Math.min(Math.max(Number.parseInt(event.daysBack, 10) || 0, 0), 14) });
+  const out = await runSync({ column, daysBack: Math.min(Math.max(Number.parseInt(event.daysBack, 10) || 0, 0), 120) });
   console.log(JSON.stringify({ msg: 'sync complete', ...out }));
   return out;
 };
