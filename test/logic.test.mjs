@@ -95,3 +95,18 @@ test('one order read from two notes is listed once, with its number and both PDF
   const out = mergeSameOrders([a, b, rx({ id: 'c', source: 'ecw', expDate: '2030-01-01' })]);
   assert.deepEqual(out.map((r) => [r.id, r.used, r.notes?.length ?? 0]), [['b', 9, 2], ['c', rx().used, 0]]);
 });
+
+test('traffic light: red and yellow always say why', async () => {
+  const { trafficLight } = await import('../src/shared/logic.mjs');
+  const appt = { patientName: 'A, B', ivName: 'Mito Boost', date: '2026-12-22', status: 'scheduled' };
+  const rx = { id: 'r', patientName: 'A, B', ivName: 'Mito Boost', prescribedDate: '2026-10-01', expDate: '2027-04-01', quantity: 60, used: 5 };
+  const light = (change, a = {}) => { const t = trafficLight({ ...appt, ...a }, change ? [{ ...rx, ...change }] : []); return [t.level, t.reason]; };
+  assert.deepEqual(light({}), ['green', '']);
+  assert.deepEqual(light({ expDate: '2026-12-10' }), ['red', 'Rx expired 12/10/2026']);
+  assert.deepEqual(light({ used: 60 }), ['red', 'All 60 prescribed IVs already given']);
+  assert.equal(light(null)[0], 'red');
+  assert.deepEqual(light({ expDate: '2026-12-24' }), ['yellow', 'Rx expires 12/24/2026']);
+  assert.deepEqual(light({ used: 59 }), ['yellow', 'Last IV of this Rx']);
+  assert.deepEqual(light({ used: 59, usedUnknown: true }), ['green', '']);
+  assert.deepEqual(light(null, { ivName: 'Lab Draw' }), ['', '']);
+});

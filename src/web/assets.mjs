@@ -69,9 +69,11 @@ summary{cursor:pointer;color:var(--brand)}
 .appt:last-child{border-bottom:0}
 .appt .time{font-weight:600;color:var(--brand)}
 .appt .name{font-size:16px;font-weight:600;color:var(--strong);overflow-wrap:anywhere}
-.appt .warnline{color:var(--bad);font-weight:600}
-.appt.given{border-left-color:#4f9a6a}
-.appt.problem{border-left-color:var(--bad)}
+.light{display:inline-block;width:13px;height:13px;border-radius:50%;vertical-align:-1px;margin-right:3px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.light.red{background:#d92d20}.light.yellow{background:#f2b705}.light.green{background:#2e9e5b}
+.reason{font-weight:600;color:var(--warn)}.reason.red{color:var(--bad)}
+.lights{display:flex;flex-wrap:wrap;gap:6px 24px;margin:0 0 16px;font-size:14px}
+.appt.is-green{border-left-color:#2e9e5b}.appt.is-yellow{border-left-color:#f2b705}.appt.is-red{border-left-color:#d92d20;background:var(--badbg)}
 .appt .acts{margin-top:6px;display:flex;gap:16px;font-size:13px}
 footer{margin-top:28px;font-size:13px;color:var(--muted)}
 .print-only{display:none}
@@ -123,10 +125,12 @@ table.log .start{border-left:2px solid var(--brand)}
 table.log tr.sec th{text-align:left;font-family:var(--heading);font-size:16px;letter-spacing:0;text-transform:none;padding:7px 12px}
 table.log td.n{color:var(--muted);text-align:right}
 table.log td.patient{white-space:nowrap;position:sticky;left:0;background:var(--card);z-index:1}
+table.log td.patient .reason{white-space:normal;font-size:12.5px;line-height:1.3;width:210px;margin-top:3px}
+table.log tr.is-red td{background:var(--badbg)}
 table.log td input,table.log td textarea,table.log td select{width:100%;min-width:64px;border-color:transparent;background:transparent;padding:8px 6px;border-radius:4px;resize:none;display:block;field-sizing:content}
 table.log td input:hover,table.log td textarea:hover,table.log td select:hover{border-color:var(--edge)}
 table.log td input:focus,table.log td textarea:focus,table.log td select:focus{border-color:var(--brand);background:var(--field)}
-table.log td.f-vitals input{min-width:90px}table.log td.f-ivLocation select{min-width:115px}
+table.log td.f-vitals input{min-width:90px}table.log td.f-ivLocation select{min-width:115px}table.log td.f-ivInitials select,table.log td.f-pullInitials select{min-width:140px}
 table.log ::placeholder{color:#b9b3a4}
 table.log td.f-pushNotes textarea{min-width:160px}table.log td.f-notes textarea{min-width:220px}
 table.log td:has(input[type=time]){position:relative;min-width:122px}
@@ -165,7 +169,7 @@ table.log .unsaved{border-color:var(--bad)!important;background:var(--badbg)!imp
  .scroll{overflow:visible}
  .col h3,th{background:#fff;border-bottom:1px solid #000}
  .appt{border-left:0!important;padding:8px 10px;break-inside:avoid}
- .appt .warnline{color:#000;text-decoration:underline}
+ .reason.red{text-decoration:underline}
  .note{background:#fff!important;border-color:#000;color:#000!important}
  .tag{border:1px solid #000;background:#fff!important;color:#000!important}
  body:has(table.log){font-size:8pt;-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -175,7 +179,9 @@ table.log .unsaved{border-color:var(--bad)!important;background:var(--badbg)!imp
  table.log tr.sec{height:auto}
  table.log td.f-notes{width:16%}table.log td.f-pushNotes{width:12%}table.log td.f-vitals{width:8%}
  table.log .start{border-left:2px solid #000}
- table.log td.patient{position:static;background:none}
+ table.log td.patient{position:static;background:none;width:13%}table.log td.patient .reason{width:auto;font-size:7pt;margin:0}table.log .light{width:8px;height:8px}
+ table.log tr.is-red td{background:none}table.log td select{white-space:normal}
+ table.log td.f-ivInitials select,table.log td.f-pullInitials select{width:19mm;font-size:7pt}
  table.log ::placeholder{color:transparent}
  table.log td select{appearance:none}
  table.log td input,table.log td textarea,table.log td select{min-width:0!important;padding:0;border:0;color:#000;font-size:8pt}
@@ -288,7 +294,10 @@ document.addEventListener('change', function (e) {
         box.saving = false; busy--;
         if (problem) { box.classList.add('unsaved'); timers.set(box, setTimeout(function () { save(box); }, 10000)); return report(problem); }
         if (!box.undoing) last.push([box, box.getAttribute('data-saved')]);
-        box.undoing = false; undo.hidden = !last.length;
+        box.undoing = false;
+        // A name entered with "Other..." is offered in the other rows right away.
+        if (value && /Initials$/.test(box.getAttribute('data-log'))) table.querySelectorAll('select[data-log$="Initials"]').forEach(function (b) { var v = b.value; set(b, value); b.value = v; });
+        undo.hidden = !last.length;
         box.setAttribute('data-saved', value); box.classList.remove('unsaved');
         if (box.again || box.value.trim() !== value) { box.again = false; return save(box); }
         report();
@@ -299,7 +308,6 @@ document.addEventListener('change', function (e) {
     if (!box) return;
     if (box.value === '__other') {
       var typed = (window.prompt(box.getAttribute('aria-label')) || '').trim();
-      if (typed && box.getAttribute('data-log').indexOf('Initials') > 0) typed = typed.toUpperCase();
       set(box, typed || box.getAttribute('data-saved'));
     }
     if (box.tagName === 'SELECT') return save(box);

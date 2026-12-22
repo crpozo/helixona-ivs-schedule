@@ -189,6 +189,23 @@ export function describeAppt(appt, prescriptions) {
   return { rx, status, warning, dose };
 }
 
+/**
+ * Traffic light for one visit, always with its reason in words:
+ * red = check before giving the IV; yellow = needs attention soon; green = prescription in order.
+ */
+export function trafficLight(appt, prescriptions) {
+  const d = describeAppt(appt, prescriptions);
+  const light = (level, reason = '') => ({ ...d, level, reason });
+  if (d.status === 'n/a') return light('');
+  if (d.warning) return light('red', d.warning);
+  if (appt.status === 'given') return light('green');
+  const reasons = [];
+  if (d.status === 'expiring') reasons.push(`Rx expires ${fmtDate(d.rx.expDate)}`);
+  const left = (Number(d.rx.quantity) || 0) - (Number(d.rx.used) || 0);
+  if (!d.rx.usedUnknown && Number(d.rx.quantity) > 2 && left > 0 && left <= 2) reasons.push(left === 1 ? 'Last IV of this Rx' : 'Only 2 IVs left on this Rx');
+  return reasons.length ? light('yellow', reasons.join('. ')) : light('green');
+}
+
 /** One status for the page from the three per-column runs (or a single run of everything). */
 export function combineSyncs(metas) {
   const all = metas.find((m) => m.id === 'lastSync');

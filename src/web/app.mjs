@@ -1,7 +1,7 @@
 // Request routing. Input/outputs use the Lambda Function URL (payload v2) shapes.
 import { getStore, newId } from '../shared/store.mjs';
 import { addDays, mergeSameOrders, combineSyncs, describeAppt, isIsoDate, parseAppt, parseRx, todayPT } from '../shared/logic.mjs';
-import { LOG_FIELDS, logRows, parseLogValue, usedInitials } from '../shared/log.mjs';
+import { LOG_FIELDS, logRows, parseLogValue, staffNames } from '../shared/log.mjs';
 import { getNote } from '../shared/notes.mjs';
 import { CSS, JS } from './assets.mjs';
 import * as auth from './auth.mjs';
@@ -178,9 +178,9 @@ export async function handle(event) {
   // ---- treatment log ----
   if (method === 'GET' && (path === '/log' || path === '/log/values')) {
     const date = isIsoDate(query.date) ? query.date : today;
-    const [appts, logs] = await Promise.all([store.list('appt'), store.list('log')]);
+    const [appts, logs, staff] = await Promise.all([store.list('appt'), store.list('log'), store.get('meta', 'staff')]);
     const rows = logRows(date, appts, logs);
-    if (path === '/log') return page('Treatment log', 'log', views.logPage({ date, today, rows, initials: usedInitials(logs, addDays(today, -60)) }));
+    if (path === '/log') return page('Treatment log', 'log', views.logPage({ date, today, rows, prescriptions: await listRx(), staff: staffNames(staff?.names ?? [], logs, addDays(today, -60)) }));
     return json({ rows: Object.fromEntries(rows.map((r) => [r.id, Object.fromEntries(LOG_FIELDS.map((f) => [f.key, r.log[f.key] ?? '']))])) });
   }
   if (method === 'POST' && path === '/log/save') {

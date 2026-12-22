@@ -240,7 +240,7 @@ test('treatment log: rows come from the schedule, each box saves by itself, noth
   }
   const save = (id, field, value) => req('POST', '/log/save', { id, field, value });
   assert.equal((await save('l1', 'ivStart', '08:05')).statusCode, 200);
-  await Promise.all([save('l1', 'vitals', '<120/80>'), save('l1', 'ivInitials', ' ab ')]); // different boxes do not overwrite each other
+  await Promise.all([save('l1', 'vitals', '<120/80>'), save('l1', 'ivInitials', ' Pat Sample, RN ')]); // different boxes do not overwrite each other
   assert.equal((await save('l1', 'ivStart', '25:99')).statusCode, 400);
   for (const fixed of ['id', 'visitType', 'patientName', 'time']) assert.equal((await save('l1', fixed, 'x')).statusCode, 400); // from eCW, not editable
   assert.equal((await save('nobody', 'notes', 'x')).statusCode, 404);
@@ -249,7 +249,10 @@ test('treatment log: rows come from the schedule, each box saves by itself, noth
   assert.match(r.body, /&lt;120\/80&gt;/);
   assert.deepEqual([...r.body.matchAll(/data-row="(\w+)"/g)].map((m) => m[1]), ['l3', 'l2', 'l1']); // IV 1 by time, then IV 2
   const values = async () => JSON.parse((await req('GET', `/log/values?date=${date}`)).body).rows;
-  assert.deepEqual([(await values()).l1.ivStart, (await values()).l1.ivInitials], ['08:05', 'AB']);
+  assert.deepEqual([(await values()).l1.ivStart, (await values()).l1.ivInitials], ['08:05', 'Pat Sample, RN']);
+  await store.put('meta', { id: 'staff', names: ['Lee Demo, RN'] });
+  r = await req('GET', `/log?date=${date}`); // the saved staff list, plus names entered by hand, in every row's dropdown
+  assert.match(r.body, /<option>Lee Demo, RN<\/option><option>Pat Sample, RN<\/option>/);
   assert.match(r.body, /<td data-label="Visit type">Flow 25<\/td>/);
   await store.remove('appt', 'l1'); // e.g. moved in eCW after the entries were made
   r = await req('GET', `/log?date=${date}`);

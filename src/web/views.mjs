@@ -1,5 +1,5 @@
 import {
-  IV_COLUMNS, STATUS_LABEL, addDays, describeAppt, fmtDate, fmtLongDate, fmtTime, norm, rxStatus,
+  IV_COLUMNS, STATUS_LABEL, addDays, trafficLight, fmtDate, fmtLongDate, fmtTime, norm, rxStatus,
 } from '../shared/logic.mjs';
 
 import { LOG_FIELDS } from '../shared/log.mjs';
@@ -150,17 +150,26 @@ ${isNew ? '' : `<form method="post" action="/rx/delete" data-confirm="Delete thi
 
 // ---- Daily schedule ----------------------------------------------------------
 
+const LIGHT = { red: 'Check before giving the IV', yellow: 'Needs attention soon', green: 'Prescription in order' };
+const lightDot = (level) => (level ? `<span class="light ${level}" role="img" aria-label="${LIGHT[level]}" title="${LIGHT[level]}"></span>` : '');
+const lightReason = (d) => (d.reason ? `<div class="reason ${d.level}">${d.level === 'red' ? '⚠ ' : ''}${esc(d.reason)}</div>` : '');
+/** "2 red, 1 yellow, 9 green" for the top of the page. */
+const lightCounts = (list) => {
+  const n = (level) => list.filter((d) => d.level === level).length;
+  return `<div class="lights">${Object.keys(LIGHT).map((l) => `<span>${lightDot(l)} <strong>${n(l)}</strong> ${LIGHT[l]}</span>`).join('')}</div>`;
+};
+
 function apptCard(appt, prescriptions) {
-  const d = describeAppt(appt, prescriptions);
+  const d = trafficLight(appt, prescriptions);
   const info = d.status === 'n/a'; // a draw, port access...: on the sheet for information only
   const given = !info && appt.status === 'given';
   const hidden = `<input type="hidden" name="id" value="${esc(appt.id)}"><input type="hidden" name="date" value="${esc(appt.date)}">`;
-  return `<div class="appt${given ? ' given' : ''}${d.warning ? ' problem' : ''}">
-<div><span class="time">${fmtTime(appt.time)}</span> ${given ? '<span class="tag active">Given</span>' : ''}</div>
+  return `<div class="appt${given ? ' given' : ''}${d.level ? ` is-${d.level}` : ''}">
+<div>${lightDot(d.level)} <span class="time">${fmtTime(appt.time)}</span> ${given ? '<span class="tag active">Given</span>' : ''}</div>
 <div class="name">${displayName(appt.patientName)}</div>
 <div>${esc(appt.ivName)}${info ? ' <span class="muted small">· information only, not an IV</span>' : ''}${d.dose ? ` · ${esc(d.dose)}` : ''}</div>
 ${d.rx ? `<div class="small muted">Rx ${fmtDate(d.rx.prescribedDate)} – ${fmtDate(d.rx.expDate)}${d.rx.prescriber ? ` · ${esc(d.rx.prescriber)}` : ''}</div>` : ''}
-${d.warning ? `<div class="warnline">⚠ ${esc(d.warning)}</div>` : ''}
+${lightReason(d)}
 ${appt.notes ? `<div class="small">${esc(appt.notes)}</div>` : ''}
 <div class="acts no-print">
 ${d.rx?.notes?.length ? `<a href="/rx/note?id=${encodeURIComponent(d.rx.id)}&amp;n=0" target="_blank" rel="noopener">eCW ${{ fu: 'F/U order', tel: 'Tel/Web order' }[d.rx.notes[0].kind] ?? 'note'} (PDF)</a>` : ''}
@@ -188,7 +197,7 @@ ${list.length ? list.map((a) => apptCard(a, prescriptions)).join('\n') : '<div c
 </section>`;
   }).join('\n');
 
-  const warnings = todays.filter((a) => describeAppt(a, prescriptions).warning).length;
+  const lights = todays.map((a) => trafficLight(a, prescriptions));
   const ivNames = [...new Set(prescriptions.map((r) => r.ivName).filter(Boolean))].sort();
   const patients = [...new Set(prescriptions.map((r) => r.patientName).filter(Boolean))].sort();
 
@@ -198,7 +207,7 @@ ${list.length ? list.map((a) => apptCard(a, prescriptions)).join('\n') : '<div c
   ${dateNav('/day', date, today)}
 </div>
 <p class="print-only small">IV appointments · ${todays.length} total</p>
-${warnings ? `<div class="note bad">${warnings} appointment${warnings > 1 ? 's' : ''} today ${warnings > 1 ? 'have' : 'has'} a prescription problem. Check before giving the IV.</div>` : ''}
+${todays.length ? lightCounts(lights) : ''}
 <div class="cols">${cols}</div>
 
 <details class="no-print card pad" style="margin-top:20px" ${errors?.length ? 'open' : ''}>
@@ -224,11 +233,11 @@ ${errorBox(errors)}
 
 const GROUP_CLASS = { Vitals: 'g-vit', IV: 'g-iv', NAD: 'g-nad', 'Pushes/Piggybacks': 'g-push', Glut: 'g-glut', 'Final Pull': 'g-pull' };
 
-function logCell(row, f, first, initials) {
+function logCell(row, f, first, staff) {
   const label = f.group ? `${f.group}: ${f.label}` : f.label;
   const value = row.log[f.key] ?? '';
   const attrs = `data-log="${f.key}" data-saved="${esc(value)}" aria-label="${esc(`${label}, ${row.patientName}`)}" autocomplete="off"`;
-  const list = f.options === 'initials' ? initials : f.options;
+  const list = f.options === 'staff' ? staff : f.options;
   const input = list
     ? `<select ${attrs}><option value=""></option>${[...new Set([...list, value].filter(Boolean))].map((o) => `<option${o === value ? ' selected' : ''}>${esc(o)}</option>`).join('')}<option value="__other">Other…</option></select>`
     : f.type === 'time'
@@ -239,7 +248,7 @@ function logCell(row, f, first, initials) {
   return `<td class="${GROUP_CLASS[f.group] ?? ''}${first ? ' start' : ''} f-${f.key}" data-label="${esc(label)}">${input}</td>`;
 }
 
-export function logPage({ date, today, rows, initials = [] }) {
+export function logPage({ date, today, rows, prescriptions = [], staff = [] }) {
   const rest = LOG_FIELDS;
   const groups = [];
   for (const f of rest) {
@@ -247,14 +256,15 @@ export function logPage({ date, today, rows, initials = [] }) {
     else groups.push({ name: f.group, span: 1 });
   }
   const starts = new Set(rest.filter((f, i) => i === 0 || !f.group || f.group !== rest[i - 1].group).map((f) => f.key));
+  const lights = rows.map((r) => (r.offSchedule ? { level: '', reason: '' } : trafficLight(r.appt, prescriptions)));
   let column = null;
   const body = rows.map((r, i) => {
     const section = r.offSchedule ? 'No longer on the schedule' : `IV ${r.column}`;
     const head = section === column ? '' : `<tr class="sec"><th colspan="${4 + rest.length}">${section}</th></tr>`;
     column = section;
-    return `${head}<tr data-row="${esc(r.id)}">
-<td class="n">${i + 1}</td><td class="patient">${displayName(r.patientName)}</td><td class="num" data-label="Appt time">${fmtTime(r.time)}</td>
-<td data-label="Visit type">${esc(r.ivName)}</td>${rest.map((f) => logCell(r, f, starts.has(f.key), initials)).join('')}</tr>`;
+    return `${head}<tr data-row="${esc(r.id)}"${lights[i].level ? ` class="is-${lights[i].level}"` : ''}>
+<td class="n">${i + 1}</td><td class="patient">${lightDot(lights[i].level)} ${displayName(r.patientName)}${lightReason(lights[i])}</td><td class="num" data-label="Appt time">${fmtTime(r.time)}</td>
+<td data-label="Visit type">${esc(r.ivName)}</td>${rest.map((f) => logCell(r, f, starts.has(f.key), staff)).join('')}</tr>`;
   }).join('\n');
   return `<div class="bar">
   <h2>${esc(fmtLongDate(date))}${date === today ? ' <span class="muted small">Today</span>' : ''}</h2>
