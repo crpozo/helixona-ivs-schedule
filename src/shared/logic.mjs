@@ -87,8 +87,12 @@ export function matchRx(appt, prescriptions) {
   return candidates.sort((a, b) => (b.expDate || '').localeCompare(a.expDate || ''))[0];
 }
 
+// Visits that sit on the IV columns but are not infusions, so they need no IV prescription.
+export const isNonInfusion = (name) => /^\s*(lab draw|port\s*acc)/i.test(String(name || ''));
+
 /** Everything the daily sheet needs to say about one appointment. */
 export function describeAppt(appt, prescriptions) {
+  if (isNonInfusion(appt.ivName)) return { rx: null, status: 'n/a', warning: '', dose: '' };
   // Once an IV has been counted against a prescription, keep showing that prescription.
   const rx = (appt.countedRxId && prescriptions.find((r) => r.id === appt.countedRxId)) || matchRx(appt, prescriptions);
   if (!rx) return { rx: null, status: 'none', warning: 'No prescription on file', dose: '' };

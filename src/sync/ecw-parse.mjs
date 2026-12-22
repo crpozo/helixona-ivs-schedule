@@ -4,7 +4,8 @@ import { createHash } from 'node:crypto';
 // Labels that appear in an IV encounter note. A value runs from its label to the next label.
 const NOTE_LABELS = [
   'Patient', 'DOB', 'Account Number', 'Chief Complaint', 'IV Treatment Plan', 'IV Prescription',
-  'Ordering Provider', 'Rx Start Date', 'Rx End Date', 'Frequency/Duration', 'Total',
+  'Ordering Provider', 'IVRx Start Date', 'IVRx End Date', 'Rx Start Date', 'Rx End Date',
+  'Frequency/Duration', 'Total Infusion Time', 'Total', 'Treatment #',
   'Prescribed Sequential Infusion', 'Standing Order', 'Primary Diagnosis', 'Start Time', 'Stop Time',
   'Push Time', 'Length of Primary Infusion', 'Administered by', 'Note verified by',
 ];
@@ -16,9 +17,9 @@ function field(text, label) {
   return m ? m[1].trim() : '';
 }
 
-/** "7/13/2026" or "07/13/2026" -> "2026-07-13" ('' when it is not a date). */
+/** "7/13/2026", "07/13/2026" or "07-13-2026" (month first) -> "2026-07-13"; '' when not a date. */
 export function usDateToIso(s) {
-  const m = /(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(s || '');
+  const m = /(\d{1,2})[/-](\d{1,2})[/-](\d{4})/.exec(s || '');
   if (!m) return '';
   return `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`;
 }
@@ -32,21 +33,29 @@ export function time12To24(s) {
   return `${String(h).padStart(2, '0')}:${m[2]}`;
 }
 
-/** Reads the prescription out of the text of an IV encounter note. Returns null if it has none. */
+/**
+ * Reads the prescription out of the text of an IV encounter note. Returns null if it has none
+ * (notes of visits that have not happened yet are empty).
+ *
+ * Labels as seen in eCW on 2026-12-22: "IVRx Start Date:", "IVRx End Date:", "Treatment #: 3/10"
+ * (or "Treatment #: tbd"), and on some IVs "Ordering Provider:". There is no IV-name or total
+ * field: the name is the visit type, and the total is the second number of "Treatment #".
+ * `used` is null when the note does not say which number this treatment was.
+ */
 export function parseIvNote(text) {
   const t = String(text || '').replace(/\u00a0/g, ' ');
-  const prescribedDate = usDateToIso(field(t, 'Rx Start Date'));
-  const expDate = usDateToIso(field(t, 'Rx End Date'));
+  const prescribedDate = usDateToIso(field(t, 'IVRx Start Date') || field(t, 'Rx Start Date'));
+  const expDate = usDateToIso(field(t, 'IVRx End Date') || field(t, 'Rx End Date'));
   if (!prescribedDate || !expDate) return null;
-  const nth = /IV treatment\s*#\s*(\d+)\s*\/\s*(\d+)/i.exec(t);
+  const nth = /treatment\s*#\s*:?\s*(\d+)\s*\/\s*(\d+)/i.exec(t);
   const total = Number.parseInt(field(t, 'Total'), 10);
   return {
     ivName: field(t, 'IV Prescription'),
     prescriber: field(t, 'Ordering Provider'),
     prescribedDate,
     expDate,
-    quantity: Number.isFinite(total) ? total : nth ? Number(nth[2]) : 0,
-    used: nth ? Number(nth[1]) : 0,
+    quantity: nth ? Number(nth[2]) : Number.isFinite(total) ? total : 0,
+    used: nth ? Number(nth[1]) : null,
     accountNumber: field(t, 'Account Number'),
   };
 }

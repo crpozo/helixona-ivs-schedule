@@ -69,15 +69,21 @@ import { todayPT } from '../src/shared/logic.mjs';
 test('IV note text is parsed by its labels', () => {
   const note = parseIvNote(`Patient: Ann Alpha DOB: 01/02/1960 Account Number: 1001
 Procedures:
-Mito Boost IV Infusion
-Chief Complaint: fatigue IV Prescription: Mito Boost Ordering Provider: Sam Sample, MD Rx Start Date: 02/23/2026 Rx End Date: 7/13/2026 Frequency/Duration: 1-2 x per week Total: 10
-Primary Diagnosis: R53.83 This is IV treatment # 4/10
+MegaC 75g IV Infusion
+Chief Complaint: fatigue Ordering Provider: Sam Sample, MD IVRx Start Date: 02/23/2026 IVRx End Date: 7/13/2026 Frequency/Duration: 1-2 x per week Total Infusion Time: 45 min
+Primary Diagnosis: R53.83 Treatment #: 4/10
 Start Time: 09:00`);
   assert.deepEqual(note, {
-    ivName: 'Mito Boost', prescriber: 'Sam Sample, MD', prescribedDate: '2026-02-23', expDate: '2026-07-13',
+    ivName: '', prescriber: 'Sam Sample, MD', prescribedDate: '2026-02-23', expDate: '2026-07-13',
     quantity: 10, used: 4, accountNumber: '1001',
   });
-  assert.equal(parseIvNote('Chief Complaint: follow up'), null);
+  // "tbd" and no ordering provider (as on Mito Boost notes): number unknown, not zero.
+  const tbd = parseIvNote('Account Number: 7 IVRx Start Date: 09-18-2026 IVRx End Date: 02-05-2027 Total Infusion Time: 45 min Treatment #: tbd');
+  assert.deepEqual([tbd.prescribedDate, tbd.expDate, tbd.used, tbd.quantity, tbd.prescriber], ['2026-09-18', '2027-02-05', null, 0, '']);
+  // The earlier wording still reads.
+  const older = parseIvNote('IV Prescription: Mito Boost Rx Start Date: 1/9/2026 Rx End Date: 5/29/2026 Total: 10 This is IV treatment # 3/10');
+  assert.deepEqual([older.ivName, older.used, older.quantity], ['Mito Boost', 3, 10]);
+  assert.equal(parseIvNote('Chief Complaint: follow up'), null); // a visit that has not happened yet
   assert.equal(usDateToIso('1/9/2026'), '2026-01-09');
   assert.equal(time12To24('12:05 AM'), '00:05');
   assert.equal(time12To24('01:30 PM'), '13:30');
@@ -96,22 +102,24 @@ test('screen steps read the day and the prescriptions from the stand-in eCW page
     const out = await readAll(page, today);
 
     assert.deepEqual(out.appointments.map((a) => [a.column, a.time, a.patientName, a.ivName, a.status]), [
-      [1, '09:00', 'Alpha, Ann A', 'Mito Boost', 'scheduled'],
-      [1, '11:30', 'Gamma, Gia', 'Mito Boost', 'scheduled'],   // cancelled 3pm visit left out
-      [2, '13:30', 'Beta, Bob', 'Vitamin C', 'given'],
-      [3, '14:15', 'Alpha, Ann A', 'Vitamin C', 'scheduled'],
+      [1, '08:00', 'Delta, Dee', 'Lab Draw', 'scheduled'],     // on the sheet, but no prescription is looked up
+      [1, '09:00', 'Alpha, Ann A', 'Mito Boost', 'scheduled'], // arrived is not yet given
+      [1, '11:30', 'Gamma, Gia', 'Flow 10', 'scheduled'],      // cancelled 3pm visit left out
+      [2, '13:30', 'Beta, Bob', 'MegaC 75g', 'given'],
+      [3, '14:15', 'Alpha, Ann A', 'MegaC 75g', 'scheduled'],
     ]);
     assert.ok(out.appointments.every((a) => a.date === today && /^[0-9a-f]{24}$/.test(a.ecwId)));
 
     const rx = out.prescriptions.map((p) => [p.patientName, p.ivName, p.prescribedDate, p.expDate, p.used, p.quantity, p.prescriber]);
     assert.deepEqual(rx, [
-      ['Alpha, Ann A', 'Mito Boost', '2026-09-18', '2027-02-05', 4, 10, 'Sam Sample, MD'], // latest given visit, not the older one
-      ['Alpha, Ann A', 'Vitamin C', '2026-01-09', '2026-05-29', 6, 6, 'Dana Demo, NP'],
-      ['Beta, Bob', 'Vitamin C', '2026-11-01', '2027-03-20', 2, 8, 'Dana Demo, NP'],
+      // Latest given Mito Boost note says "tbd": counted 2 visits inside that prescription's dates
+      // (the July one belongs to the earlier prescription, the lab draw is not an infusion).
+      ['Alpha, Ann A', 'Mito Boost', '2026-09-18', '2027-02-05', 2, 0, ''],
+      ['Alpha, Ann A', 'MegaC 75g', '2026-01-09', '2026-05-29', 6, 6, 'Dana Demo, NP'],
+      ['Beta, Bob', 'MegaC 75g', '2026-11-01', '2027-03-20', 2, 8, 'Dana Demo, NP'],
     ]);
-    // One patient has no visits on record yet, so there is nothing to read for them.
-    // Ann is opened once although she is on the list twice; the cancelled visit is skipped.
-    assert.equal(out.unreadPatients, 1);
+    // Gia's only visit has not happened yet, so there is no note to read: nothing found, no failure.
+    assert.equal(out.unreadPatients, 0);
     assert.deepEqual(await page.evaluate(() => window.forbidden), []); // never touched an editing control
     assert.equal(await page.locator('.modal.in').count(), 0);          // left every window closed
   } finally { await browser.close(); }

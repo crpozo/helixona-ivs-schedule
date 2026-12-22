@@ -1,7 +1,7 @@
 // The eCW-specific steps: where to click and what to read.
 //
-// Written from a description of the eCW web (V12) screens dated 2026-12-21. Everything below
-// "login" follows that description; it has been exercised against a stand-in page
+// Written from two descriptions of the eCW web (V12) screens (2026-12-21, and a point-by-point
+// check on 2026-12-22). Everything below "login" follows them; it has been exercised against a stand-in page
 // (test/fixtures/ecw-mock.html) but NOT yet against eCW itself. The login page was not part of
 // the description, so `login` is a best guess and must be checked on the first supervised run.
 //
@@ -9,6 +9,7 @@
 //   - read only: never type into or click anything that edits (Room field, patient-name links,
 //     calendar appointments, "View Orders" - opening that window makes eCW save by itself);
 //   - never log URLs (eCW puts patient details in some of them) or anything read from a screen.
+import { isNonInfusion } from '../shared/logic.mjs';
 import {
   isCancelledStatus, isGivenStatus, isIvResource, parseIvNote, stableId, time12To24, usDateToIso,
 } from './ecw-parse.mjs';
@@ -69,7 +70,7 @@ async function closePatientWindows(page) {
   for (const sel of [
     '#encounterPreviewApp button.close',
     '[id^="patientEncounter"] #Encounter-lookupBtn1',
-    '#patient_hub button.close',
+    '#patient-hubBtn1',
   ]) {
     const btn = page.locator(sel).first();
     if (await btn.isVisible().catch(() => false)) await btn.click().catch(() => {});
@@ -82,7 +83,7 @@ async function closePatientWindows(page) {
 async function readPatientPrescriptions(page, rowIndex, patientName) {
   const row = page.locator('#this-tableOV tbody tr').nth(rowIndex);
   await row.locator('td').nth(OV.visitType).click(); // a plain cell: selects the row without opening anything
-  await page.locator('button.hub-btn').first().click();
+  await page.locator('#officeVisitsBtnPH1').click(); // "Hub" (button.hub-btn also exists but is hidden)
   await page.locator('#phub_dialog').waitFor();
   await page.locator('#patient-hubLinkEncounters').click();
   const modal = page.locator('#enc-modal');
@@ -92,12 +93,14 @@ async function readPatientPrescriptions(page, rowIndex, patientName) {
   // Newest first. For each kind of IV, the latest visit where it was actually given holds
   // the current prescription and the running count.
   const encounters = await readRows(page, '#enc-modal tr.fontcss');
+  const given = encounters
+    .map((cells, index) => ({ index, type: cells[ENC.type], date: usDateToIso(cells[ENC.date]), cells }))
+    .filter((e) => isIvResource(e.cells[ENC.resource]) && isGivenStatus(e.cells[ENC.status]) && !isNonInfusion(e.type));
   const latestByIv = new Map();
-  encounters.forEach((cells, i) => {
-    if (!isIvResource(cells[ENC.resource]) || !isGivenStatus(cells[ENC.status])) return;
-    const key = squash(cells[ENC.type]);
-    if (key && !latestByIv.has(key)) latestByIv.set(key, { index: i, type: cells[ENC.type] });
-  });
+  for (const e of given) {
+    const key = squash(e.type);
+    if (key && !latestByIv.has(key)) latestByIv.set(key, e);
+  }
 
   const found = [];
   for (const { index, type } of latestByIv.values()) {
@@ -113,11 +116,14 @@ async function readPatientPrescriptions(page, rowIndex, patientName) {
     await box.click(); // untick, so the next "View" opens only the next visit
     if (!note) continue;
     const ivName = note.ivName || type;
+    // Some notes say "Treatment #: tbd". Then count the visits where this IV was given under
+    // this prescription (between its start and end dates).
+    const used = note.used ?? given.filter((e) => squash(e.type) === squash(type) && e.date >= note.prescribedDate && e.date <= note.expDate).length;
     found.push({
       ecwId: stableId(note.accountNumber || patientName, ivName, note.prescribedDate),
       patientName, ivName,
       prescribedDate: note.prescribedDate, expDate: note.expDate,
-      quantity: note.quantity, used: note.used, prescriber: note.prescriber,
+      quantity: note.quantity, used, prescriber: note.prescriber,
     });
   }
   return found;
@@ -152,11 +158,17 @@ export async function readAll(page, today, { budgetMs = 11 * 60_000 } = {}) {
           status: isGivenStatus(cells[OV.status]) ? 'given' : 'scheduled',
         });
       }
+      if (isNonInfusion(cells[OV.visitType])) continue; // lab draw / port access: no IV prescription to read
       if (done.has(squash(patientName))) continue;
       done.add(squash(patientName));
       if (Date.now() - started > budgetMs) { unread++; continue; }
       try {
-        prescriptions.push(...await readPatientPrescriptions(page, index, patientName));
+        // "Filter" clears every selected row; eCW refuses the Hub unless exactly one is selected.
+        await showResource(page, label, today);
+        const now = await readRows(page, '#this-tableOV tbody tr');
+        const at = now.findIndex((c) => c[OV.patient] === patientName && c[OV.time] === cells[OV.time]);
+        if (at < 0) throw new Error('row moved');
+        prescriptions.push(...await readPatientPrescriptions(page, at, patientName));
       } catch {
         unread++; // deliberately not logged: the error text could contain what was on screen
       }

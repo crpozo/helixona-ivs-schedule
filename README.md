@@ -28,9 +28,12 @@ Each morning the job signs in to eCW (web, V12) with a headless browser and:
    `IV - 3`, reads today's visits (time, patient, visit type, status). These become the three
    columns of the daily sheet. Cancelled, no-show and rescheduled visits are left out.
 2. For every patient on that list, opens Hub → Encounters and, for each kind of IV, views the note
-   of the most recent visit where the IV was given (status `IV Locked` or `IV Comp`). From the note
-   it reads `IV Prescription`, `Ordering Provider`, `Rx Start Date`, `Rx End Date`, `Total` and
-   "This is IV treatment # n/total".
+   of the most recent visit where the IV was given (status `IV Comp` or `IV Locked`). From the note
+   it reads `IVRx Start Date`, `IVRx End Date`, `Ordering Provider` (when present) and
+   `Treatment #: n/total`. The IV's name is the visit type. When the note says `Treatment #: tbd`,
+   the number is counted from the visits where that IV was given within the prescription's dates,
+   and the total is left unknown. Lab draws and port access visits appear on the sheet but have no
+   prescription lookup.
 
 So prescriptions are picked up patient by patient as they appear on the schedule; eCW has no screen
 listing every patient's IV prescriptions at once. A prescription whose first IV has not been given
@@ -50,7 +53,8 @@ addresses or anything it reads.
   masked outline of any screen that behaves differently.
 - **A dedicated eCW login** that does not ask for a texted or app code at sign-in, saved in the eCW
   secret together with the eCW address.
-- Only one IV note was examined (Mito Boost). Other IVs are assumed to use the same labels.
+- The screen steps were checked point by point against eCW on 2026-12-22 by a person-driven
+  browser assistant, and corrected; the job itself has still not run against eCW.
 
 ## Run locally
 
