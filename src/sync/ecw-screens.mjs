@@ -195,11 +195,9 @@ const FIRST_READ_DAYS = 365;
 const MAX_PROVIDER_NOTES = 3;
 const MAX_PROVIDER_NOTES_FIRST = 8;
 // Telephone and web encounters with orders in them. Their "Reason" says so ("IV Script 12.01.26",
-// "IVRx Only"); most others are questions and messages, so only a couple of those are opened, and
-// only on a full read.
+// "IVRx Only"); the others are questions and messages and are not opened.
 const MAX_PHONE_ORDERS = 4;
 const MAX_PHONE_ORDERS_FIRST = 10;
-const MAX_PHONE_OTHER_FIRST = 2;
 
 /** Opens Hub -> Encounters for a row of Office Visits. Returns its rows, newest first. */
 async function openEncounters(page, rowIndex, at) {
@@ -223,18 +221,25 @@ async function openEncounters(page, rowIndex, at) {
  * Telephone and web encounters: "View" opens the encounter itself, an editable window. The order is
  * in its "Virtual Visit" tab. Only that tab and "Cancel" are ever pressed there, never "Save".
  */
-async function withPhoneNote(page, dom, use) {
+async function withPhoneNote(page, dom, use, at = () => {}) {
   const box = page.locator(ENC_ROWS).nth(dom).locator('td').first().locator('input');
   await box.click();
   await page.locator('#enc-modal #Encounter-lookupBtn5').click(); // "View"
+  at('phone:opening');
   const tab = page.locator(`${PHONE}Link2`); // "Virtual Visit"
   await tab.waitFor({ timeout: 30_000 });
   await page.waitForTimeout(Math.min(answerMs, 1500));
   await tab.click();
+  at('phone:virtual-visit');
   const content = page.locator('#telEncSummary');
-  await content.waitFor({ timeout: 20_000 });
-  await steady(page, '#telEncSummary', 900);
-  const result = await use(content);
+  // Many telephone encounters have nothing under "Virtual Visit": then the result is null.
+  const appears = (timeout) => content.waitFor({ timeout }).then(() => true, () => false);
+  let result = null;
+  if (await appears(9000) || (await tab.click(), await appears(5000))) {
+    await steady(page, '#telEncSummary', 900);
+    result = await use(content);
+  }
+  at('phone:closing');
   await page.locator(`${PHONE}Btn26`).click(); // "Cancel" ("Close" once addressed)
   await tab.waitFor({ state: 'hidden', timeout: 20_000 });
   await box.click();
@@ -335,21 +340,36 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
   const pastVisits = rows.map((cells, dom) => ({ cells, dom, date: cells.length === 20 ? usDateToIso(cells[ENC.date]) : '' }))
     .filter((v) => v.date && v.date <= today && v.date >= since
       && !isIvResource(v.cells[ENC.resource]) && !isCancelledStatus(v.cells[ENC.status]) && !/^PEN$/i.test(v.cells[ENC.status]));
-  const phone = pastVisits.filter((v) => isPhoneVisit(v.cells[ENC.type])).map((v) => ({ ...v, phone: true }));
-  const aboutIv = (v) => isIvReason(v.cells.slice(ENC.resource + 1).join(' '));
+  const phone = pastVisits.filter((v) => isPhoneVisit(v.cells[ENC.type]) && isIvReason(v.cells.slice(ENC.resource + 1).join(' '))).map((v) => ({ ...v, phone: true }));
   const toOpen = [
     ...pastVisits.filter((v) => isProviderVisit(v.cells[ENC.type])).slice(0, deep ? MAX_PROVIDER_NOTES_FIRST : MAX_PROVIDER_NOTES),
-    ...phone.filter(aboutIv).slice(0, deep ? MAX_PHONE_ORDERS_FIRST : MAX_PHONE_ORDERS),
-    ...phone.filter((v) => !aboutIv(v)).slice(0, deep ? MAX_PHONE_OTHER_FIRST : 0),
+    ...phone.slice(0, deep ? MAX_PHONE_ORDERS_FIRST : MAX_PHONE_ORDERS),
   ].sort((a, b) => a.dom - b.dom); // newest first
   const seenOrders = new Set();
+  let phoneFailed = false;
   for (const v of toOpen) {
     const read = async (content) => {
       const text = await content.innerText();
       return { header: noteHeader(text), orders: parseIvOrders(text), match: noteMatch(patientName, text) };
     };
-    if (v.phone) at('phone-notes');
-    const { header, orders, match } = await (v.phone ? withPhoneNote : withNote)(page, v.dom, read);
+    let got;
+    if (!v.phone) got = await withNote(page, v.dom, read);
+    else {
+      if (phoneFailed) continue;
+      let step = '';
+      try { got = await withPhoneNote(page, v.dom, read, (s) => { step = s; }); } catch {
+        // What the other notes say is still good. The patient gets a full read again next time.
+        problem(step || 'phone');
+        phoneFailed = true;
+        if (await page.locator(`${PHONE}Btn26`).isVisible()) await page.locator(`${PHONE}Btn26`).click();
+        await page.locator(`${PHONE}Link2`).waitFor({ state: 'hidden', timeout: 20_000 });
+        const box = page.locator(ENC_ROWS).nth(v.dom).locator('td').first().locator('input');
+        if (await box.isChecked()) await box.click();
+        continue;
+      }
+    }
+    if (!got) { problem('phone:no-virtual-visit'); continue; }
+    const { header, orders, match } = got;
     at('provider-notes');
     if (match !== 'same') { at(`wrong-patient:${match}`); throw new Error('note is not for this patient'); }
     for (const [i, o] of orders.entries()) {
@@ -380,7 +400,7 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
       problem(`order-from-provider-note:name-from-${o.nameFrom}`);
     }
   }
-  return found.map((f) => countVisits(f, found));
+  return { found: found.map((f) => countVisits(f, found)), complete: !phoneFailed };
 }
 
 /**
@@ -468,8 +488,8 @@ export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTim
       const todaysIvs = [...new Set(appointments
         .filter((a) => a.patientName === patientName && !isNonInfusion(a.ivName)).map((a) => squash(a.ivName)))];
       const deep = daysBack > 0 || !history.has(norm(patientName));
-      const found = await readPatientPrescriptions(page, at, patientName, today, todaysIvs, (s) => { step = s; }, problem, savePdf, deep);
-      if (deep) deepRead.add(squash(patientName));
+      const { found, complete } = await readPatientPrescriptions(page, at, patientName, today, todaysIvs, (s) => { step = s; }, problem, savePdf, deep);
+      if (deep && complete) deepRead.add(squash(patientName));
       prescriptions.push(...found);
       outcome.set(squash(patientName), true);
       if (!found.length) problem('read-but-no-prescription');
@@ -563,14 +583,18 @@ export async function probePatient(page, today, { column, daysBack = 0, patient,
     const skip = types ? false : iv ? isNonInfusion(row.type) || (seen[row.type] = (seen[row.type] || 0) + 1) > 4 : /web|^tel$|draw|vitals/i.test(row.type);
     if (!skip) {
       try {
-        row.found = await withNote(page, dom, async (content) => {
+        const phone = isPhoneVisit(c[ENC.type]);
+        if (phone && !isIvReason(c.slice(ENC.resource + 1).join(' '))) { out.push(row); continue; }
+        const t0 = Date.now();
+        row.found = await (phone ? withPhoneNote : withNote)(page, dom, async (content) => {
+          row.ms = Date.now() - t0;
           const text = await content.innerText();
           const n = parseIvNote(text);
           return { length: text.length, match: noteMatch(patient, text), iv: n && [n.prescribedDate, n.expDate, n.used, n.quantity],
             orders: parseIvOrders(text).map((o) => [o.ivName, o.nameFrom, o.prescribedDate, o.expDate]),
             blocks: (text.match(/IV Prescription/gi) ?? []).length, rxDates: (text.match(/Rx\s*(Start|End)\s*Date/gi) ?? []).length };
-        });
-      } catch (e) { row.found = e.name; }
+        }, (s) => { row.step = s; });
+      } catch (e) { row.found = `${e.name} ${String(e.message).split('\n').filter((l) => /resolved to|intercepts|Timeout/.test(l)).join(' ').replace(/>[^<]*</g, '><').slice(0, 400)}`; out.push(row); break; }
     }
     out.push(row);
   }

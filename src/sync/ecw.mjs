@@ -34,7 +34,8 @@ export async function fetchEcwData({ credentials, today, only, saveNote, daysBac
     const context = await browser.newContext({ timezoneId: 'America/Los_Angeles', locale: 'en-US' });
     context.setDefaultTimeout(60_000);
     const page = await context.newPage();
-    page.on('dialog', (d) => d.dismiss().catch(() => {}));
+    // "Leave this page?" must be accepted or a reload never ends; leaving saves nothing. Any other question: no.
+    page.on('dialog', (d) => (d.type() === 'beforeunload' ? d.accept() : d.dismiss()).catch(() => {}));
     await screens.login(page, credentials);
     if (probe) return await (probe.view ? screens.probeView : probe.patient ? screens.probePatient : screens.probeFollowUps)(page, today, probe);
     return await screens.readAll(page, today, { only, saveNote, daysBack, known, history });

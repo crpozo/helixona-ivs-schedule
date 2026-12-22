@@ -61,6 +61,7 @@ const patients = {
   // Latest note has no end date; the day before was never closed out (ARR) but its note has the prescription.
   'Beta, Bob': [['12/03/2026', '10:57 AM', 'WEB', '', '', fu('Bob Beta', '1002', [['Mast Cell Rx', 'IV infusion of normal saline', '12/03/2026']]), 'IV Script 12.03.26'],
     ['12/02/2026', '04:20 PM', 'WEB', '', '', 'Can I eat before the scan?', 'Question before MRI'],
+    ['12/02/2026', '03:10 PM', 'TEL', '', '', '', 'IV question'],
     ['12/02/2026', '01:30 PM', 'MegaC 75g', 'IV Comp', 'IV-2', note('Bob Beta', '1002', 'MegaC 75g', 'Dana Demo, NP', '11/01/2026', '', 8, 'NEED RX')],
     ['12/01/2026', '01:30 PM', 'MegaC 75g', 'ARR', 'IV-2', note('Bob Beta', '1002', 'MegaC 75g', 'Dana Demo, NP', '11/01/2026', '03/20/2027', 8, null)],
     ['11/24/2026', '01:30 PM', 'MegaC 75g', 'IV Locked', 'IV-2', note('Bob Beta', '1002', 'MegaC 75g', 'Dana Demo, NP', '11/01/2026', '03/20/2027', 8, 2)]],
@@ -104,7 +105,7 @@ $('#Encounter-lookupBtn5').onclick = () => {
   }
   $('#encounterPreviewContent').innerHTML = checked[0].dataset.note; $('#encounterPreviewApp').classList.add('in');
 };
-$('#JellyBeanT-Telephone-Encounter-DetailViewLink2').onclick = () => { $('#telEncSummary').style.display = 'block'; };
+$('#JellyBeanT-Telephone-Encounter-DetailViewLink2').onclick = () => { $('#telEncSummary').style.display = $('#telEncSummary').innerHTML ? 'block' : 'none'; };
 $('#JellyBeanT-Telephone-Encounter-DetailViewBtn26').onclick = () => $('#telWindow').classList.remove('in');
 for (const b of document.querySelectorAll('.modal button.close')) b.onclick = () => b.closest('.modal').classList.remove('in');
 </script>

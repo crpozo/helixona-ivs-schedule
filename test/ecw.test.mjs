@@ -141,6 +141,7 @@ test('screen steps read the day and the prescriptions from the stand-in eCW page
       'read-but-no-prescription': 1, 'todays-iv:never-given-before': 2,
       'order-from-provider-note:name-from-contents': 1, 'order-from-provider-note:name-from-none': 1,
       'order-from-provider-note:name-from-note': 1,
+      'phone:no-virtual-visit': 1, // a call about an IV with no order in it
     });
     assert.deepEqual(out.appointments.map((a) => a.rxRead), [null, true, true, true, true, true]);
 
@@ -161,7 +162,7 @@ test('screen steps read the day and the prescriptions from the stand-in eCW page
     await page.goto(pathToFileURL(fixture).href);
     const later = await readAll(page, today, { answerTimeoutMs: 50, only: 2, history: new Set(['beta, bob']) });
     assert.ok(later.prescriptions.some((p) => p.ivName === 'MastC') && !later.appointments[0].fullRead);
-    assert.equal(await page.evaluate(() => window.phoneOpened), 1);
+    assert.equal(await page.evaluate(() => window.phoneOpened), 2);
     assert.deepEqual(await page.evaluate(() => window.forbidden), []);
 
     // Recently read patients are not opened again when going through earlier days.
