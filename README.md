@@ -43,8 +43,8 @@ Each morning the job signs in to eCW (web, V12) with a headless browser and:
      newer (`IVRx Start Date`, `IVRx End Date`, `Treatment #: n/total`).
    - The treatment number is typed by hand in eCW and is often `tbd`, `NEED RX` or missing. The job
      takes it from the newest note of that prescription that has one and keeps that note's date;
-     the site then shows "35 of 60 as of 11/30". Nothing is calculated. If no note has a number,
-     the site shows "Not recorded in eCW".
+     visits given after that date are added to it. If no note has a number, the visits given under
+     that prescription are counted (among the 200 most recent encounters).
    - The IV's name is the visit type. Lab draws, port access or de-access and PRP Prep visits appear on the sheet but have
      no prescription lookup.
 

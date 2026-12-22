@@ -128,8 +128,11 @@ test('screen steps read the day and the prescriptions from the stand-in eCW page
       // Written only in a web encounter whose reason says "IV Script".
       ['Beta, Bob', 'MastC', '2026-12-03', '2027-04-22', 0, 60, true, '', 'Sample, Sam'],
     ]);
-    // Cross-check count for Ann's Mito Boost: the in-session visit and the 11/30 one (not the cancelled one).
-    assert.deepEqual(out.prescriptions.map((p) => p.visitCount), [2, 1, 1, 0, 2, 0]);
+    // Visits given under each prescription: 11/30 for Ann's first Mito Boost, 12/14 for its renewal,
+    // none for the MegaC (its only visit was after it expired).
+    assert.deepEqual(out.prescriptions.map((p) => p.visitCount), [1, 0, 1, 0, 2, 0]);
+    // Given after the last written number: Bob's note of 11/24 says 2, and he had another on 12/2.
+    assert.deepEqual(out.prescriptions.map((p) => p.usedSince), [0, 0, 0, 0, 1, 0]);
     assert.deepEqual(out.prescriptions.map((p) => p.nameFrom ?? ''), ['', '', 'contents', 'none', '', 'note']);
     // Gia's only visit has not happened yet, so there is no note to read: nothing found, no failure.
     assert.equal(out.unreadPatients, 0);

@@ -1,6 +1,6 @@
 // Request routing. Input/outputs use the Lambda Function URL (payload v2) shapes.
 import { getStore, newId } from '../shared/store.mjs';
-import { addDays, mergeSameOrders, combineSyncs, describeAppt, isIsoDate, parseAppt, parseRx, todayPT } from '../shared/logic.mjs';
+import { addDays, givenCount, mergeSameOrders, combineSyncs, describeAppt, isIsoDate, parseAppt, parseRx, todayPT } from '../shared/logic.mjs';
 import { LOG_FIELDS, logRows, parseLogValue, staffNames, withChosenIv } from '../shared/log.mjs';
 import { getNote } from '../shared/notes.mjs';
 import { CSS, JS } from './assets.mjs';
@@ -94,7 +94,7 @@ export async function handle(event) {
 
   // ---- prescriptions ----
   if (method === 'GET' && path === '/') {
-    return page('Prescriptions', 'rx', views.rxListPage({ prescriptions: await listRx(), today }));
+    return page('Prescriptions', 'rx', views.rxListPage({ prescriptions: await listRx(), appointments: await store.list('appt'), today }));
   }
   if (method === 'GET' && path === '/rx/note') {
     // PDF copy of the eCW note a prescription was read from. Only keys stored on the record are served.
@@ -114,7 +114,7 @@ export async function handle(event) {
   if (method === 'GET' && path === '/rx/new') return page('Add prescription', 'rx', views.rxFormPage({ isNew: true }));
   if (method === 'GET' && path === '/rx/edit') {
     const rx = await store.get('rx', query.id || '');
-    return rx ? page('Edit prescription', 'rx', views.rxFormPage({ rx })) : page('Not found', 'rx', '<p>That prescription no longer exists.</p>', 404);
+    return rx ? page('Edit prescription', 'rx', views.rxFormPage({ rx: { ...rx, used: givenCount(rx) } })) : page('Not found', 'rx', '<p>That prescription no longer exists.</p>', 404);
   }
   if (method === 'POST' && path === '/rx') {
     const form = parseForm(event);
@@ -125,7 +125,7 @@ export async function handle(event) {
       return page('Prescription', 'rx', views.rxFormPage({ rx: { ...prev, ...rx, id: form.id }, errors, isNew: !prev }), 400);
     }
     const id = prev?.id ?? newId();
-    await store.put('rx', { ...prev, ...rx, id, source: prev?.source ?? 'manual', usedUnknown: false, usedAsOf: '' });
+    await store.put('rx', { ...prev, ...rx, id, source: prev?.source ?? 'manual', usedUnknown: false, usedAsOf: '', usedSince: 0 });
     audit(user, prev ? 'rx.update' : 'rx.create', id);
     return redirect('/');
   }

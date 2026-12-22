@@ -52,9 +52,15 @@ export const norm = (s) => String(s ?? '').trim().toLowerCase().replace(/\s+/g, 
  * expiring:  active, but expires within EXPIRING_SOON_DAYS
  * active
  */
+/**
+ * How many IVs of a prescription have been given: the treatment number written in eCW plus the
+ * visits given after it was written or, when no note has a number, all visits given under it.
+ */
+export const givenCount = (rx) => (Number(rx.used) || 0) + (Number(rx.usedUnknown ? rx.visitCount : rx.usedSince) || 0);
+
 export function rxStatus(rx, onDate) {
   const qty = Number(rx.quantity) || 0;
-  const used = Number(rx.used) || 0;
+  const used = givenCount(rx);
   if (qty > 0 && used >= qty) return 'completed';
   if (rx.expDate && rx.expDate < onDate) return 'expired';
   if (rx.prescribedDate && rx.prescribedDate > onDate) return 'pending';
@@ -163,17 +169,11 @@ export function describeAppt(appt, prescriptions) {
   }
   const status = rxStatus(rx, appt.date);
   const qty = Number(rx.quantity) || 0;
-  const used = Number(rx.used) || 0;
+  const used = givenCount(rx);
   const given = appt.status === 'given';
-  // If this visit is already counted in `used`, it *is* dose `used`; otherwise it is the next one.
+  // If this visit is already counted, it *is* dose `used`; otherwise it is the next one.
   const n = given ? used : used + 1;
-  // eCW sometimes records the treatment number as "tbd": then say nothing rather than guess.
-  // The number in eCW is typed by hand on each visit's note. When it comes from an earlier visit,
-  // say so instead of guessing which number today is.
-  const asOf = rx.usedAsOf && rx.usedAsOf < appt.date && !given
-    ? `Last recorded: IV ${used}${qty ? ` of ${qty}` : ''} on ${fmtDate(rx.usedAsOf)}` : '';
-  const counted = rx.usedUnknown && rx.visitCount ? `About ${rx.visitCount}${qty ? ` of ${qty}` : ''} given so far (counted from eCW visits)` : '';
-  const dose = asOf || counted || (rx.usedUnknown ? '' : qty ? `IV ${Math.max(n, 1)} of ${qty}` : `IV #${Math.max(n, 1)}`);
+  const dose = qty ? `IV ${Math.max(n, 1)} of ${qty}` : `IV #${Math.max(n, 1)}`;
   let warning = '';
   if (!given) {
     if (status === 'expired') {
@@ -201,8 +201,8 @@ export function trafficLight(appt, prescriptions) {
   if (appt.status === 'given') return light('green');
   const reasons = [];
   if (d.status === 'expiring') reasons.push(`Rx expires ${fmtDate(d.rx.expDate)}`);
-  const left = (Number(d.rx.quantity) || 0) - (Number(d.rx.used) || 0);
-  if (!d.rx.usedUnknown && Number(d.rx.quantity) > 2 && left > 0 && left <= 2) reasons.push(left === 1 ? 'Last IV of this Rx' : 'Only 2 IVs left on this Rx');
+  const left = (Number(d.rx.quantity) || 0) - givenCount(d.rx);
+  if (Number(d.rx.quantity) > 2 && left > 0 && left <= 2) reasons.push(left === 1 ? 'Last IV of this Rx' : 'Only 2 IVs left on this Rx');
   return reasons.length ? light('yellow', reasons.join('. ')) : light('green');
 }
 

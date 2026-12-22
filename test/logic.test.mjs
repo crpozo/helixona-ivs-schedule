@@ -61,8 +61,8 @@ test('draws and port access are not infusions; a missing number falls back to th
   const appt = { date: '2026-03-01', patientName: 'Pat One', ivName: 'Mito Boost' };
   assert.equal(describeAppt({ ...appt, ivName: 'Quest Draw' }, [rx()]).warning, '');
   assert.equal(describeAppt({ ...appt, ivName: 'PRP Prep' }, [rx()]).warning, '');
-  assert.equal(describeAppt(appt, [rx({ usedUnknown: true, visitCount: 9, used: 0, quantity: 0 })]).dose, 'About 9 given so far (counted from eCW visits)');
-  assert.equal(describeAppt(appt, [rx({ used: 35, quantity: 60, usedAsOf: '2026-02-25' })]).dose, 'Last recorded: IV 35 of 60 on 2/25/2026');
+  assert.equal(describeAppt(appt, [rx({ usedUnknown: true, visitCount: 9, used: 0, quantity: 0 })]).dose, 'IV #10');
+  assert.equal(describeAppt(appt, [rx({ used: 35, quantity: 60, usedAsOf: '2026-02-25', usedSince: 3 })]).dose, 'IV 39 of 60');
 });
 
 test('an unread patient is never reported as having no prescription', () => {
@@ -107,6 +107,6 @@ test('traffic light: red and yellow always say why', async () => {
   assert.equal(light(null)[0], 'red');
   assert.deepEqual(light({ expDate: '2026-12-24' }), ['yellow', 'Rx expires 12/24/2026']);
   assert.deepEqual(light({ used: 59 }), ['yellow', 'Last IV of this Rx']);
-  assert.deepEqual(light({ used: 59, usedUnknown: true }), ['green', '']);
+  assert.deepEqual(light({ used: 0, usedUnknown: true, visitCount: 59 }), ['yellow', 'Last IV of this Rx']);
   assert.deepEqual(light(null, { ivName: 'Lab Draw' }), ['', '']);
 });

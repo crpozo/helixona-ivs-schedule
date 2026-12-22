@@ -294,7 +294,7 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
   for (const [key, visits] of wanted) {
     // The newest note that has prescription dates gives the prescription. The treatment number is
     // typed by hand and often missing, so take it from the newest note of that same prescription
-    // that has one, and remember that note's date. Nothing is calculated.
+    // that has one, and remember that note's date: visits given after it are added (countVisits).
     let rx = null;
     let number = null;
     const sources = []; // the notes this prescription was read from
@@ -324,9 +324,7 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
       prescribedDate: rx.prescribedDate, expDate: rx.expDate, prescriber: rx.prescriber,
       used: number?.used ?? 0, quantity: number?.quantity ?? rx.quantity ?? 0,
       usedUnknown: !number, usedAsOf: number?.asOf ?? '',
-      // A cross-check only, shown when the notes carry no number: visits of this IV that were
-      // given since the prescription started (within the 200 most recent encounters).
-      visitCount: visits.filter((v) => v.administered && v.date >= rx.prescribedDate).length,
+      visitDates: visits.filter((v) => v.administered).map((v) => v.date),
     });
   }
 
@@ -373,16 +371,28 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
         known.notes.push(...copies);
         continue;
       }
-      const given = [...byIv.values()].flat().filter((x) => x.administered && x.date >= o.prescribedDate && sameIv(x.type, o.ivName));
+      const given = [...byIv.values()].flat().filter((x) => x.administered && sameIv(x.type, o.ivName));
       found.push({
         ecwId: id, notes: copies, patientName, ivName: o.ivName, nameFrom: o.nameFrom,
         prescribedDate: o.prescribedDate, expDate: o.expDate, prescriber: v.cells[ENC.provider],
-        quantity: o.quantity, used: 0, usedUnknown: true, usedAsOf: '', visitCount: given.length,
+        quantity: o.quantity, used: 0, usedUnknown: true, usedAsOf: '', visitDates: given.map((x) => x.date),
       });
       problem(`order-from-provider-note:name-from-${o.nameFrom}`);
     }
   }
-  return found;
+  return found.map((f) => countVisits(f, found));
+}
+
+/**
+ * Visits given under a prescription (until it expired or was renewed), among the 200 most recent
+ * encounters: all of them, and those after the visit whose note has the latest treatment number.
+ */
+function countVisits({ visitDates, ...rx }, all) {
+  const renewal = all.filter((o) => o.nameFrom !== 'none' && norm(canonIv(o.ivName)) === norm(canonIv(rx.ivName)) && o.prescribedDate > rx.prescribedDate)
+    .map((o) => addDays(o.prescribedDate, -1)).sort()[0];
+  const end = [rx.expDate, renewal].filter(Boolean).sort()[0] ?? '9999';
+  const under = visitDates.filter((d) => d >= rx.prescribedDate && d <= end);
+  return { ...rx, visitCount: under.length, usedSince: rx.usedUnknown ? 0 : under.filter((d) => d > rx.usedAsOf).length };
 }
 
 /**

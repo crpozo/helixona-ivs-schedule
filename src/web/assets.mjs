@@ -233,18 +233,24 @@ document.addEventListener('submit', function (e) {
   var $ = function (id) { return document.getElementById(id); };
   var body = table.tBodies[0], original = Array.prototype.slice.call(body.rows), heads = table.querySelectorAll('button.sort');
   original.forEach(function (tr) { tr.sortValues = JSON.parse(tr.getAttribute('data-sort')); });
-  var state = { sort: '', status: '', exp: '', from: '', to: '' };
+  var state = { sort: '', status: '', pat: '', exp: '', from: '', to: '' };
   // Going to Edit and back keeps the view. Only these choices are kept, never the search text.
   try { Object.assign(state, JSON.parse(sessionStorage.getItem('rx-view') || '{}')); } catch (e) {}
   function apply() {
     var q = $('filter').value.trim().toLowerCase(), shown = 0;
     var range = state.exp === 'custom' ? [state.from, state.to] : state.exp ? state.exp.split('|') : ['', ''];
+    var is = function (tr, status) { return !status || (status === 'open' ? tr.hasAttribute('data-open') : tr.getAttribute('data-status') === status); };
+    var options = Array.prototype.slice.call($('f-status').options, 1), counts = options.map(function () { return 0; });
     original.forEach(function (tr) {
       var exp = tr.getAttribute('data-exp');
-      var ok = (!q || tr.getAttribute('data-search').indexOf(q) !== -1) && (!state.status || tr.getAttribute('data-status') === state.status)
+      var ok = (!q || tr.getAttribute('data-search').indexOf(q) !== -1) && (!state.pat || (/valid$/.test(state.pat) ? tr.hasAttribute('data-valid') === (state.pat === 'valid') : tr.getAttribute('data-visit') >= state.pat))
         && (!range[0] || exp >= range[0]) && (!range[1] || (exp && exp <= range[1]));
+      // The number beside each status is what choosing it would show with the other filters as they are.
+      if (ok) options.forEach(function (o, i) { if (is(tr, o.value)) counts[i]++; });
+      ok = ok && is(tr, state.status);
       tr.hidden = !ok; if (ok) shown++;
     });
+    options.forEach(function (o, i) { o.label = o.text + ' (' + counts[i] + ')'; });
     var s = state.sort ? state.sort.split('|').map(Number) : null;
     var rows = !s ? original : original.slice().sort(function (a, b) {
       var x = a.sortValues[s[0]], y = b.sortValues[s[0]];
@@ -255,18 +261,18 @@ document.addEventListener('submit', function (e) {
     heads.forEach(function (h, i) {
       if (s && s[0] === i) h.parentNode.setAttribute('aria-sort', s[1] > 0 ? 'ascending' : 'descending'); else h.parentNode.removeAttribute('aria-sort');
     });
-    $('f-status').value = state.status; $('f-exp').value = state.exp; $('f-from').value = state.from; $('f-to').value = state.to; $('f-sort').value = state.sort;
+    $('f-status').value = state.status; $('f-pat').value = state.pat; $('f-exp').value = state.exp; $('f-from').value = state.from; $('f-to').value = state.to; $('f-sort').value = state.sort;
     document.querySelectorAll('.filters .custom').forEach(function (d) { d.hidden = state.exp !== 'custom'; });
-    $('f-clear').hidden = !(q || state.status || state.exp || state.sort);
+    $('f-clear').hidden = !(q || state.status || state.pat || state.exp || state.sort);
     $('f-count').textContent = 'Showing ' + shown + ' of ' + original.length;
     try { sessionStorage.setItem('rx-view', JSON.stringify(state)); } catch (e) {}
   }
   // A saved choice that this page no longer offers (yesterday's dates, a status nobody has) is dropped.
-  ['status', 'exp', 'sort'].forEach(function (k) { $('f-' + k).value = state[k]; if ($('f-' + k).selectedIndex < 0) state[k] = ''; });
+  ['status', 'pat', 'exp', 'sort'].forEach(function (k) { $('f-' + k).value = state[k]; if ($('f-' + k).selectedIndex < 0) state[k] = ''; });
   $('filter').addEventListener('input', apply);
-  ['status', 'exp', 'from', 'to', 'sort'].forEach(function (k) { $('f-' + k).addEventListener('change', function () { state[k] = this.value; apply(); }); });
+  ['status', 'pat', 'exp', 'from', 'to', 'sort'].forEach(function (k) { $('f-' + k).addEventListener('change', function () { state[k] = this.value; apply(); }); });
   heads.forEach(function (h, i) { h.addEventListener('click', function () { state.sort = i + '|' + (state.sort === i + '|1' ? -1 : 1); apply(); }); });
-  $('f-clear').addEventListener('click', function () { $('filter').value = ''; state = { sort: '', status: '', exp: '', from: '', to: '' }; apply(); });
+  $('f-clear').addEventListener('click', function () { $('filter').value = ''; state = { sort: '', status: '', pat: '', exp: '', from: '', to: '' }; apply(); });
   apply();
 })();
 document.addEventListener('change', function (e) {
