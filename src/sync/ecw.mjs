@@ -16,6 +16,11 @@ export class EcwNotConfiguredError extends Error {
   }
 }
 
+/** A failure whose message is safe to show on the website (never contains anything read from eCW). */
+export class EcwError extends Error {
+  constructor(msg) { super(msg); this.name = 'EcwError'; this.safe = true; }
+}
+
 export async function fetchEcwData({ credentials, today, screens = defaultScreens, launch }) {
   if (!screens.SCREENS_MAPPED) {
     throw new EcwNotConfiguredError('Reading the eCW screens has not been built yet.');
@@ -29,6 +34,7 @@ export async function fetchEcwData({ credentials, today, screens = defaultScreen
     const context = await browser.newContext({ timezoneId: 'America/Los_Angeles', locale: 'en-US' });
     context.setDefaultTimeout(60_000);
     const page = await context.newPage();
+    page.on('dialog', (d) => d.dismiss().catch(() => {}));
     await screens.login(page, credentials);
     return await screens.readAll(page, today);
   } finally {

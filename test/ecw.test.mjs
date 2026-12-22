@@ -5,7 +5,7 @@ import { fetchEcwData, EcwNotConfiguredError } from '../src/sync/ecw.mjs';
 import { redactDom } from '../src/sync/redact.mjs';
 
 const fakeBrowser = () => {
-  const b = { closed: false, newContext: async () => ({ setDefaultTimeout() {}, newPage: async () => ({}) }), close: async () => { b.closed = true; } };
+  const b = { closed: false, newContext: async () => ({ setDefaultTimeout() {}, newPage: async () => ({ on() {} }) }), close: async () => { b.closed = true; } };
   return b;
 };
 const creds = { url: 'https://ecw.test', username: 'u', password: 'p' };

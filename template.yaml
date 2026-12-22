@@ -12,6 +12,10 @@ Parameters:
   LoginRegion:
     Type: String
     Default: us-east-1
+  EcwSecretName:
+    Type: String
+    Default: prod/helixona/ecw_credentials
+    Description: Existing secret with the eCW login the practice's bots use (JSON keys url, username, password).
   AllowedGroups:
     Type: String
     Default: admin,staff,iv-schedule
@@ -48,12 +52,6 @@ Resources:
     Properties:
       Description: Signs website session cookies.
       GenerateSecretString: { PasswordLength: 64, ExcludePunctuation: true }
-
-  EcwSecret:
-    Type: AWS::SecretsManager::Secret
-    Properties:
-      Description: eClinicalWorks address and login used by the morning sync. Fill in after deploy.
-      SecretString: '{"url":"","username":"","password":""}'
 
   # ---- website ----------------------------------------------------------------
   WebFunction:
@@ -95,13 +93,13 @@ Resources:
       Environment:
         Variables:
           TABLE_NAME: !Ref Table
-          ECW_SECRET_ARN: !Ref EcwSecret
+          ECW_SECRET_ARN: !Ref EcwSecretName
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref Table }
         - Statement:
             - Effect: Allow
               Action: secretsmanager:GetSecretValue
-              Resource: !Ref EcwSecret
+              Resource: !Sub 'arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${EcwSecretName}-??????'
       Events:
         Morning:
           Type: ScheduleV2
@@ -113,7 +111,5 @@ Resources:
 Outputs:
   WebsiteUrl:
     Value: !GetAtt WebFunctionUrl.FunctionUrl
-  EcwSecretArn:
-    Value: !Ref EcwSecret
   SyncFunctionName:
     Value: !Ref SyncFunction

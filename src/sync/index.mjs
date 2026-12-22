@@ -27,7 +27,7 @@ export async function runSync({ store, fetch = fetchEcwData, credentials } = {})
     // Never store or log record contents here - only the error message.
     await store.put('meta', {
       id: 'lastSync', at: startedAt, ok: false, notConfigured,
-      error: notConfigured ? err.message : 'The eCW sync failed. See the sync function logs.',
+      error: notConfigured || err.safe ? err.message : 'The eCW sync failed. See the sync function logs.',
     });
     throw err;
   }

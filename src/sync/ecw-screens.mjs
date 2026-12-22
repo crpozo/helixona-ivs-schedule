@@ -2,14 +2,14 @@
 //
 // Written from two descriptions of the eCW web (V12) screens (2026-12-21, and a point-by-point
 // check on 2026-12-22). Everything below "login" follows them; it has been exercised against a stand-in page
-// (test/fixtures/ecw-mock.html) but NOT yet against eCW itself. The login page was not part of
-// the description, so `login` is a best guess and must be checked on the first supervised run.
+// (test/fixtures/ecw-mock.html). `login` follows the practice's existing eCW bots.
 //
 // Ground rules, because this drives a live medical record:
 //   - read only: never type into or click anything that edits (Room field, patient-name links,
 //     calendar appointments, "View Orders" - opening that window makes eCW save by itself);
 //   - never log URLs (eCW puts patient details in some of them) or anything read from a screen.
 import { isNonInfusion } from '../shared/logic.mjs';
+import { EcwError } from './ecw.mjs';
 import {
   isAdministeredStatus, isCancelledStatus, isGivenStatus, isIvResource, parseIvNote, stableId, time12To24, usDateToIso,
 } from './ecw-parse.mjs';
@@ -28,18 +28,90 @@ const settle = async (page) => {
   await page.waitForTimeout(500);
 };
 
-/** Sign in with the saved eCW login. UNVERIFIED - see the note at the top of this file. */
-export async function login(page, { url, username, password }) {
-  await page.goto(url, { waitUntil: 'domcontentloaded' });
-  const pass = page.locator('input[type="password"]');
-  await page.locator('input[type="text"]:visible, input[type="email"]:visible').first().fill(username);
-  if (!(await pass.first().isVisible().catch(() => false))) {
-    await page.keyboard.press('Enter'); // user name and password are on separate steps
+const TURNSTILE = '[name="cf-turnstile-response"]';
+
+/** The frame that holds `selector` (eCW sometimes puts the sign-in form in a frame), else the page. */
+async function frameWith(page, selector, timeout = 30_000) {
+  const until = Date.now() + timeout;
+  for (;;) {
+    for (const f of page.frames()) {
+      if (await f.locator(selector).first().isVisible().catch(() => false)) return f;
+    }
+    if (Date.now() > until) return null;
+    await page.waitForTimeout(500);
   }
-  await pass.first().fill(password);
-  await page.keyboard.press('Enter');
+}
+
+/** eCW's sign-in has a Cloudflare check that fills in a token by itself in an ordinary browser. */
+async function waitForCloudflareCheck(frame, timeout = 45_000) {
+  if (!(await frame.locator(TURNSTILE).count())) return true; // no check on this page
+  const until = Date.now() + timeout;
+  while (Date.now() < until) {
+    if (await frame.locator(TURNSTILE).first().inputValue().catch(() => '')) return true;
+    await frame.waitForTimeout(1000);
+  }
+  return false;
+}
+
+async function typePassword(frame, username, password) {
+  await frame.locator('#passwordField, input[type="password"]').first().fill(password);
+  // The form posts these hidden copies, as the page's own script would fill them.
+  await frame.evaluate(([u, p]) => {
+    const user = document.querySelector('#doctorIDVal');
+    const pass = document.querySelector('#password');
+    if (user && u) user.value = u;
+    if (pass) pass.value = p;
+  }, [username, password]);
+}
+
+/**
+ * Sign in with the saved eCW login. Same steps as the practice's existing eCW bots
+ * (helixona-billing): user name -> Next -> password -> Log In, then the "verify your security
+ * image" re-entry and the plug-in notice if they appear. Not yet seen working from this job.
+ */
+export async function login(page, { url, username, password }) {
+  const fail = (why) => { throw new EcwError(`Could not sign in to eCW: ${why}`); };
+  await page.goto(url, { waitUntil: 'domcontentloaded' });
+  await settle(page);
+
+  let form = await frameWith(page, '#doctorID');
+  if (!form) fail('the sign-in page did not show the user name field.');
+  await form.locator('#doctorID').fill(username);
+  await form.locator('#nextStep, input[type="submit"]').first().click();
+
+  form = await frameWith(page, '#passwordField, input[type="password"]');
+  if (!form) fail('the password step did not appear after the user name.');
+  await typePassword(form, username, password);
+  if (!(await waitForCloudflareCheck(form))) {
+    fail('eCW\'s Cloudflare check (“verify you are human”) did not clear for the automated browser.');
+  }
+  await form.locator('#Login, input[value="Log In"], input[type="submit"], button:has-text("Log In")').first().click();
+  await page.waitForTimeout(3000);
+  await settle(page);
+
+  // "Verify your security image": eCW asks for the password once more.
+  if (/error=24|getPwdPage/.test(page.url())) {
+    const again = await frameWith(page, '#passwordField, input[type="password"]', 15_000);
+    if (again) {
+      await typePassword(again, '', password);
+      if (!(await waitForCloudflareCheck(again))) fail('eCW\'s Cloudflare check did not clear on the security-image step.');
+      await again.locator('#Login, input[type="submit"], button:has-text("Log In"), button:has-text("Continue"), input[value="Log In"]').first().click();
+      await page.waitForTimeout(3000);
+      await settle(page);
+    }
+  }
+  // "V12 plug-in" notice.
+  for (const f of page.frames()) {
+    const ignore = f.getByText('Ignore and continue', { exact: true });
+    if (await ignore.first().isVisible().catch(() => false)) await ignore.first().click().catch(() => {});
+  }
   // "Building your user experience" takes 20-25 seconds before the main menu appears.
-  await page.locator('#jellybean-panelLink4').waitFor({ timeout: 120_000 });
+  try {
+    await page.locator('#jellybean-panelLink4').waitFor({ timeout: 120_000 });
+  } catch {
+    const code = /[?&]error=(\d+)/.exec(page.url())?.[1];
+    fail(code ? `eCW returned to the sign-in page (eCW error ${code}).` : 'the eCW home screen did not load after signing in.');
+  }
 }
 
 async function openOfficeVisits(page) {
