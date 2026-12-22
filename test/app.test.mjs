@@ -267,6 +267,14 @@ test('treatment log: rows come from the schedule, each box saves by itself, noth
   await req('POST', '/appt/given', { id: 'l1' }); // counted against the IV that was really given
   assert.equal((await store.get('rx', 'lrx')).used, 3);
   assert.equal((await store.get('appt', 'l1')).ivName, 'Flow 25'); // what eCW says is kept
+  // Someone can be added from the log itself, and it comes back to the log.
+  const add = { from: 'log', date, time: '10:15', column: '3', patientName: 'Walk In', ivName: 'Mito Boost' };
+  const bad = await req('POST', '/appt', { ...add, patientName: '' });
+  assert.equal(bad.statusCode, 400);
+  assert.match(bad.body, /<table class="log"[\s\S]*value="Mito Boost"/);
+  const added = await req('POST', '/appt', add);
+  assert.equal(added.headers.location, `/log?date=${date}`);
+  assert.match((await req('GET', `/log?date=${date}`)).body, /<td class="patient">Walk In</);
   await store.remove('appt', 'l1'); // e.g. moved in eCW after the entries were made
   r = await req('GET', `/log?date=${date}`);
   assert.match(r.body, /No longer on the schedule[\s\S]*data-row="l1"/);

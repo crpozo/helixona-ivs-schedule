@@ -198,34 +198,15 @@ const dateNav = (path, date, today) => `<span class="no-print">
     <a class="btn primary" href="#" data-print>Print</a>
   </span>`;
 
-export function dayPage({ date, today, appointments, prescriptions, errors, draft = {} }) {
-  const todays = appointments.filter((a) => a.date === date)
-    .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
-  const cols = IV_COLUMNS.map((c) => {
-    const list = todays.filter((a) => Number(a.column) === c);
-    return `<section class="card col"><h3>IV ${c} <span class="muted small">(${list.length})</span></h3>
-${list.length ? list.map((a) => apptCard(a, prescriptions)).join('\n') : '<div class="empty">No appointments</div>'}
-</section>`;
-  }).join('\n');
-
-  const lights = todays.map((a) => trafficLight(a, prescriptions));
+/** The "Add an appointment" box; `from` is the page to come back to. */
+function addAppointment({ date, prescriptions, errors, draft = {}, from = '' }) {
   const ivNames = [...new Set(prescriptions.map((r) => r.ivName).filter(Boolean))].sort();
   const patients = [...new Set(prescriptions.map((r) => r.patientName).filter(Boolean))].sort();
-
-  return `<div class="bar">
-  <h2>${esc(fmtLongDate(date))}${date === today ? ' <span class="muted small">Today</span>' : ''}</h2>
-  <span class="grow"></span>
-  ${dateNav('/day', date, today)}
-</div>
-<p class="print-only small">IV appointments · ${todays.length} total</p>
-${todays.length ? lightCounts(lights) : ''}
-<div class="cols">${cols}</div>
-
-<details class="no-print card pad" style="margin-top:20px" ${errors?.length ? 'open' : ''}>
+  return `<details class="no-print card pad" style="margin-top:20px" ${errors?.length ? 'open' : ''}>
 <summary><strong>Add an appointment</strong></summary>
 ${errorBox(errors)}
 <form method="post" action="/appt" style="margin-top:12px">
-<input type="hidden" name="date" value="${esc(date)}">
+${from ? `<input type="hidden" name="from" value="${from}">` : ''}<input type="hidden" name="date" value="${esc(date)}">
 <div class="grid">
 <div><label for="time">Time</label><input id="time" name="time" type="time" value="${esc(draft.time ?? '')}" required></div>
 <div><label for="column">IV column</label><select id="column" name="column">${IV_COLUMNS.map((c) => `<option value="${c}" ${Number(draft.column) === c ? 'selected' : ''}>IV ${c}</option>`).join('')}</select></div>
@@ -238,6 +219,30 @@ ${errorBox(errors)}
 <p><button class="primary" type="submit">Add appointment</button></p>
 </form>
 </details>`;
+}
+
+export function dayPage({ date, today, appointments, prescriptions, errors, draft = {} }) {
+  const todays = appointments.filter((a) => a.date === date)
+    .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+  const cols = IV_COLUMNS.map((c) => {
+    const list = todays.filter((a) => Number(a.column) === c);
+    return `<section class="card col"><h3>IV ${c} <span class="muted small">(${list.length})</span></h3>
+${list.length ? list.map((a) => apptCard(a, prescriptions)).join('\n') : '<div class="empty">No appointments</div>'}
+</section>`;
+  }).join('\n');
+
+  const lights = todays.map((a) => trafficLight(a, prescriptions));
+
+  return `<div class="bar">
+  <h2>${esc(fmtLongDate(date))}${date === today ? ' <span class="muted small">Today</span>' : ''}</h2>
+  <span class="grow"></span>
+  ${dateNav('/day', date, today)}
+</div>
+<p class="print-only small">IV appointments · ${todays.length} total</p>
+${todays.length ? lightCounts(lights) : ''}
+<div class="cols">${cols}</div>
+
+${addAppointment({ date, prescriptions, errors, draft })}`;
 }
 
 // ---- Treatment log -----------------------------------------------------------
@@ -277,7 +282,7 @@ function logCell(row, f, first, staff) {
   return `<td class="${GROUP_CLASS[f.group] ?? ''}${first ? ' start' : ''} f-${f.key}" data-label="${esc(label)}">${input}</td>`;
 }
 
-export function logPage({ date, today, rows, prescriptions = [], staff = [] }) {
+export function logPage({ date, today, rows, prescriptions = [], staff = [], errors, draft }) {
   const rest = LOG_FIELDS.filter((f) => !f.iv);
   const groups = [];
   for (const f of rest) {
@@ -307,7 +312,8 @@ ${rows.length ? `<div class="card scroll logwrap"><table class="log" data-date="
 <thead><tr><th colspan="5"><span class="log-date">${esc(fmtLongDate(date))}</span></th>${groups.map((g) => `<th colspan="${g.span}" class="start ${GROUP_CLASS[g.name] ?? ''}">${esc(g.name).replace('/', '/<wbr>')}</th>`).join('')}</tr>
 <tr><th></th><th>Patient Name</th><th>Appt Time</th><th>Visit Type</th><th>Valid IV?</th>${rest.map((f) => `<th class="${GROUP_CLASS[f.group] ?? ''}${starts.has(f.key) ? ' start' : ''}">${esc(f.label)}</th>`).join('')}</tr></thead>
 ${body}</tbody></table></div>` : '<div class="card empty">No appointments on this day.</div>'}
-<p class="small muted no-print">Patients come from the eCW schedule. To add someone, use “Add an appointment” on the <a href="/day?date=${esc(date)}">daily schedule</a>. What you type here is saved in IV Schedule only; it is not sent to eCW.</p>`;
+<p class="small muted no-print">Patients come from the eCW schedule. What you type here is saved in IV Schedule only; it is not sent to eCW.</p>
+${addAppointment({ date, prescriptions, errors, draft, from: 'log' })}`;
 }
 
 export const simplePage = (title, html) => layout({ title, body: `<div class="card pad">${html}</div>` });

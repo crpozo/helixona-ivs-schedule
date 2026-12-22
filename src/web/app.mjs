@@ -88,6 +88,19 @@ export async function handle(event) {
 
   const store = await getStore();
   const listRx = async () => mergeSameOrders(await store.list('rx'));
+  // `extra`: the errors and typed values of an appointment that could not be added.
+  const dayView = async (date, extra) => {
+    const [listed, prescriptions, logs] = await Promise.all([store.list('appt'), listRx(), store.list('log')]);
+    const logOf = new Map(logs.map((l) => [l.id, l]));
+    const appointments = listed.map((a) => withChosenIv(a, logOf.get(a.id)));
+    return page('Daily schedule', 'day', views.dayPage({ date, today, appointments, prescriptions, ...extra }), extra ? 400 : 200);
+  };
+  const logView = async (date, extra) => {
+    const [appts, logs, staff, prescriptions] = await Promise.all([store.list('appt'), store.list('log'), store.get('meta', 'staff'), listRx()]);
+    return page('Treatment log', 'log', views.logPage({
+      date, today, rows: logRows(date, appts, logs), prescriptions, staff: staffNames(staff?.names ?? [], logs, addDays(today, -60)), ...extra,
+    }), extra ? 400 : 200);
+  };
   const today = todayPT();
   const page = async (title, active, body, status = 200) =>
     html(views.layout({ title, active, user, lastSync: combineSyncs(await store.list('meta')), body }), status);
@@ -138,23 +151,19 @@ export async function handle(event) {
   // ---- daily schedule ----
   if (method === 'GET' && path === '/day') {
     const date = isIsoDate(query.date) ? query.date : today;
-    const [listed, prescriptions, logs] = await Promise.all([store.list('appt'), listRx(), store.list('log')]);
-    const logOf = new Map(logs.map((l) => [l.id, l]));
-    const appointments = listed.map((a) => withChosenIv(a, logOf.get(a.id)));
-    return page('Daily schedule', 'day', views.dayPage({ date, today, appointments, prescriptions }));
+    return dayView(date);
   }
   if (method === 'POST' && path === '/appt') {
     const form = parseForm(event);
     const { appt, errors } = parseAppt(form);
     if (errors.length) {
       const date = isIsoDate(form.date) ? form.date : today;
-      const [appointments, prescriptions] = await Promise.all([store.list('appt'), listRx()]);
-      return page('Daily schedule', 'day', views.dayPage({ date, today, appointments, prescriptions, errors, draft: appt }), 400);
+      return (form.from === 'log' ? logView : dayView)(date, { errors, draft: appt });
     }
     const id = newId();
     await store.put('appt', { ...appt, id, status: 'scheduled', source: 'manual' });
     audit(user, 'appt.create', id);
-    return redirect(`/day?date=${appt.date}`);
+    return redirect(`/${form.from === 'log' ? 'log' : 'day'}?date=${appt.date}`);
   }
   if (method === 'POST' && ['/appt/given', '/appt/ungiven', '/appt/delete'].includes(path)) {
     const { id } = parseForm(event);
@@ -178,12 +187,11 @@ export async function handle(event) {
   }
 
   // ---- treatment log ----
-  if (method === 'GET' && (path === '/log' || path === '/log/values')) {
+  if (method === 'GET' && path === '/log') return logView(isIsoDate(query.date) ? query.date : today);
+  if (method === 'GET' && path === '/log/values') {
     const date = isIsoDate(query.date) ? query.date : today;
-    const [appts, logs, staff] = await Promise.all([store.list('appt'), store.list('log'), store.get('meta', 'staff')]);
+    const [appts, logs, prescriptions] = await Promise.all([store.list('appt'), store.list('log'), listRx()]);
     const rows = logRows(date, appts, logs);
-    const prescriptions = await listRx();
-    if (path === '/log') return page('Treatment log', 'log', views.logPage({ date, today, rows, prescriptions, staff: staffNames(staff?.names ?? [], logs, addDays(today, -60)) }));
     return json({ rows: Object.fromEntries(rows.map((r) => [r.id, { ...Object.fromEntries(LOG_FIELDS.map((f) => [f.key, r.log[f.key] ?? ''])), light: views.validIv(r, prescriptions) }])) });
   }
   if (method === 'POST' && path === '/log/save') {
