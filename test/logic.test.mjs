@@ -67,5 +67,5 @@ test('draws and port access are not infusions; a missing number falls back to th
 test('an unread patient is never reported as having no prescription', () => {
   const appt = { date: '2026-03-01', patientName: 'Pat One', ivName: 'Flow 25' };
   assert.match(describeAppt({ ...appt, rxRead: false }, []).warning, /could not be read/);
-  assert.equal(describeAppt({ ...appt, rxRead: true }, [rx()]).warning, 'No Flow 25 prescription found in eCW (current Rx: Mito Boost)');
+  assert.equal(describeAppt({ ...appt, rxRead: true }, [rx()]).warning, 'No Flow 25 prescription found in recent eCW notes (current Rx: Mito Boost)');
 });

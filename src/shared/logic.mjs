@@ -104,7 +104,7 @@ export function describeAppt(appt, prescriptions) {
       const others = [...new Set(prescriptions
         .filter((r) => norm(r.patientName) === norm(appt.patientName) && ['active', 'expiring'].includes(rxStatus(r, appt.date)))
         .map((r) => r.ivName))];
-      warning = `No ${appt.ivName} prescription found in eCW${others.length ? ` (current Rx: ${others.join(', ')})` : ''}`;
+      warning = `No ${appt.ivName} prescription found in recent eCW notes${others.length ? ` (current Rx: ${others.join(', ')})` : ''}`;
     }
     return { rx: null, status: 'none', warning, dose: '' };
   }

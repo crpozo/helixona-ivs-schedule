@@ -29,7 +29,8 @@ Each morning the job signs in to eCW (web, V12) with a headless browser and:
    columns of the daily sheet. Cancelled, no-show and rescheduled visits are left out.
 2. For every patient on that list, opens Hub → Encounters and, for each kind of IV, views the notes
    of the most recent visits where that IV was given (status `IV Locked`, `IV Comp` or
-   `IV in sess`, or a past visit left in an arrival status), at most three per IV.
+   `IV in sess`, or a past visit left in an arrival status), up to eight for the IV they are
+   scheduled for today and two for their other IVs.
    - The newest note that has prescription dates gives the prescription. Both note formats are
      read: older (`Rx Start Date`, `Rx End Date`, `Total`, "This is IV treatment # n/total") and
      newer (`IVRx Start Date`, `IVRx End Date`, `Treatment #: n/total`).

@@ -171,7 +171,10 @@ async function closePatientWindows(page) {
 }
 
 const ENC_ROWS = '#enc-modal .encounter-table-container tr'; // NOT tr.fontcss: that class is only on today's and future visits
-const MAX_NOTES_PER_IV = 3;
+// Recent notes often lack the prescription dates, so look further back for the IV the patient is
+// here for today, and spend less time on their other IVs.
+const MAX_NOTES_TODAYS_IV = 8;
+const MAX_NOTES_OTHER_IV = 2;
 // IVs the patient is not here for today and has not had for this long are skipped: prescriptions
 // run about 140 days, so theirs has expired, and reading them all does not fit in the time limit.
 const RECENT_DAYS = 180;
@@ -238,7 +241,7 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
     // that has one, and remember that note's date. Nothing is calculated.
     let rx = null;
     let number = null;
-    for (const visit of visits.slice(0, MAX_NOTES_PER_IV)) {
+    for (const visit of visits.slice(0, isToday(key) ? MAX_NOTES_TODAYS_IV : MAX_NOTES_OTHER_IV)) {
       const note = await viewNote(visit.dom);
       if (!note) continue;
       rx ??= { ...note, type: visit.type, date: visit.date };
