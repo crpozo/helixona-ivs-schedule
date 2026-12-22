@@ -372,15 +372,12 @@ export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTim
 }
 
 /**
- * For working out how a kind of note is written: the masked lines around IV prescriptions in recent
- * non-IV notes (follow-ups). Only a fixed list of prescription words survives; every other word
- * becomes "x" and every digit "9", so what is returned carries no patient information.
+ * For working out how follow-up notes record IV prescriptions: masked text around each
+ * "IV Rx Start Date" in recent non-IV notes. A word survives only if it appears in at least three
+ * different patients' samples (so it belongs to the template, not to a person); every other word
+ * becomes "x" and every digit "9".
  */
-export async function probeFollowUps(page, today, { column = 3, daysBack = 0, patients = 6 } = {}) {
-  const KEEP = new Set(`iv ivs rx rxs ivrx start end date dates exp expires expiration expired valid through thru to from until total frequency duration per week weeks weekly month months day days
-    x times time mito boost mini mb flow megac core rest ess amino eboo chelation migraine mastc treatment treatments plan prescription prescribed updated update renew renewed renewal new order orders ordered
-    ordering provider infusion infusions therapy for continue the and of on is at no not notes note assessment procedures current medications started stop`.split(/\s+/));
-  const mask = (t) => t.replace(/\p{L}+/gu, (w) => (KEEP.has(w.toLowerCase()) ? w : 'x')).replace(/\p{N}/gu, '9').replace(/(\bx\b[ ,.]*){3,}/g, 'x… ').slice(0, 260);
+export async function probeFollowUps(page, today, { column = 3, daysBack = 0, patients = 12 } = {}) {
   await openOfficeVisits(page);
   for (let i = 0; i < daysBack; i++) {
     await page.locator('#officeVisitsLink9').locator('i, img, span').first().click();
@@ -388,31 +385,36 @@ export async function probeFollowUps(page, today, { column = 3, daysBack = 0, pa
   }
   const day = addDays(today, -daysBack);
   const { label } = IV_RESOURCES.find((r) => r.column === column);
-  const out = [];
+  const raw = [];
   await showResource(page, label, day);
   const seen = new Set();
   const list = (await readRows(page, '#this-tableOV tbody tr')).filter((c) => c.length > OV.status && c[OV.patient]);
   for (const cells of list) {
     if (seen.has(cells[OV.patient]) || seen.size >= patients) continue;
     seen.add(cells[OV.patient]);
+    const notes = [];
     try {
       await showResource(page, label, day);
       const at = (await readRows(page, '#this-tableOV tbody tr')).findIndex((c) => c[OV.patient] === cells[OV.patient]);
       const rows = await openEncounters(page, at, () => {});
       const visits = rows.map((c, dom) => ({ c, dom })).filter(({ c }) => c.length === 20 && !isIvResource(c[ENC.resource])
-        && usDateToIso(c[ENC.date]) <= today && usDateToIso(c[ENC.date]) >= addDays(today, -150) && !isCancelledStatus(c[ENC.status]));
-      const byType = {};
-      for (const { c } of visits) byType[`${c[ENC.type]} [${c[ENC.status]}]`] = (byType[`${c[ENC.type]} [${c[ENC.status]}]`] || 0) + 1;
-      const notes = [];
-      for (const { c, dom } of visits.filter((v) => !/web|tel|draw|lab/i.test(v.c[ENC.type])).slice(0, 3)) {
+        && usDateToIso(c[ENC.date]) <= today && usDateToIso(c[ENC.date]) >= addDays(today, -200)
+        && !isCancelledStatus(c[ENC.status]) && !/web|^tel$|draw|lab|vitals|diag|scenar|prp|review/i.test(c[ENC.type]));
+      for (const { c, dom } of visits.slice(0, 3)) {
         const lines = await withNote(page, dom, async (content) => (await content.innerText()).split('\n').map((l) => l.trim()).filter(Boolean));
-        const hit = lines.map((l, i) => (/\d{1,2}[/-]\d{1,2}[/-]\d{2,4}/.test(l) && /\b(iv|rx|ivrx|mito|flow|mega|boost|infusion|mini)/i.test(l) ? i : -1)).filter((i) => i >= 0);
-        const keep = [...new Set(hit.flatMap((i) => [i - 1, i, i + 1]))].filter((i) => lines[i]).slice(0, 36);
-        notes.push({ type: c[ENC.type], daysAgo: Math.round((Date.parse(today) - Date.parse(usDateToIso(c[ENC.date]))) / 86400e3), lines: lines.length, near: keep.map((i) => (hit.includes(i) ? '>' : ' ') + mask(lines[i])) });
+        const hits = lines.map((l, i) => (/IV\s*Rx|Rx\s+(Start|End)/i.test(l) ? i : -1)).filter((i) => i >= 0);
+        const keep = [...new Set(hits.flatMap((i) => Array.from({ length: 19 }, (_, k) => i - 10 + k)))].filter((i) => lines[i]).sort((x, y) => x - y).slice(0, 70);
+        notes.push({ type: c[ENC.type], status: c[ENC.status], daysAgo: Math.round((Date.parse(today) - Date.parse(usDateToIso(c[ENC.date]))) / 86400e3), total: lines.length, near: keep.map((i) => (hits.includes(i) ? '>' : ' ') + lines[i]) });
       }
-      out.push({ byType, notes });
-    } catch (e) { out.push({ failed: e.name }); }
+    } catch (e) { notes.push({ type: `failed ${e.name}`, near: [] }); }
+    raw.push(notes);
     if (!(await closePatientWindows(page))) break;
   }
-  return out;
+  const seenBy = new Map();
+  raw.forEach((notes, who) => notes.forEach((n) => n.near.forEach((l) => (l.toLowerCase().match(/\p{L}+/gu) ?? []).forEach((w) => {
+    if (!seenBy.has(w)) seenBy.set(w, new Set());
+    seenBy.get(w).add(who);
+  }))));
+  const mask = (l) => l.replace(/\p{L}+/gu, (w) => ((seenBy.get(w.toLowerCase())?.size ?? 0) >= 3 ? w : 'x')).replace(/\p{N}/gu, '9').slice(0, 240);
+  return raw.map((notes) => ({ notes: notes.map((n) => ({ ...n, near: n.near.map(mask) })) }));
 }
