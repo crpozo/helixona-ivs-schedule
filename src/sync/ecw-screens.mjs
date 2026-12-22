@@ -11,7 +11,7 @@
 //   - never log URLs (eCW puts patient details in some of them) or anything read from a screen.
 import { isNonInfusion } from '../shared/logic.mjs';
 import {
-  isCancelledStatus, isGivenStatus, isIvResource, parseIvNote, stableId, time12To24, usDateToIso,
+  isAdministeredStatus, isCancelledStatus, isGivenStatus, isIvResource, parseIvNote, stableId, time12To24, usDateToIso,
 } from './ecw-parse.mjs';
 
 export const SCREENS_MAPPED = true;
@@ -79,34 +79,42 @@ async function closePatientWindows(page) {
   return !(await page.locator('#phub_dialog').isVisible().catch(() => false));
 }
 
+const ENC_ROWS = '#enc-modal .encounter-table-container tr'; // NOT tr.fontcss: that class is only on today's and future visits
+const MAX_NOTES_PER_IV = 3;
+
 /** Opens the patient's encounter list from a row of Office Visits and reads their IV prescriptions. */
-async function readPatientPrescriptions(page, rowIndex, patientName) {
+async function readPatientPrescriptions(page, rowIndex, patientName, today) {
   const row = page.locator('#this-tableOV tbody tr').nth(rowIndex);
   await row.locator('td').nth(OV.visitType).click(); // a plain cell: selects the row without opening anything
   await page.locator('#officeVisitsBtnPH1').click(); // "Hub" (button.hub-btn also exists but is hidden)
   await page.locator('#phub_dialog').waitFor();
   await page.locator('#patient-hubLinkEncounters').click();
-  const modal = page.locator('#enc-modal');
-  await modal.locator('tr.fontcss').first().waitFor();
+  await page.locator(`${ENC_ROWS} td`).first().waitFor();
   await settle(page);
 
-  // Newest first. For each kind of IV, the latest visit where it was actually given holds
-  // the current prescription and the running count.
-  const encounters = await readRows(page, '#enc-modal tr.fontcss');
-  const given = encounters
-    .map((cells, index) => ({ index, type: cells[ENC.type], date: usDateToIso(cells[ENC.date]), cells }))
-    .filter((e) => isIvResource(e.cells[ENC.resource]) && isGivenStatus(e.cells[ENC.status]) && !isNonInfusion(e.type));
-  const latestByIv = new Map();
-  for (const e of given) {
-    const key = squash(e.type);
-    if (key && !latestByIv.has(key)) latestByIv.set(key, e);
-  }
+  // Newest first (first page: the 200 most recent visits). Data rows have 20 cells.
+  const rows = await page.locator(ENC_ROWS).evaluateAll((trs) =>
+    trs.map((tr) => [...tr.children].filter((c) => c.tagName === 'TD').map((td) => td.innerText.trim())));
+  const byIv = new Map();
+  rows.forEach((cells, dom) => {
+    if (cells.length !== 20) return;
+    const type = cells[ENC.type];
+    const status = cells[ENC.status];
+    const date = usDateToIso(cells[ENC.date]);
+    if (!isIvResource(cells[ENC.resource]) || !type || isNonInfusion(type) || isCancelledStatus(status)) return;
+    // A visit where the IV was given, or a past visit left in an arrival status (some whole days
+    // were never closed out, and their notes still carry the prescription).
+    const past = date && date < today && !/^PEN$/i.test(status);
+    if (!isAdministeredStatus(status) && !past) return;
+    const key = squash(type);
+    if (!byIv.has(key)) byIv.set(key, []);
+    byIv.get(key).push({ dom, type, date });
+  });
 
-  const found = [];
-  for (const { index, type } of latestByIv.values()) {
-    const box = modal.locator('tr.fontcss').nth(index).locator('td').first().locator('input');
+  const viewNote = async (dom) => {
+    const box = page.locator(ENC_ROWS).nth(dom).locator('td').first().locator('input');
     await box.click();
-    await modal.locator('#Encounter-lookupBtn5').click(); // "View" (never "View Orders")
+    await page.locator('#enc-modal #Encounter-lookupBtn5').click(); // "View" (never "View Orders")
     const content = page.locator('#encounterPreviewContent');
     await content.waitFor();
     await settle(page);
@@ -114,16 +122,33 @@ async function readPatientPrescriptions(page, rowIndex, patientName) {
     await page.locator('#encounterPreviewApp button.close').first().click();
     await content.waitFor({ state: 'hidden' }).catch(() => {});
     await box.click(); // untick, so the next "View" opens only the next visit
-    if (!note) continue;
-    const ivName = note.ivName || type;
+    return note;
+  };
+
+  const found = [];
+  for (const visits of byIv.values()) {
+    // The newest note that has prescription dates gives the prescription. The treatment number is
+    // typed by hand and often missing, so take it from the newest note of that same prescription
+    // that has one, and remember that note's date. Nothing is calculated.
+    let rx = null;
+    let number = null;
+    for (const visit of visits.slice(0, MAX_NOTES_PER_IV)) {
+      const note = await viewNote(visit.dom);
+      if (!note) continue;
+      rx ??= { ...note, type: visit.type, date: visit.date };
+      if (note.used !== null && note.prescribedDate === rx.prescribedDate) {
+        number = { used: note.used, quantity: note.quantity, asOf: visit.date };
+        break;
+      }
+    }
+    if (!rx) continue;
     found.push({
-      ecwId: stableId(note.accountNumber || patientName, ivName, note.prescribedDate),
-      patientName, ivName,
-      prescribedDate: note.prescribedDate, expDate: note.expDate,
-      quantity: note.quantity, prescriber: note.prescriber,
-      // "Treatment #: tbd": eCW does not say which number this was. Past visits are not all
-      // listed as encounters, so counting them would give a wrong number; leave it unknown.
-      used: note.used ?? 0, usedUnknown: note.used === null,
+      ecwId: stableId(rx.accountNumber || patientName, rx.type, rx.prescribedDate),
+      patientName,
+      ivName: rx.type, // the visit type, so it matches the name on the schedule
+      prescribedDate: rx.prescribedDate, expDate: rx.expDate, prescriber: rx.prescriber,
+      used: number?.used ?? 0, quantity: number?.quantity ?? rx.quantity ?? 0,
+      usedUnknown: !number, usedAsOf: number?.asOf ?? '',
     });
   }
   return found;
@@ -168,7 +193,7 @@ export async function readAll(page, today, { budgetMs = 11 * 60_000 } = {}) {
         const now = await readRows(page, '#this-tableOV tbody tr');
         const at = now.findIndex((c) => c[OV.patient] === patientName && c[OV.time] === cells[OV.time]);
         if (at < 0) throw new Error('row moved');
-        prescriptions.push(...await readPatientPrescriptions(page, at, patientName));
+        prescriptions.push(...await readPatientPrescriptions(page, at, patientName, today));
       } catch {
         unread++; // deliberately not logged: the error text could contain what was on screen
       }

@@ -110,12 +110,15 @@ test('screen steps read the day and the prescriptions from the stand-in eCW page
     ]);
     assert.ok(out.appointments.every((a) => a.date === today && /^[0-9a-f]{24}$/.test(a.ecwId)));
 
-    const rx = out.prescriptions.map((p) => [p.patientName, p.ivName, p.prescribedDate, p.expDate, p.used, p.quantity, p.usedUnknown, p.prescriber]);
+    const rx = out.prescriptions.map((p) => [p.patientName, p.ivName, p.prescribedDate, p.expDate, p.used, p.quantity, p.usedUnknown, p.usedAsOf, p.prescriber]);
     assert.deepEqual(rx, [
-      // Latest given Mito Boost note says "tbd": the number is reported as unknown, never counted.
-      ['Alpha, Ann A', 'Mito Boost', '2026-09-18', '2027-02-05', 0, 0, true, ''],
-      ['Alpha, Ann A', 'MegaC 75g', '2026-01-09', '2026-05-29', 6, 6, false, 'Dana Demo, NP'],
-      ['Beta, Bob', 'MegaC 75g', '2026-11-01', '2027-03-20', 2, 8, false, 'Dana Demo, NP'],
+      // Newest note (still "IV in sess", new format) says tbd; the number comes from the previous
+      // note of the same prescription (old format), with its date. The cancelled visit, the lab
+      // draw and the earlier prescription's 43/60 are not used.
+      ['Alpha, Ann A', 'Mito Boost', '2026-09-18', '2027-02-05', 35, 60, false, '2026-11-30', ''],
+      ['Alpha, Ann A', 'MegaC 75g', '2026-01-09', '2026-05-29', 6, 6, false, '2026-06-01', 'Dana Demo, NP'],
+      // Newest note has no end date and "NEED RX": dates from the visit left in ARR, number from the one before.
+      ['Beta, Bob', 'MegaC 75g', '2026-11-01', '2027-03-20', 2, 8, false, '2026-11-24', 'Dana Demo, NP'],
     ]);
     // Gia's only visit has not happened yet, so there is no note to read: nothing found, no failure.
     assert.equal(out.unreadPatients, 0);

@@ -1,5 +1,5 @@
 // Merge a fresh eCW pull into the store.
-import { parseRx, parseAppt } from '../shared/logic.mjs';
+import { isIsoDate, parseRx, parseAppt } from '../shared/logic.mjs';
 
 /**
  * Upserts by ecwId. Fields that staff type on the website (remarks / notes) are kept.
@@ -18,7 +18,7 @@ export async function applySync(store, { prescriptions = [], appointments = [] }
     if (!p.ecwId || errors.length) { result.skipped++; continue; }
     const id = `ecw-${p.ecwId}`;
     const prev = existingRx.find((r) => r.id === id);
-    await store.put('rx', { ...rx, remarks: prev?.remarks ?? '', id, ecwId: String(p.ecwId), source: 'ecw', usedUnknown: Boolean(p.usedUnknown) });
+    await store.put('rx', { ...rx, remarks: prev?.remarks ?? '', id, ecwId: String(p.ecwId), source: 'ecw', usedUnknown: Boolean(p.usedUnknown), usedAsOf: isIsoDate(p.usedAsOf) ? p.usedAsOf : '' });
     seenRx.add(id);
     result.rxUpserted++;
   }

@@ -25,26 +25,36 @@ const $ = (s) => document.querySelector(s);
 window.forbidden = [];
 document.addEventListener('click', (e) => { const f = e.target.closest('[data-forbidden]'); if (f) window.forbidden.push(f.dataset.forbidden); }, true);
 const d = new Date(), mmddyyyy = (x) => `${String(x.getMonth() + 1).padStart(2, '0')}/${String(x.getDate()).padStart(2, '0')}/${x.getFullYear()}`;
-// Labels as checked in eCW on 2026-12-22. `who` is absent on some IVs; `n` may be "tbd".
-const note = (pt, acct, iv, who, start, end, total, n) => `<div class="dynamic-forms-details-wrapper">
- <span class="disabled-content"><b>Patient:</b></span><span> ${pt} </span><span class="disabled-content"><b>DOB:</b></span><span> 01/02/1960 </span>
+// Two note formats, as found in eCW: the newer one (n may be "tbd", "NEED RX" or absent; no total
+// field) and the older one. `end` may be missing.
+const head = (pt, acct, iv) => `<span class="disabled-content"><b>Patient:</b></span><span> ${pt} </span><span class="disabled-content"><b>DOB:</b></span><span> 01/02/1960 </span>
  <span class="disabled-content"><b>Account Number:</b></span><span> ${acct}</span><br><b>Procedures:</b><br>${iv} IV Infusion<br>
- <span class="disabled-content"><b>Chief Complaint:</b></span><span> fatigue </span>
+ <span class="disabled-content"><b>Chief Complaint:</b></span><span> fatigue </span>`;
+const note = (pt, acct, iv, who, start, end, total, n) => `<div class="dynamic-forms-details-wrapper">${head(pt, acct, iv)}
  ${who ? `<span class="disabled-content"><b>Ordering Provider:</b></span><span> ${who} </span>` : ''}
  <span class="disabled-content"><b>IVRx Start Date:</b></span><span> ${start} </span><span class="disabled-content"><b>IVRx End Date:</b></span><span> ${end} </span>
  <span class="disabled-content"><b>Frequency/Duration:</b></span><span> 1-2 x per week </span><span class="disabled-content"><b>Total Infusion Time:</b></span><span> 45 min </span><br>
- <span class="disabled-content"><b>Primary Diagnosis:</b></span><span> R53.83 </span><span class="disabled-content"><b>Treatment #:</b></span><span> ${n === 'tbd' ? 'tbd' : n + '/' + total}</span><br>
+ <span class="disabled-content"><b>Primary Diagnosis:</b></span><span> R53.83 </span>${n === null ? '' : `<span class="disabled-content"><b>Treatment #:</b></span><span> ${typeof n === 'string' ? n : n + '/' + total}</span>`}<br>
  <span class="disabled-content"><b>Start Time:</b></span><span> 09:00 </span><span class="disabled-content"><b>Administered by:</b></span><span> Nurse Example</span></div>`;
+const oldNote = (pt, acct, iv, who, start, end, total, n) => `<div class="dynamic-forms-details-wrapper">${head(pt, acct, iv)}
+ <span class="disabled-content"><b>IV Prescription:</b></span><span> ${iv} Infusion </span><span class="disabled-content"><b>Ordering Provider:</b></span><span> ${who} </span>
+ <span class="disabled-content"><b>Rx Start Date:</b></span><span> ${start} </span><span class="disabled-content"><b>Rx End Date:</b></span><span> ${end} </span>
+ <span class="disabled-content"><b>Frequency/Duration:</b></span><span> 1-2 x per week </span><span class="disabled-content"><b>Total:</b></span><span> ${total} </span><br>
+ <span class="disabled-content"><b>Primary Diagnosis:</b></span><span> R53.83 </span><span>This is IV treatment # ${n}/${total}</span></div>`;
 // enc: [date, time, type, status, resource, noteHtml]
 const patients = {
   'Alpha, Ann A': [['12/28/2099', '09:00 AM', 'Mito Boost', 'PEN', 'IV-1', ''],
-    ['12/14/2026', '09:00 AM', 'Mito Boost', 'IV Comp', 'IV-1', note('Ann Alpha', '1001', 'Mito Boost', '', '09/18/2026', '02/05/2027', 0, 'tbd')],
+    ['12/14/2026', '09:00 AM', 'Mito Boost', 'IV in sess', 'IV-1', note('Ann Alpha', '1001', 'Mito Boost', '', '09/18/2026', '02/05/2027', 0, 'tbd')],
     ['12/07/2026', '08:00 AM', 'Lab Draw', 'IV Comp', 'IV-1', ''],
     ['12/01/2026', '10:00 AM', 'Follow Up', 'CHK', '', ''],
-    ['11/30/2026', '09:00 AM', 'Mito Boost', 'IV Comp', 'IV-2', note('Ann Alpha', '1001', 'Mito Boost', '', '09/18/2026', '02/05/2027', 0, 'tbd')],
-    ['07/01/2026', '09:00 AM', 'Mito Boost', 'IV Locked', 'IV-2', note('Ann Alpha', '1001', 'Mito Boost', '', '02/23/2026', '07/13/2026', 0, 'tbd')],
+    ['11/30/2026', '09:00 AM', 'Mito Boost', 'IV Locked', 'IV-2', oldNote('Ann Alpha', '1001', 'Mito Boost', 'Sam Sample, MD', '9/18/2026', '2/5/2027', 60, 35)],
+    ['11/20/2026', '09:00 AM', 'Mito Boost', 'CANC', 'IV-2', ''],
+    ['07/01/2026', '09:00 AM', 'Mito Boost', 'IV Locked', 'IV-2', oldNote('Ann Alpha', '1001', 'Mito Boost', 'Sam Sample, MD', '2/23/2026', '7/13/2026', 60, 43)],
     ['06/01/2026', '09:00 AM', 'MegaC 75g', 'IV Locked', 'IV - 3', note('Ann Alpha', '1001', 'MegaC 75g', 'Dana Demo, NP', '01/09/2026', '05/29/2026', 6, 6)]],
-  'Beta, Bob': [['12/01/2026', '01:30 PM', 'MegaC 75g', 'IV Comp', 'IV-2', note('Bob Beta', '1002', 'MegaC 75g', 'Dana Demo, NP', '11-01-2026', '03-20-2027', 8, 2)]],
+  // Latest note has no end date; the day before was never closed out (ARR) but its note has the prescription.
+  'Beta, Bob': [['12/02/2026', '01:30 PM', 'MegaC 75g', 'IV Comp', 'IV-2', note('Bob Beta', '1002', 'MegaC 75g', 'Dana Demo, NP', '11/01/2026', '', 8, 'NEED RX')],
+    ['12/01/2026', '01:30 PM', 'MegaC 75g', 'ARR', 'IV-2', note('Bob Beta', '1002', 'MegaC 75g', 'Dana Demo, NP', '11/01/2026', '03/20/2027', 8, null)],
+    ['11/24/2026', '01:30 PM', 'MegaC 75g', 'IV Locked', 'IV-2', note('Bob Beta', '1002', 'MegaC 75g', 'Dana Demo, NP', '11/01/2026', '03/20/2027', 8, 2)]],
   'Gamma, Gia': [['12/28/2099', '11:30 AM', 'Flow 10', 'PEN', 'IV-1', '']], // first visit: nothing given yet
 };
 const visits = { 11: [['Lab Draw', '08:00 AM', 'Delta, Dee', 'CHK'], ['Mito Boost', '09:00 AM', 'Alpha, Ann A', 'ARR'], ['Flow 10', '11:30 AM', 'Gamma, Gia', 'PEN'], ['Mito Boost', '03:00 PM', 'Zeta, Zed', 'CANC']],
@@ -67,16 +77,17 @@ $('#officeVisitsBtn6').onclick = () => {
 };
 $('#officeVisitsBtnPH1').onclick = () => { if (picked.size !== 1) { window.forbidden.push('ECW Alert: Please select one Encounter.'); return; } $('#patient_hub').classList.add('in'); };
 $('#patient-hubLinkEncounters').onclick = () => {
-  $('#Encounter-lookupTbl2 tbody').innerHTML = '';
+  $('#Encounter-lookupTbl2 tbody').innerHTML = '<tr><th>Date</th><th>Type</th></tr>';
   (patients[selected] || []).forEach(([date, time, type, status, res, html]) => {
-    const tr = document.createElement('tr'); tr.className = 'fontcss'; tr.dataset.note = html; const c = Array(20).fill('');
+    const tr = document.createElement('tr'); tr.dataset.note = html; const c = Array(20).fill('');
+    if (status === 'PEN') tr.className = 'fontcss'; // like eCW: only today's and future visits carry this class
     c[0] = '<input type="checkbox">'; c[4] = date; c[5] = time; c[7] = type; c[11] = status; c[12] = 'Sample, Sam'; c[14] = res;
     tr.innerHTML = c.map((x) => `<td>${x}</td>`).join(''); $('#Encounter-lookupTbl2 tbody').append(tr);
   });
   $('#patientEncounter9').classList.add('in');
 };
 $('#Encounter-lookupBtn5').onclick = () => {
-  const checked = [...document.querySelectorAll('#enc-modal tr.fontcss')].filter((tr) => tr.querySelector('input').checked);
+  const checked = [...document.querySelectorAll('#enc-modal tr')].filter((tr) => tr.querySelector('input')?.checked);
   if (checked.length !== 1) { window.forbidden.push(`View with ${checked.length} selected`); return; }
   $('#encounterPreviewContent').innerHTML = checked[0].dataset.note; $('#encounterPreviewApp').classList.add('in');
 };

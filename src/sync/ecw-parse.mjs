@@ -37,10 +37,11 @@ export function time12To24(s) {
  * Reads the prescription out of the text of an IV encounter note. Returns null if it has none
  * (notes of visits that have not happened yet are empty).
  *
- * Labels as seen in eCW on 2026-12-22: "IVRx Start Date:", "IVRx End Date:", "Treatment #: 3/10"
- * (or "Treatment #: tbd"), and on some IVs "Ordering Provider:". There is no IV-name or total
- * field: the name is the visit type, and the total is the second number of "Treatment #".
- * `used` is null when the note does not say which number this treatment was.
+ * eCW has two note formats (the template changed in December 2026) and both are read:
+ *   older: "Rx Start Date:", "Rx End Date:", "Total:", "This is IV treatment # 3/10"
+ *   newer: "IVRx Start Date:", "IVRx End Date:", "Treatment #: 3/10"
+ * The number is typed by hand, so it can be "tbd", "NEED RX" or missing: then `used` is null.
+ * "Ordering Provider:" is optional.
  */
 export function parseIvNote(text) {
   const t = String(text || '').replace(/\u00a0/g, ' ');
@@ -62,6 +63,8 @@ export function parseIvNote(text) {
 
 export const isIvResource = (s) => /^IV\s*-\s*\d/i.test(String(s || '').trim());
 export const isGivenStatus = (s) => /IV\s*(Locked|Comp)/i.test(s || '');
+// The treatment number also advances on visits still marked "IV in sess".
+export const isAdministeredStatus = (s) => /IV\s*(Locked|Comp|in\s*sess)/i.test(s || '');
 // Cancelled / no-show / rescheduled visits are left off the daily sheet.
 export const isCancelledStatus = (s) => /^(CANC|N\/S|R\/S)/i.test(String(s || '').trim());
 

@@ -27,13 +27,18 @@ Each morning the job signs in to eCW (web, V12) with a headless browser and:
 1. Opens Practice → Office Visits → Resources and, for each of the resources `IV-1`, `IV-2` and
    `IV - 3`, reads today's visits (time, patient, visit type, status). These become the three
    columns of the daily sheet. Cancelled, no-show and rescheduled visits are left out.
-2. For every patient on that list, opens Hub → Encounters and, for each kind of IV, views the note
-   of the most recent visit where the IV was given (status `IV Comp` or `IV Locked`). From the note
-   it reads `IVRx Start Date`, `IVRx End Date`, `Ordering Provider` (when present) and
-   `Treatment #: n/total`. The IV's name is the visit type. When the note says `Treatment #: tbd`,
-   the number is counted from the visits where that IV was given within the prescription's dates,
-   and the total is left unknown. Lab draws and port access visits appear on the sheet but have no
-   prescription lookup.
+2. For every patient on that list, opens Hub → Encounters and, for each kind of IV, views the notes
+   of the most recent visits where that IV was given (status `IV Locked`, `IV Comp` or
+   `IV in sess`, or a past visit left in an arrival status), at most three per IV.
+   - The newest note that has prescription dates gives the prescription. Both note formats are
+     read: older (`Rx Start Date`, `Rx End Date`, `Total`, "This is IV treatment # n/total") and
+     newer (`IVRx Start Date`, `IVRx End Date`, `Treatment #: n/total`).
+   - The treatment number is typed by hand in eCW and is often `tbd`, `NEED RX` or missing. The job
+     takes it from the newest note of that prescription that has one and keeps that note's date;
+     the site then shows "35 of 60 as of 11/30". Nothing is calculated. If no note has a number,
+     the site shows "Not recorded in eCW".
+   - The IV's name is the visit type. Lab draws and port access visits appear on the sheet but have
+     no prescription lookup.
 
 So prescriptions are picked up patient by patient as they appear on the schedule; eCW has no screen
 listing every patient's IV prescriptions at once. A prescription whose first IV has not been given

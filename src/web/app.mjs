@@ -102,7 +102,7 @@ export async function handle(event) {
       return page('Prescription', 'rx', views.rxFormPage({ rx: { ...prev, ...rx, id: form.id }, errors, isNew: !prev }), 400);
     }
     const id = prev?.id ?? newId();
-    await store.put('rx', { ...prev, ...rx, id, source: prev?.source ?? 'manual', usedUnknown: false });
+    await store.put('rx', { ...prev, ...rx, id, source: prev?.source ?? 'manual', usedUnknown: false, usedAsOf: '' });
     audit(user, prev ? 'rx.update' : 'rx.create', id);
     return redirect('/');
   }
