@@ -126,7 +126,8 @@ test('screen steps read the day and the prescriptions from the stand-in eCW page
     assert.deepEqual(out.prescriptions.map((p) => p.visitCount), [2, 1, 2]);
     // Gia's only visit has not happened yet, so there is no note to read: nothing found, no failure.
     assert.equal(out.unreadPatients, 0);
-    assert.deepEqual(out.problems, { 'read-but-no-prescription': 1 });
+    // Gia's Flow 10 and Bob's Flow 25 have never been given before.
+    assert.deepEqual(out.problems, { 'read-but-no-prescription': 1, 'todays-iv:never-given-before': 2 });
     assert.deepEqual(out.appointments.map((a) => a.rxRead), [null, true, true, true, true, true]);
 
     // Out of time: the day's schedule is still complete, and patients are reported as unread.

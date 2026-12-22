@@ -40,6 +40,9 @@ Each morning the job signs in to eCW (web, V12) with a headless browser and:
    - The IV's name is the visit type. Lab draws and port access visits appear on the sheet but have
      no prescription lookup.
 
+IVs the patient is not scheduled for today and has not had in 180 days are skipped (their
+prescriptions have expired).
+
 So prescriptions are picked up patient by patient as they appear on the schedule; eCW has no screen
 listing every patient's IV prescriptions at once. A prescription whose first IV has not been given
 yet is not visible to the job until that first visit's note exists.

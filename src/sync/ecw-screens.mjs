@@ -8,10 +8,10 @@
 //   - read only: never type into or click anything that edits (Room field, patient-name links,
 //     calendar appointments, "View Orders" - opening that window makes eCW save by itself);
 //   - never log URLs (eCW puts patient details in some of them) or anything read from a screen.
-import { isNonInfusion } from '../shared/logic.mjs';
+import { addDays, isNonInfusion } from '../shared/logic.mjs';
 import { EcwError } from './ecw.mjs';
 import {
-  isAdministeredStatus, isCancelledStatus, isGivenStatus, isIvResource, parseIvNote, samePatient, stableId, time12To24, usDateToIso,
+  isAdministeredStatus, isCancelledStatus, isGivenStatus, isIvResource, nameMatch, parseIvNote, stableId, time12To24, usDateToIso,
 } from './ecw-parse.mjs';
 
 export const SCREENS_MAPPED = true;
@@ -172,9 +172,12 @@ async function closePatientWindows(page) {
 
 const ENC_ROWS = '#enc-modal .encounter-table-container tr'; // NOT tr.fontcss: that class is only on today's and future visits
 const MAX_NOTES_PER_IV = 3;
+// IVs the patient is not here for today and has not had for this long are skipped: prescriptions
+// run about 140 days, so theirs has expired, and reading them all does not fit in the time limit.
+const RECENT_DAYS = 180;
 
 /** Opens the patient's encounter list from a row of Office Visits and reads their IV prescriptions. */
-async function readPatientPrescriptions(page, rowIndex, patientName, today, at) {
+async function readPatientPrescriptions(page, rowIndex, patientName, today, todaysIvs, at, problem) {
   at('hub');
   const row = page.locator('#this-tableOV tbody tr').nth(rowIndex);
   await row.locator('td').nth(OV.visitType).click(); // a plain cell: selects the row without opening anything
@@ -216,7 +219,8 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, at) 
     await content.waitFor();
     await steady(page, '#encounterPreviewContent', 600);
     const note = parseIvNote(await content.innerText());
-    if (note && !samePatient(patientName, note.patient)) { at('wrong-patient'); throw new Error('note is not for this patient'); }
+    const match = note ? nameMatch(patientName, note.patient) : 'same';
+    if (match !== 'same') { at(`wrong-patient:${match}`); throw new Error('note is not for this patient'); }
     await page.locator('#encounterPreviewApp button.close').first().click();
     await content.waitFor({ state: 'hidden' }).catch(() => {});
     await box.click(); // untick, so the next "View" opens only the next visit
@@ -225,7 +229,10 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, at) 
 
   at('notes');
   const found = [];
-  for (const visits of byIv.values()) {
+  const isToday = (key) => todaysIvs.includes(key);
+  for (const key of todaysIvs) if (!byIv.has(key)) problem('todays-iv:never-given-before');
+  const wanted = [...byIv].filter(([key, visits]) => isToday(key) || visits[0].date >= addDays(today, -RECENT_DAYS));
+  for (const [key, visits] of wanted) {
     // The newest note that has prescription dates gives the prescription. The treatment number is
     // typed by hand and often missing, so take it from the newest note of that same prescription
     // that has one, and remember that note's date. Nothing is calculated.
@@ -240,7 +247,7 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, at) 
         break;
       }
     }
-    if (!rx) continue;
+    if (!rx) { if (isToday(key)) problem('todays-iv:notes-have-no-rx-dates'); continue; }
     found.push({
       ecwId: stableId(rx.accountNumber || patientName, rx.type, rx.prescribedDate),
       patientName,
@@ -305,7 +312,9 @@ export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTim
       const rows = await readRows(page, '#this-tableOV tbody tr');
       const at = rows.findIndex((c) => c[OV.patient] === patientName && time12To24(c[OV.time]) === appt.time);
       if (at < 0) throw new Error('row moved');
-      const found = await readPatientPrescriptions(page, at, patientName, today, (s) => { step = s; });
+      const todaysIvs = [...new Set(appointments
+        .filter((a) => a.patientName === patientName && !isNonInfusion(a.ivName)).map((a) => squash(a.ivName)))];
+      const found = await readPatientPrescriptions(page, at, patientName, today, todaysIvs, (s) => { step = s; }, problem);
       prescriptions.push(...found);
       outcome.set(squash(patientName), true);
       if (!found.length) problem('read-but-no-prescription');

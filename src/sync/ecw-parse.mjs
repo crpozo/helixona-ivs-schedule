@@ -66,12 +66,16 @@ export function parseIvNote(text) {
  * Is the note's "Ann Alpha" the schedule's "Alpha, Ann A"? True when either name is missing or
  * both the surname and the first name share a word. Guards against reading another chart.
  */
-export function samePatient(scheduleName, noteName) {
+export function samePatient(scheduleName, noteName) { return nameMatch(scheduleName, noteName) === 'same'; }
+
+/** 'same', 'first-name-differs' (often a nickname), 'surname-differs' or 'different'. */
+export function nameMatch(scheduleName, noteName) {
   const words = (s) => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().match(/\p{L}{2,}/gu) ?? [];
   const inNote = new Set(words(noteName));
-  if (!inNote.size) return true;
+  if (!inNote.size) return 'same';
   const [last, first = ''] = String(scheduleName || '').split(',');
-  return [last, first].every((part) => !words(part).length || words(part).some((w) => inNote.has(w)));
+  const [l, f] = [last, first].map((part) => !words(part).length || words(part).some((w) => inNote.has(w)));
+  return l && f ? 'same' : l ? 'first-name-differs' : f ? 'surname-differs' : 'different';
 }
 
 export const isIvResource = (s) => /^IV\s*-\s*\d/i.test(String(s || '').trim());
