@@ -76,6 +76,33 @@ summary{cursor:pointer;color:var(--brand)}
 footer{margin-top:28px;font-size:13px;color:var(--muted)}
 .print-only{display:none}
 @media (max-width:860px){.cols{grid-template-columns:1fr}header.top{padding:12px 16px}main{padding:20px 16px 48px}h2{font-size:25px}}
+td.links a{display:block}
+tr[hidden]{display:none!important}
+@media screen and (max-width:860px){
+ header.top{gap:6px 24px}
+ header.top .logo img{height:28px}
+ header.top nav{flex-basis:100%;order:3}
+ header.top nav a{padding:10px 0}
+ .bar .grow{display:none}
+ #filter{width:100%;font-size:16px;padding:11px 12px}
+ input,select,textarea{font-size:16px}
+ .bar .btn.primary{padding:12px 18px}
+ /* Each prescription becomes a card: nothing to scroll sideways, links are full-size buttons. */
+ .card.scroll{border:0;background:none;overflow:visible}
+ table.stack,table.stack tbody{display:block}
+ table.stack thead{display:none}
+ table.stack tr{display:flex;flex-wrap:wrap;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin-bottom:12px}
+ table.stack td{display:flex;justify-content:space-between;gap:16px;flex:1 0 100%;border:0;padding:4px 0;white-space:normal;text-align:right}
+ table.stack tbody tr:hover td{background:none}
+ table.stack td[data-label]::before{content:attr(data-label);color:var(--muted);text-align:left;white-space:nowrap}
+ table.stack td:empty{display:none}
+ table.stack td.patient{flex:1 1 60%;order:-2;font-size:17px;text-align:left}
+ table.stack td.status{flex:0 0 auto;order:-1}
+ table.stack td.links{flex:1 1 auto;gap:10px;padding:10px 10px 0 0;justify-content:flex-start;flex-wrap:wrap}
+ table.stack td.links a{flex:1 1 auto;text-align:center;text-decoration:none;border:1px solid var(--line-gold);border-radius:6px;padding:11px 14px}
+ .appt .acts{flex-wrap:wrap;gap:10px}
+ .appt .acts a,.appt .acts button.link{display:inline-block;text-decoration:none;border:1px solid var(--line-gold);border-radius:6px;padding:9px 13px}
+}
 @media print{
  @page{margin:12mm}
  :root{color-scheme:light;--ink:#000;--muted:#333;--line:#888;--line-gold:#000;--bg:#fff;--card:#fff}

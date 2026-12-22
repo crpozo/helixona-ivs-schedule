@@ -181,8 +181,8 @@ const MAX_NOTES_OTHER_IV = 2;
 // run about 140 days, so theirs has expired, and reading them all does not fit in the time limit.
 const RECENT_DAYS = 180;
 
-/** Opens the patient's encounter list from a row of Office Visits and reads their IV prescriptions. */
-async function readPatientPrescriptions(page, rowIndex, patientName, today, todaysIvs, at, problem, savePdf) {
+/** Opens Hub -> Encounters for a row of Office Visits. Returns its rows, newest first. */
+async function openEncounters(page, rowIndex, at) {
   at('hub');
   const row = page.locator('#this-tableOV tbody tr').nth(rowIndex);
   await row.locator('td').nth(OV.visitType).click(); // a plain cell: selects the row without opening anything
@@ -194,10 +194,31 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
   await listed;
   await page.locator(`${ENC_ROWS} td`).first().waitFor();
   await steady(page, '#enc-modal .encounter-table-container');
-
-  // Newest first (first page: the 200 most recent visits). Data rows have 20 cells.
-  const rows = await page.locator(ENC_ROWS).evaluateAll((trs) =>
+  // First page: the 200 most recent visits. Data rows have 20 cells.
+  return page.locator(ENC_ROWS).evaluateAll((trs) =>
     trs.map((tr) => [...tr.children].filter((c) => c.tagName === 'TD').map((td) => td.innerText.trim())));
+}
+
+/** Opens one visit's note with "View", hands its element to `use`, and closes it again. */
+async function withNote(page, dom, use) {
+  const box = page.locator(ENC_ROWS).nth(dom).locator('td').first().locator('input');
+  await box.click();
+  const loaded = answer(page, 'printChartOptions');
+  await page.locator('#enc-modal #Encounter-lookupBtn5').click(); // "View" (never "View Orders")
+  await loaded;
+  const content = page.locator('#encounterPreviewContent');
+  await content.waitFor();
+  await steady(page, '#encounterPreviewContent', 600);
+  const result = await use(content);
+  await page.locator('#encounterPreviewApp button.close').first().click();
+  await content.waitFor({ state: 'hidden' }).catch(() => {});
+  await box.click(); // untick, so the next "View" opens only the next visit
+  return result;
+}
+
+/** Reads a patient's IV prescriptions, starting from their row of Office Visits. */
+async function readPatientPrescriptions(page, rowIndex, patientName, today, todaysIvs, at, problem, savePdf) {
+  const rows = await openEncounters(page, rowIndex, at);
   const byIv = new Map();
   rows.forEach((cells, dom) => {
     if (cells.length !== 20) return;
@@ -214,24 +235,13 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
     byIv.get(key).push({ dom, type, date, administered: isAdministeredStatus(status) });
   });
 
-  const viewNote = async (dom) => {
-    const box = page.locator(ENC_ROWS).nth(dom).locator('td').first().locator('input');
-    await box.click();
-    const loaded = answer(page, 'printChartOptions');
-    await page.locator('#enc-modal #Encounter-lookupBtn5').click(); // "View" (never "View Orders")
-    await loaded;
-    const content = page.locator('#encounterPreviewContent');
-    await content.waitFor();
-    await steady(page, '#encounterPreviewContent', 600);
+  const viewNote = (dom) => withNote(page, dom, async (content) => {
     const note = parseIvNote(await content.innerText());
-    const match = note ? nameMatch(patientName, note.patient) : 'same';
     const html = note && savePdf ? await content.evaluate(copyVisibleNote).catch(() => '') : '';
+    const match = note ? nameMatch(patientName, note.patient) : 'same';
     if (match !== 'same') { at(`wrong-patient:${match}`); throw new Error('note is not for this patient'); }
-    await page.locator('#encounterPreviewApp button.close').first().click();
-    await content.waitFor({ state: 'hidden' }).catch(() => {});
-    await box.click(); // untick, so the next "View" opens only the next visit
     return note && { ...note, html };
-  };
+  });
 
   at('notes');
   const found = [];
@@ -359,4 +369,50 @@ export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTim
     prescriptions, appointments: mine, problems, covered: { date: today, columns: only ? [only] : IV_RESOURCES.map((x) => x.column) },
     unreadPatients: [...outcome.values()].filter((ok) => !ok).length,
   };
+}
+
+/**
+ * For working out how a kind of note is written: the masked lines around IV prescriptions in recent
+ * non-IV notes (follow-ups). Only a fixed list of prescription words survives; every other word
+ * becomes "x" and every digit "9", so what is returned carries no patient information.
+ */
+export async function probeFollowUps(page, today, { column = 3, daysBack = 0, patients = 6 } = {}) {
+  const KEEP = new Set(`iv ivs rx rxs ivrx start end date dates exp expires expiration expired valid through thru to from until total frequency duration per week weeks weekly month months day days
+    x times time mito boost mini mb flow megac core rest ess amino eboo chelation migraine mastc treatment treatments plan prescription prescribed updated update renew renewed renewal new order orders ordered
+    ordering provider infusion infusions therapy for continue the and of on is at no not notes note assessment procedures current medications started stop`.split(/\s+/));
+  const mask = (t) => t.replace(/\p{L}+/gu, (w) => (KEEP.has(w.toLowerCase()) ? w : 'x')).replace(/\p{N}/gu, '9').replace(/(\bx\b[ ,.]*){3,}/g, 'x… ').slice(0, 260);
+  await openOfficeVisits(page);
+  for (let i = 0; i < daysBack; i++) {
+    await page.locator('#officeVisitsLink9').locator('i, img, span').first().click();
+    await steady(page, '#officeVisitListWrapper');
+  }
+  const day = addDays(today, -daysBack);
+  const { label } = IV_RESOURCES.find((r) => r.column === column);
+  const out = [];
+  await showResource(page, label, day);
+  const seen = new Set();
+  const list = (await readRows(page, '#this-tableOV tbody tr')).filter((c) => c.length > OV.status && c[OV.patient]);
+  for (const cells of list) {
+    if (seen.has(cells[OV.patient]) || seen.size >= patients) continue;
+    seen.add(cells[OV.patient]);
+    try {
+      await showResource(page, label, day);
+      const at = (await readRows(page, '#this-tableOV tbody tr')).findIndex((c) => c[OV.patient] === cells[OV.patient]);
+      const rows = await openEncounters(page, at, () => {});
+      const visits = rows.map((c, dom) => ({ c, dom })).filter(({ c }) => c.length === 20 && !isIvResource(c[ENC.resource])
+        && usDateToIso(c[ENC.date]) <= today && usDateToIso(c[ENC.date]) >= addDays(today, -150) && !isCancelledStatus(c[ENC.status]));
+      const byType = {};
+      for (const { c } of visits) byType[`${c[ENC.type]} [${c[ENC.status]}]`] = (byType[`${c[ENC.type]} [${c[ENC.status]}]`] || 0) + 1;
+      const notes = [];
+      for (const { c, dom } of visits.filter((v) => !/web|tel|draw|lab/i.test(v.c[ENC.type])).slice(0, 3)) {
+        const lines = await withNote(page, dom, async (content) => (await content.innerText()).split('\n').map((l) => l.trim()).filter(Boolean));
+        const hit = lines.map((l, i) => (/\d{1,2}[/-]\d{1,2}[/-]\d{2,4}/.test(l) && /\b(iv|rx|ivrx|mito|flow|mega|boost|infusion|mini)/i.test(l) ? i : -1)).filter((i) => i >= 0);
+        const keep = [...new Set(hit.flatMap((i) => [i - 1, i, i + 1]))].filter((i) => lines[i]).slice(0, 36);
+        notes.push({ type: c[ENC.type], daysAgo: Math.round((Date.parse(today) - Date.parse(usDateToIso(c[ENC.date]))) / 86400e3), lines: lines.length, near: keep.map((i) => (hit.includes(i) ? '>' : ' ') + mask(lines[i])) });
+      }
+      out.push({ byType, notes });
+    } catch (e) { out.push({ failed: e.name }); }
+    if (!(await closePatientWindows(page))) break;
+  }
+  return out;
 }

@@ -10,7 +10,7 @@ const displayName = (s) => esc(String(s ?? '').replace(/,?\s*\([^)]*(?:\.\.\.|â€
 
 /** Links to the PDF copies of the eCW notes a prescription was read from. */
 const noteLinks = (rx) => (rx?.notes ?? []).map((n, i) =>
-  `<a href="/rx/note?id=${encodeURIComponent(rx.id)}&amp;n=${i}" target="_blank" rel="noopener">PDF ${fmtDate(n.date)}</a>`).join('<br>');
+  `<a href="/rx/note?id=${encodeURIComponent(rx.id)}&amp;n=${i}" target="_blank" rel="noopener">PDF ${fmtDate(n.date)}</a>`).join(' ');
 
 const tag = (status) => `<span class="tag ${status}">${esc(STATUS_LABEL[status] ?? 'No Rx')}</span>`;
 
@@ -35,7 +35,7 @@ export function layout({ title, active, user, lastSync, body }) {
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="stylesheet" href="/app.css?v=2"></head>
+<link rel="stylesheet" href="/app.css?v=3"></head>
 <body>
 <header class="top">
   <a class="logo" href="/day"><img src="/brand/helixona-logo.png" alt="Helixona"><span>IV Schedule</span></a>
@@ -74,15 +74,15 @@ export function rxListPage({ prescriptions, today }) {
     const search = esc(norm(`${rx.patientName} ${rx.ivName} ${rx.prescriber} ${STATUS_LABEL[status]}`));
     return `<tr class="${first ? 'first' : ''}" data-search="${search}">
 <td class="patient">${displayName(rx.patientName)}</td>
-<td>${esc(rx.ivName)}</td>
-<td class="num">${fmtDate(rx.prescribedDate)}</td>
-<td class="num exp ${status === 'expired' ? 'expired' : ''}">${fmtDate(rx.expDate)}</td>
-<td class="num">${rx.usedUnknown ? (rx.visitCount ? `About ${Number(rx.visitCount)} given <span class="muted small">counted from eCW visits</span>` : '<span class="muted" title="The eCW notes have no treatment number">Not recorded in eCW</span>') : `${qty ? `${used} of ${qty}` : `${used} given`}${rx.usedAsOf ? ` <span class="muted small">as of ${fmtDate(rx.usedAsOf)}</span>` : ''}`}</td>
-<td>${esc(rx.prescriber)}</td>
-<td>${tag(status)}</td>
-<td>${esc(rx.remarks)}</td>
-<td class="num no-print">${noteLinks(rx)}</td>
-<td class="num no-print"><a href="/rx/edit?id=${encodeURIComponent(rx.id)}">Edit</a></td>
+<td data-label="IV Rx">${esc(rx.ivName)}</td>
+<td data-label="Prescribed" class="num">${fmtDate(rx.prescribedDate)}</td>
+<td data-label="Expires" class="num exp ${status === 'expired' ? 'expired' : ''}">${fmtDate(rx.expDate)}</td>
+<td data-label="IVs given" class="num">${rx.usedUnknown ? (rx.visitCount ? `About ${Number(rx.visitCount)} given <span class="muted small">counted from eCW visits</span>` : '<span class="muted" title="The eCW notes have no treatment number">Not recorded in eCW</span>') : `${qty ? `${used} of ${qty}` : `${used} given`}${rx.usedAsOf ? ` <span class="muted small">as of ${fmtDate(rx.usedAsOf)}</span>` : ''}`}</td>
+<td data-label="Prescribed by">${esc(rx.prescriber)}</td>
+<td class="status">${tag(status)}</td>
+<td data-label="Remarks">${esc(rx.remarks)}</td>
+<td class="num no-print links">${noteLinks(rx)}</td>
+<td class="num no-print links"><a href="/rx/edit?id=${encodeURIComponent(rx.id)}">Edit</a></td>
 </tr>`;
   }).join('\n');
 
@@ -97,7 +97,7 @@ export function rxListPage({ prescriptions, today }) {
   <a class="btn primary no-print" href="/rx/new">Add prescription</a>
 </div>
 <div class="card scroll">
-${rows.length ? `<table>
+${rows.length ? `<table class="stack">
 <thead><tr><th>Patient</th><th>IV Rx</th><th>Prescribed</th><th>Expires</th><th>IVs given</th><th>Prescribed by</th><th>Status</th><th>Remarks</th><th class="no-print">eCW note</th><th class="no-print"></th></tr></thead>
 <tbody>${trs}</tbody></table>`
     : '<div class="empty">No prescriptions yet. They will appear here after the eCW sync, or add one by hand.</div>'}
