@@ -38,7 +38,7 @@ Each morning the job signs in to eCW (web, V12) with a headless browser and:
      takes it from the newest note of that prescription that has one and keeps that note's date;
      the site then shows "35 of 60 as of 11/30". Nothing is calculated. If no note has a number,
      the site shows "Not recorded in eCW".
-   - The IV's name is the visit type. Lab draws and port access visits appear on the sheet but have
+   - The IV's name is the visit type. Lab draws, port access or de-access and PRP Prep visits appear on the sheet but have
      no prescription lookup.
 
 3. In the same encounter list, opens the last three provider visits (F/U, NP, telemed...) and reads the

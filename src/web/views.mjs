@@ -132,18 +132,19 @@ ${isNew ? '' : `<form method="post" action="/rx/delete" data-confirm="Delete thi
 
 function apptCard(appt, prescriptions) {
   const d = describeAppt(appt, prescriptions);
-  const given = appt.status === 'given';
+  const info = d.status === 'n/a'; // a draw, port access...: on the sheet for information only
+  const given = !info && appt.status === 'given';
   const hidden = `<input type="hidden" name="id" value="${esc(appt.id)}"><input type="hidden" name="date" value="${esc(appt.date)}">`;
   return `<div class="appt${given ? ' given' : ''}${d.warning ? ' problem' : ''}">
 <div><span class="time">${fmtTime(appt.time)}</span> ${given ? '<span class="tag active">Given</span>' : ''}</div>
 <div class="name">${displayName(appt.patientName)}</div>
-<div>${esc(appt.ivName)}${d.dose ? ` · ${esc(d.dose)}` : ''}</div>
+<div>${esc(appt.ivName)}${info ? ' <span class="muted small">· information only, not an IV</span>' : ''}${d.dose ? ` · ${esc(d.dose)}` : ''}</div>
 ${d.rx ? `<div class="small muted">Rx ${fmtDate(d.rx.prescribedDate)} – ${fmtDate(d.rx.expDate)}${d.rx.prescriber ? ` · ${esc(d.rx.prescriber)}` : ''}</div>` : ''}
 ${d.warning ? `<div class="warnline">⚠ ${esc(d.warning)}</div>` : ''}
 ${appt.notes ? `<div class="small">${esc(appt.notes)}</div>` : ''}
 <div class="acts no-print">
 ${d.rx?.notes?.length ? `<a href="/rx/note?id=${encodeURIComponent(d.rx.id)}&amp;n=0" target="_blank" rel="noopener">eCW ${d.rx.notes[0].kind === 'fu' ? 'F/U order' : 'note'} (PDF)</a>` : ''}
-<form class="inline" method="post" action="/appt/${given ? 'ungiven' : 'given'}">${hidden}<button class="link" type="submit">${given ? 'Undo given' : 'Mark as given'}</button></form>
+${info ? '' : `<form class="inline" method="post" action="/appt/${given ? 'ungiven' : 'given'}">${hidden}<button class="link" type="submit">${given ? 'Undo given' : 'Mark as given'}</button></form>`}
 <form class="inline" method="post" action="/appt/delete" data-confirm="Remove this appointment?">${hidden}<button class="link danger" type="submit">Remove</button></form>
 </div>
 </div>`;

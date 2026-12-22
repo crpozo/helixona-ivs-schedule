@@ -56,10 +56,11 @@ test('parseRx validates', () => {
 });
 
 test('draws and port access are not infusions; a missing number falls back to the visit count', () => {
-  for (const t of ['Lab Draw', 'Quest Draw', 'G6PD Draw', 'PortAcc']) assert.ok(isNonInfusion(t), t);
+  for (const t of ['Lab Draw', 'Quest Draw', 'G6PD Draw', 'PortAcc', 'PortDeAcc', 'PortDecAccess', 'PRP Prep']) assert.ok(isNonInfusion(t), t);
   for (const t of ['Mito Boost', 'MegaC 75g', 'Flow 25', 'Ess Amino']) assert.ok(!isNonInfusion(t), t);
   const appt = { date: '2026-03-01', patientName: 'Pat One', ivName: 'Mito Boost' };
   assert.equal(describeAppt({ ...appt, ivName: 'Quest Draw' }, [rx()]).warning, '');
+  assert.equal(describeAppt({ ...appt, ivName: 'PRP Prep' }, [rx()]).warning, '');
   assert.equal(describeAppt(appt, [rx({ usedUnknown: true, visitCount: 9, used: 0, quantity: 0 })]).dose, 'About 9 given so far (counted from eCW visits)');
   assert.equal(describeAppt(appt, [rx({ used: 35, quantity: 60, usedAsOf: '2026-02-25' })]).dose, 'Last recorded: IV 35 of 60 on 2/25/2026');
 });

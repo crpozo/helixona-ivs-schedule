@@ -141,8 +141,8 @@ export function matchRx(appt, prescriptions) {
 }
 
 // Visits that sit on the IV columns but are not infusions, so they need no IV prescription.
-// (Lab Draw, Quest Draw, G6PD Draw, PortAcc ...)
-export const isNonInfusion = (name) => /\bdraw\b|port\s*acc/i.test(String(name || ''));
+// (Lab Draw, Quest Draw, G6PD Draw, PortAcc, PortDeAcc, PRP Prep - only blood is drawn - ...)
+export const isNonInfusion = (name) => /\bdraw\b|port\s*(de|dec)?\s*-?\s*acc|\bprp\s*prep\b/i.test(String(name || ''));
 
 /** Everything the daily sheet needs to say about one appointment. */
 export function describeAppt(appt, prescriptions) {
