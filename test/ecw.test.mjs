@@ -31,7 +31,7 @@ test('connector logs in, reads both screens, and always closes the browser', asy
 
   const b2 = fakeBrowser();
   const failing = { ...screens, login: async () => { throw new Error('bad password'); } };
-  await assert.rejects(fetchEcwData({ credentials: creds, today: 't', screens: failing, launch: async () => b2 }), /bad password/);
+  await assert.rejects(fetchEcwData({ credentials: creds, today: 't', screens: failing, launch: async () => b2 }), (e) => /^Error at/.test(e.message) && !/bad password/.test(e.stack)); // the text of a browser error stays inside
   assert.equal(b2.closed, true);
 });
 
@@ -137,11 +137,11 @@ test('screen steps read the day and the prescriptions from the stand-in eCW page
     // Gia's only visit has not happened yet, so there is no note to read: nothing found, no failure.
     assert.equal(out.unreadPatients, 0);
     // Gia's Flow 10 and Bob's Flow 25 have never been given before.
-    assert.deepEqual(out.problems, {
-      'read-but-no-prescription': 1, 'todays-iv:never-given-before': 2,
-      'order-from-provider-note:name-from-contents': 1, 'order-from-provider-note:name-from-none': 1,
-      'order-from-provider-note:name-from-note': 1,
-      'phone:no-virtual-visit': 1, // a call about an IV with no order in it
+    assert.deepEqual(out.problems, { // twice each: the day's read, then the first full read
+      'read-but-no-prescription': 2, 'todays-iv:never-given-before': 4,
+      'order-from-provider-note:name-from-contents': 2, 'order-from-provider-note:name-from-none': 2,
+      'order-from-provider-note:name-from-note': 2,
+      'phone:no-virtual-visit': 2, // a call about an IV with no order in it
     });
     assert.deepEqual(out.appointments.map((a) => a.rxRead), [null, true, true, true, true, true]);
 
@@ -180,6 +180,15 @@ test('screen steps read the day and the prescriptions from the stand-in eCW page
     assert.deepEqual(await page.evaluate(() => window.forbidden), []); // never touched an editing control
     assert.equal(await page.locator('.modal.in').count(), 0);          // left every window closed
   } finally { await browser.close(); }
+});
+
+test('an error that leaves the eCW reader never quotes what was typed', async () => {
+  const { scrubbed } = await import('../src/sync/ecw.mjs');
+  const e = new Error('locator.fill: Timeout 60000ms exceeded.\nCall log:\n - fill("Secret#1")'); e.name = 'TimeoutError';
+  e.stack = `${e.message}\n    at typePassword (/var/task/sync/ecw-screens.mjs:67:3)`;
+  const clean = scrubbed(e);
+  assert.equal(clean.message, 'TimeoutError in locator.fill at typePassword (sync/ecw-screens.mjs:67:3)');
+  assert.ok(!JSON.stringify([clean.message, clean.stack, String(clean.cause)]).includes('Secret'));
 });
 
 test('a note is matched to the scheduled patient', () => {

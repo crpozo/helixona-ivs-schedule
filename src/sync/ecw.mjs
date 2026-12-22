@@ -21,7 +21,21 @@ export class EcwError extends Error {
   constructor(msg) { super(msg); this.name = 'EcwError'; this.safe = true; }
 }
 
-export async function fetchEcwData({ credentials, today, only, saveNote, daysBack, known, history, probe, screens = defaultScreens, launch }) {
+/**
+ * A browser error quotes what it was doing, which can include the password being typed or what was
+ * on screen, and whatever leaves here ends up in the logs. Keep only its kind and our own code lines.
+ */
+export function scrubbed(err) {
+  if (err?.safe) return err;
+  const at = String(err?.stack || '').split('\n').filter((l) => /^\s*at .*sync\/[\w-]+\.mjs:\d+/.test(l)).slice(0, 4).map((l) => l.trim().replace(/\(.*sync\//, '(sync/')).join(' < ');
+  const kind = /^\w+$/.test(err?.name) ? err.name : 'Error';
+  const step = /^([\w.]+): Timeout/.exec(err?.message)?.[1];
+  const clean = new Error(`${kind}${step ? ` in ${step}` : ''} ${at}`.trim());
+  clean.stack = clean.message;
+  return clean;
+}
+
+export async function fetchEcwData({ credentials, today, only, saveNote, daysBack, known, history, cache, deadline, probe, screens = defaultScreens, launch }) {
   if (!screens.SCREENS_MAPPED) {
     throw new EcwNotConfiguredError('Reading the eCW screens has not been built yet.');
   }
@@ -38,7 +52,9 @@ export async function fetchEcwData({ credentials, today, only, saveNote, daysBac
     page.on('dialog', (d) => (d.type() === 'beforeunload' ? d.accept() : d.dismiss()).catch(() => {}));
     await screens.login(page, credentials);
     if (probe) return await (probe.view ? screens.probeView : probe.patient ? screens.probePatient : screens.probeFollowUps)(page, today, probe);
-    return await screens.readAll(page, today, { only, saveNote, daysBack, known, history });
+    return await screens.readAll(page, today, { only, saveNote, daysBack, known, history, cache, deadline });
+  } catch (err) {
+    throw scrubbed(err);
   } finally {
     await browser.close(); // always sign the browser session off, even after an error
   }

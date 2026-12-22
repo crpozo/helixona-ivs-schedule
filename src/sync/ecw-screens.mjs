@@ -42,7 +42,7 @@ async function steady(page, selector, minMs = 1200, maxMs = 12_000) {
   const until = Date.now() + maxMs;
   let before = await read();
   while (Date.now() < until) {
-    await page.waitForTimeout(400);
+    await page.waitForTimeout(Math.min(400, answerMs * 4));
     const now = await read();
     if (now === before) return;
     before = now;
@@ -75,7 +75,13 @@ async function waitForCloudflareCheck(frame, timeout = 45_000) {
 }
 
 async function typePassword(frame, username, password) {
-  await frame.locator('#passwordField, input[type="password"]').first().fill(password);
+  const field = frame.locator('#passwordField, input[type="password"]').first();
+  // eCW keeps the field locked for a moment, and now and then for good.
+  for (let i = 0; !(await field.isEnabled()); i++) {
+    if (i >= 40) throw new EcwError('Could not sign in to eCW: the password field stayed locked.');
+    await frame.waitForTimeout(1000);
+  }
+  try { await field.fill(password); } catch { throw new EcwError('Could not sign in to eCW: the password could not be entered.'); } // the browser's own message quotes it
   // The form posts these hidden copies, as the page's own script would fill them.
   await frame.evaluate(([u, p]) => {
     const user = document.querySelector('#doctorIDVal');
@@ -90,7 +96,14 @@ async function typePassword(frame, username, password) {
  * (helixona-billing): user name -> Next -> password -> Log In, then the "verify your security
  * image" re-entry and the plug-in notice if they appear. Not yet seen working from this job.
  */
-export async function login(page, { url, username, password }) {
+export async function login(page, credentials) {
+  try { return await signIn(page, credentials); } catch (err) {
+    if (!/password field stayed locked/.test(err.message)) throw err;
+    return signIn(page, credentials); // from the start, once
+  }
+}
+
+async function signIn(page, { url, username, password }) {
   const fail = (why) => { throw new EcwError(`Could not sign in to eCW: ${why}`); };
   await page.goto(url, { waitUntil: 'domcontentloaded' });
   await settle(page);
@@ -191,6 +204,7 @@ const RECENT_DAYS = 180;
 // The first time a patient is read, and when loading past days, the whole last year is read, so
 // that prescriptions that ran out months ago are on file too. Later mornings only need what is new.
 const FIRST_READ_DAYS = 365;
+const REREAD_DAYS = 14;
 // Provider visits opened per patient to look for started or renewed prescriptions.
 const MAX_PROVIDER_NOTES = 3;
 const MAX_PROVIDER_NOTES_FIRST = 8;
@@ -235,7 +249,7 @@ async function withPhoneNote(page, dom, use, at = () => {}) {
   // Many telephone encounters have nothing under "Virtual Visit": then the result is null.
   const appears = (timeout) => content.waitFor({ timeout }).then(() => true, () => false);
   let result = null;
-  if (await appears(9000) || (await tab.click(), await appears(5000))) {
+  if (await appears(Math.min(9000, answerMs * 10)) || (await tab.click(), await appears(Math.min(5000, answerMs * 10)))) {
     await steady(page, '#telEncSummary', 900);
     result = await use(content);
   }
@@ -264,7 +278,7 @@ async function withNote(page, dom, use) {
 }
 
 /** Reads a patient's IV prescriptions, starting from their row of Office Visits. */
-async function readPatientPrescriptions(page, rowIndex, patientName, today, todaysIvs, at, problem, savePdf, deep = false) {
+async function readPatientPrescriptions(page, rowIndex, patientName, today, todaysIvs, at, problem, savePdf, deep = false, cache = {}) {
   const rows = await openEncounters(page, rowIndex, at);
   const byIv = new Map();
   rows.forEach((cells, dom) => {
@@ -345,15 +359,19 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
     ...pastVisits.filter((v) => isProviderVisit(v.cells[ENC.type])).slice(0, deep ? MAX_PROVIDER_NOTES_FIRST : MAX_PROVIDER_NOTES),
     ...phone.slice(0, deep ? MAX_PHONE_ORDERS_FIRST : MAX_PHONE_ORDERS),
   ].sort((a, b) => a.dom - b.dom); // newest first
+  // Orders in notes that are weeks old do not change, so those are opened only once.
+  const reads = {};
+  const settled = addDays(today, -REREAD_DAYS);
   const seenOrders = new Set();
   let phoneFailed = false;
   for (const v of toOpen) {
+    const visitKey = [v.date, v.cells[ENC.date + 1], v.cells[ENC.type], v.cells[ENC.provider]].join('|');
     const read = async (content) => {
       const text = await content.innerText();
       return { header: noteHeader(text), orders: parseIvOrders(text), match: noteMatch(patientName, text) };
     };
-    let got;
-    if (!v.phone) got = await withNote(page, v.dom, read);
+    let got = v.date < settled ? cache[visitKey] : undefined;
+    if (got) { /* read before */ } else if (!v.phone) got = await withNote(page, v.dom, read);
     else {
       if (phoneFailed) continue;
       let step = '';
@@ -368,19 +386,21 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
         continue;
       }
     }
-    if (!got) { problem('phone:no-virtual-visit'); continue; }
+    if (!got) { problem('phone:no-virtual-visit'); got = { header: {}, orders: [], match: 'same' }; }
     const { header, orders, match } = got;
     at('provider-notes');
     if (match !== 'same') { at(`wrong-patient:${match}`); throw new Error('note is not for this patient'); }
+    reads[visitKey] = { header: { accountNumber: header.accountNumber ?? '' }, match, orders };
     for (const [i, o] of orders.entries()) {
       const id = stableId(header.accountNumber || patientName, o.ivName, o.prescribedDate, ...(o.nameFrom === 'none' ? [i] : []));
       if (seenOrders.has(id)) continue; // the same order copied forward into an older note
       seenOrders.add(id);
-      const copies = [];
-      if (savePdf) {
+      const copies = o.copies ?? [];
+      if (savePdf && !copies.length) {
         try {
           // Only the order itself is kept, not the rest of the provider's note.
           copies.push({ key: await savePdf(id, o.text, v.date, v.phone ? 'tel' : 'fu'), date: v.date, kind: v.phone ? 'tel' : 'fu' });
+          o.copies = copies;
         } catch { problem('pdf-not-saved'); }
       }
       const known = found.find((f) => f.ecwId === id
@@ -400,7 +420,7 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
       problem(`order-from-provider-note:name-from-${o.nameFrom}`);
     }
   }
-  return { found: found.map((f) => countVisits(f, found)), complete: !phoneFailed };
+  return { found: found.map((f) => countVisits(f, found)), complete: !phoneFailed, reads };
 }
 
 /**
@@ -422,11 +442,14 @@ function countVisits({ visitDates, ...rx }, all) {
  * `daysBack`: use an earlier day's schedule to find patients. `known`: patients (normalised names)
  * read recently, so not opened again.
  * `history`: patients whose whole last year is already on file; the others get a full read.
+ * They get it after everyone on a day's schedule has had the shorter read, if there is time.
+ * `cache`: per patient, the orders found in older notes on earlier runs. `deadline`: the time by which
+ * it must return with whatever it has.
  * `saveNote(key, pdf)`: where to keep PDF copies of the notes the prescriptions were read from.
  * Each appointment carries `rxRead`: whether that patient's prescriptions could be read, so the
  * site never presents "could not read" as "has no prescription".
  */
-export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTimeoutMs = 20_000, only, saveNote, daysBack = 0, known = new Set(), history = new Set() } = {}) {
+export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTimeoutMs = 20_000, only, saveNote, daysBack = 0, known = new Set(), history = new Set(), cache = new Map(), deadline = Infinity } = {}) {
   const day = addDays(today, -daysBack); // whose schedule; prescriptions are always read as of today
   const openDay = async () => {
     await openOfficeVisits(page);
@@ -435,7 +458,7 @@ export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTim
   answerMs = answerTimeoutMs;
   const started = Date.now();
   const appointments = [];
-  const prescriptions = [];
+  let prescriptions = [];
   const outcome = new Map(); // patient -> read successfully?
   const problems = {}; // step name -> count; step names only, never anything from the screen
   const problem = (step) => { problems[step] = (problems[step] || 0) + 1; };
@@ -471,12 +494,11 @@ export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTim
   });
   const mine = appointments.filter((a) => !only || a.column === only);
 
-  for (const appt of mine) {
+  const reads = {};
+  const timeUp = Symbol('time up');
+  let stopped = false;
+  const one = async (appt, deep) => {
     const { patientName } = appt;
-    if (isNonInfusion(appt.ivName) || outcome.has(squash(patientName))) continue;
-    if (known.has(norm(patientName))) { outcome.set(squash(patientName), 'known'); continue; }
-    outcome.set(squash(patientName), false);
-    if (Date.now() - started > budgetMs) { problem('out-of-time'); continue; }
     const { label } = IV_RESOURCES.find((x) => x.column === appt.column);
     let step = 'schedule-row';
     try {
@@ -487,13 +509,15 @@ export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTim
       if (at < 0) throw new Error('row moved');
       const todaysIvs = [...new Set(appointments
         .filter((a) => a.patientName === patientName && !isNonInfusion(a.ivName)).map((a) => squash(a.ivName)))];
-      const deep = daysBack > 0 || !history.has(norm(patientName));
-      const { found, complete } = await readPatientPrescriptions(page, at, patientName, today, todaysIvs, (s) => { step = s; }, problem, savePdf, deep);
+      const { found, complete, reads: seen } = await readPatientPrescriptions(page, at, patientName, today, todaysIvs, (s) => { step = s; }, problem, savePdf, deep, cache.get(norm(patientName)));
+      if (stopped) return;
       if (deep && complete) deepRead.add(squash(patientName));
-      prescriptions.push(...found);
+      reads[norm(patientName)] = seen;
+      prescriptions = [...prescriptions.filter((p) => p.patientName !== patientName), ...found];
       outcome.set(squash(patientName), true);
       if (!found.length) problem('read-but-no-prescription');
     } catch {
+      if (stopped) return;
       problem(step); // the error itself is not logged: its text could contain what was on screen
     }
     if (!(await closePatientWindows(page))) {
@@ -501,8 +525,35 @@ export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTim
       await page.locator('#jellybean-panelLink4').waitFor({ timeout: 120_000 });
       await openDay();
     }
+  };
+  // Whatever eCW is doing, return in time to save what has been read.
+  let timer;
+  const late = new Promise((resolve) => { if (deadline !== Infinity) timer = setTimeout(resolve, Math.max(0, deadline - Date.now()), timeUp); });
+  const lastStart = Math.min(started + budgetMs, deadline - 120_000);
+  const go = async (appt, deep) => {
+    const task = one(appt, deep);
+    task.catch(() => {});
+    if (await Promise.race([task, late]) === timeUp) { stopped = true; problem('stopped-at-deadline'); }
+  };
+
+  for (const appt of mine) {
+    const { patientName } = appt;
+    if (isNonInfusion(appt.ivName) || outcome.has(squash(patientName))) continue;
+    if (known.has(norm(patientName))) { outcome.set(squash(patientName), 'known'); continue; }
+    outcome.set(squash(patientName), false);
+    if (stopped || Date.now() > lastStart) { problem('out-of-time'); continue; }
+    await go(appt, daysBack > 0);
   }
-  await pdf?.close();
+  const second = new Set();
+  for (const appt of daysBack ? [] : mine) {
+    const who = squash(appt.patientName);
+    if (second.has(who) || outcome.get(who) !== true || history.has(norm(appt.patientName))) continue;
+    second.add(who);
+    if (stopped || Date.now() > lastStart) { problem('full-read-left-for-later'); continue; }
+    await go(appt, true);
+  }
+  clearTimeout(timer);
+  if (!stopped) await pdf?.close(); // else the page may still be using it; the browser is closing anyway
   for (const a of mine) {
     const o = outcome.get(squash(a.patientName));
     a.rxRead = o === undefined ? null : Boolean(o);
@@ -510,7 +561,7 @@ export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTim
     a.fullRead = deepRead.has(squash(a.patientName));
   }
   return {
-    prescriptions, appointments: mine, problems, covered: { date: day, columns: only ? [only] : IV_RESOURCES.map((x) => x.column) },
+    prescriptions, appointments: mine, problems, reads, covered: { date: day, columns: only ? [only] : IV_RESOURCES.map((x) => x.column) },
     unreadPatients: [...outcome.values()].filter((ok) => !ok).length,
   };
 }

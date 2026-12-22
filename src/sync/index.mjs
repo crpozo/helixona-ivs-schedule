@@ -1,5 +1,6 @@
 // Runs every morning at 6:00 AM America/Los_Angeles (see template.yaml), once per IV column:
 // reading all three in one run does not leave room inside Lambda's 15-minute limit.
+import { createHash } from 'node:crypto';
 import { getStore } from '../shared/store.mjs';
 import { IV_COLUMNS, norm, todayPT } from '../shared/logic.mjs';
 import { putNote } from '../shared/notes.mjs';
@@ -15,7 +16,7 @@ async function loadCredentials() {
   return JSON.parse(out.SecretString || '{}');
 }
 
-export async function runSync({ store, fetch = fetchEcwData, credentials, column, daysBack = 0, readSince = '', saveNote = putNote } = {}) {
+export async function runSync({ store, fetch = fetchEcwData, credentials, column, daysBack = 0, readSince = '', saveNote = putNote, deadline } = {}) {
   const id = column ? `lastSync-${column}` : 'lastSync';
   store ??= await getStore();
   const startedAt = new Date().toISOString();
@@ -27,8 +28,12 @@ export async function runSync({ store, fetch = fetchEcwData, credentials, column
     const appts = await store.list('appt');
     const history = new Set(appts.filter((a) => a.fullRead).map((a) => norm(a.patientName)));
     const known = new Set(daysBack ? appts.filter((a) => a.rxReadAt > (readSince || weekAgo)).map((a) => norm(a.patientName)) : []);
-    const data = await fetch({ credentials, today: todayPT(), only: column, saveNote, daysBack, known, history });
+    const cache = new Map((await store.list('read')).map((r) => [r.patient, r.visits ?? {}]));
+    const data = await fetch({ credentials, today: todayPT(), only: column, saveNote, daysBack, known, history, cache, deadline });
     const result = { ...await applySync(store, data), unreadPatients: data.unreadPatients ?? 0, problems: data.problems ?? {} };
+    for (const [patient, visits] of Object.entries(data.reads ?? {})) {
+      await store.put('read', { id: createHash('sha256').update(patient).digest('hex').slice(0, 24), patient, visits: { ...cache.get(patient), ...visits } });
+    }
     // Re-reading a past day is a manual repair; it must not pass for this morning's sync.
     if (!daysBack) await store.put('meta', { id, at: startedAt, ok: true, result });
     return { ok: true, result };
@@ -43,7 +48,9 @@ export async function runSync({ store, fetch = fetchEcwData, credentials, column
   }
 }
 
-export const handler = async (event = {}) => {
+export const handler = async (event = {}, context) => {
+  const left = context?.getRemainingTimeInMillis?.();
+  const deadline = left ? Date.now() + left - 45_000 : undefined; // time to save and close
   // Diagnostic, run by hand: masked samples of how follow-up notes are written. Saves nothing.
   // The result goes to the log, one line per patient, because the run outlasts a waiting connection.
   if (event.probe) {
@@ -54,7 +61,7 @@ export const handler = async (event = {}) => {
   const column = IV_COLUMNS.includes(Number(event.column)) ? Number(event.column) : undefined;
   // Sign in one after another rather than all at the same instant.
   if (column > 1) await new Promise((r) => setTimeout(r, (column - 1) * 20_000));
-  const out = await runSync({ column, daysBack: Math.min(Math.max(Number.parseInt(event.daysBack, 10) || 0, 0), 120), readSince: /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(event.readSince) ? event.readSince : '' });
+  const out = await runSync({ column, deadline, daysBack: Math.min(Math.max(Number.parseInt(event.daysBack, 10) || 0, 0), 120), readSince: /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(event.readSince) ? event.readSince : '' });
   console.log(JSON.stringify({ msg: 'sync complete', ...out }));
   return out;
 };
