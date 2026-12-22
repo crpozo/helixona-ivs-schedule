@@ -149,7 +149,7 @@ test('sign-in uses the shared Helixona login: password, authenticator code, grou
     assert.equal((await req('GET', '/', null, { cookie: `session=${forged}` })).statusCode, 303);
     const old = auth.makeSession({ email: 'a@b.c' }, 's3cret', Date.now() - 9 * 3600e3);
     assert.equal(auth.readSession(old, 's3cret'), null);
-    for (const f of ['/login.css', '/brand/helixona-logo.png', '/fonts/playfair-display-400.woff2']) {
+    for (const f of ['/login.css', '/brand/helixona-logo.png', '/fonts/playfair-display-400.woff2', '/favicon-32.png', '/favicon.ico', '/apple-touch-icon.png']) {
       assert.equal((await req('GET', f)).statusCode, 200);
     }
   } finally {

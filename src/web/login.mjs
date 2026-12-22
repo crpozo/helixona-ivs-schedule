@@ -13,6 +13,11 @@ const PASSWORD_HINT = 'At least 12 characters with upper and lower case letters,
 // ---- files served with the page (logo and the heading font) ----------------------
 const FILES = {
   '/brand/helixona-logo.png': ['helixona-logo.png', 'image/png'],
+  // Same icons as Helixona Assistant.
+  '/favicon-32.png': ['favicon-32.png', 'image/png'],
+  '/favicon-192.png': ['favicon-192.png', 'image/png'],
+  '/apple-touch-icon.png': ['apple-touch-icon.png', 'image/png'],
+  '/favicon.ico': ['favicon-32.png', 'image/png'],
   '/fonts/playfair-display-400.woff2': ['playfair-display-latin-400-normal.woff2', 'font/woff2'],
 };
 const fileCache = new Map();
@@ -25,6 +30,10 @@ export function loginAsset(path) {
     headers: { 'content-type': entry[1], 'cache-control': 'public, max-age=604800', 'x-content-type-options': 'nosniff' },
   };
 }
+
+export const ICON_LINKS = `<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">`;
 
 export const LOGIN_CSS = `
 @font-face{font-family:"Playfair Display";font-style:normal;font-weight:400;font-display:swap;src:url("/fonts/playfair-display-400.woff2") format("woff2")}
@@ -153,6 +162,7 @@ export async function loginPage(step = 'signin', state = {}) {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title>Sign in · Helixona IV Schedule</title>
+${ICON_LINKS}
 <link rel="stylesheet" href="/login.css"></head>
 <body class="lg">
 <header class="lg-bar">
