@@ -141,7 +141,7 @@ test('screen steps read the day and the prescriptions from the stand-in eCW page
       'read-but-no-prescription': 2, 'todays-iv:never-given-before': 4,
       'order-from-provider-note:name-from-contents': 2, 'order-from-provider-note:name-from-none': 2,
       'order-from-provider-note:name-from-note': 2,
-      'phone:no-virtual-visit': 2, // a call about an IV with no order in it
+      'phone:inactive-user': 2, // a call about an IV with no order in it
     });
     assert.deepEqual(out.appointments.map((a) => a.rxRead), [null, true, true, true, true, true]);
 

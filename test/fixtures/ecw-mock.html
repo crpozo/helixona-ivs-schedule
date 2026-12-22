@@ -19,6 +19,7 @@
 <div id="patientEncounter9" class="modal patient-encounter"><div id="enc-modal"><button id="Encounter-lookupBtn1" class="close">x</button>
   <div class="encounter-table-container"><table id="Encounter-lookupTbl2"><tbody></tbody></table></div>
   <button id="Encounter-lookupBtn5">View</button><button id="Encounter-lookupBtn11" data-forbidden="View Orders">View Orders</button></div></div>
+<div id="notice" class="modal-dialog" style="display:none">Gone, Guy is inactive. Please assign to another user. <button>OK</button></div>
 <!-- Telephone / web encounter: editable, so "Save" and every other tab is off limits. -->
 <div id="telWindow" class="modal"><a id="JellyBeanT-Telephone-Encounter-DetailViewLink8" data-forbidden="Messages">Messages</a>
   <a id="JellyBeanT-Telephone-Encounter-DetailViewLink2">Virtual Visit</a><div id="progress_content"><div id="telEncSummary" style="display:none"></div><div id="telEncSummaryPreview" style="display:none"></div></div>
@@ -109,7 +110,9 @@ $('#Encounter-lookupBtn5').onclick = () => {
   }
   $('#encounterPreviewContent').innerHTML = checked[0].dataset.note; $('#encounterPreviewApp').classList.add('in');
 };
-$('#JellyBeanT-Telephone-Encounter-DetailViewLink2').onclick = () => { $(window.telNote).style.display = $(window.telNote).innerHTML ? 'block' : 'none'; };
+// The call with nothing in it is assigned to someone who has left: eCW says so instead of opening the tab.
+$('#notice button').onclick = () => { $('#notice').style.display = 'none'; };
+$('#JellyBeanT-Telephone-Encounter-DetailViewLink2').onclick = () => { if (!$(window.telNote).innerHTML) $('#notice').style.display = 'block'; $(window.telNote).style.display = $(window.telNote).innerHTML ? 'block' : 'none'; };
 $('#JellyBeanT-Telephone-Encounter-DetailViewBtn27').onclick = $('#JellyBeanT-Telephone-Encounter-DetailViewBtn26').onclick = () => $('#telWindow').classList.remove('in');
 for (const b of document.querySelectorAll('.modal button.close')) b.onclick = () => b.closest('.modal').classList.remove('in');
 </script>

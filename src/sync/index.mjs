@@ -31,8 +31,8 @@ export async function runSync({ store, fetch = fetchEcwData, credentials, column
     const cache = new Map((await store.list('read')).map((r) => [r.patient, r.visits ?? {}]));
     const data = await fetch({ credentials, today: todayPT(), only: column, saveNote, daysBack, known, history, cache, deadline });
     const result = { ...await applySync(store, data), unreadPatients: data.unreadPatients ?? 0, problems: data.problems ?? {} };
-    for (const [patient, visits] of Object.entries(data.reads ?? {})) {
-      await store.put('read', { id: createHash('sha256').update(patient).digest('hex').slice(0, 24), patient, visits: { ...cache.get(patient), ...visits } });
+    for (const [patient, { visits, blocked }] of Object.entries(data.reads ?? {})) {
+      await store.put('read', { id: createHash('sha256').update(patient).digest('hex').slice(0, 24), patient, visits: { ...cache.get(patient), ...visits }, blocked });
     }
     // Re-reading a past day is a manual repair; it must not pass for this morning's sync.
     if (!daysBack) await store.put('meta', { id, at: startedAt, ok: true, result });

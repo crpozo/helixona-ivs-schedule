@@ -253,7 +253,24 @@ async function withPhoneNote(page, dom, use, at = () => {}) {
   // Many telephone encounters have nothing under "Virtual Visit": then the result is null.
   const appears = (timeout) => content.waitFor({ timeout }).then(() => true, () => false);
   let result = null;
-  if (await appears(Math.min(9000, answerMs * 10)) || (await tab.click({ timeout: 8000 }), await appears(Math.min(5000, answerMs * 10)))) {
+  let ready = await appears(Math.min(4000, answerMs * 10));
+  if (!ready) {
+    // Assigned to someone who has left: eCW says so before it opens the tab. "OK" only closes the notice.
+    const notice = page.locator('.modal-dialog:visible', { hasText: /is inactive\. Please assign to another user/i });
+    const inactive = await notice.count() > 0;
+    if (inactive) {
+      await notice.last().getByText('OK', { exact: true }).click({ timeout: 5000 });
+      await notice.first().waitFor({ state: 'hidden', timeout: 5000 });
+    }
+    await tab.click({ timeout: 8000 });
+    ready = await appears(Math.min(7000, answerMs * 10));
+    if (!ready && await notice.count()) {
+      await notice.last().getByText('OK', { exact: true }).click({ timeout: 5000 });
+      await notice.first().waitFor({ state: 'hidden', timeout: 5000 });
+    }
+    if (inactive) at(ready ? 'phone:inactive-but-read' : 'phone:inactive-user');
+  }
+  if (ready) {
     await steady(page, PHONE_NOTE, 900);
     result = await use(content);
   }
@@ -365,6 +382,7 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
   ].sort((a, b) => a.dom - b.dom); // newest first
   // Orders in notes that are weeks old do not change, so those are opened only once.
   const reads = {};
+  const blockedVisits = []; // encounters eCW does not open until someone reassigns them
   const settled = addDays(today, -REREAD_DAYS);
   const seenOrders = new Set();
   let phoneFailed = false;
@@ -374,12 +392,14 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
       const text = await content.innerText();
       return { header: noteHeader(text), orders: parseIvOrders(text), match: noteMatch(patientName, text) };
     };
+    let blockedNote = false;
     let got = v.date < settled ? cache[visitKey] : undefined;
     if (got) { /* read before */ } else if (!v.phone) got = await withNote(page, v.dom, read);
     else {
       if (phoneFailed) continue;
       let step = '';
-      try { got = await withPhoneNote(page, v.dom, read, (s) => { step = s; }); } catch {
+      let blocked = false;
+      try { got = await withPhoneNote(page, v.dom, read, (s) => { step = s; blocked ||= s === 'phone:inactive-user'; }); } catch {
         // What the other notes say is still good. The patient gets a full read again next time.
         problem(step || 'phone');
         phoneFailed = true;
@@ -390,12 +410,14 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
         if (await box.isChecked()) await box.click();
         continue;
       }
+      blockedNote = blocked;
     }
-    if (!got) { problem('phone:no-virtual-visit'); got = { header: {}, orders: [], match: 'same' }; }
+    if (!got) { problem(blockedNote ? 'phone:inactive-user' : 'phone:no-virtual-visit'); got = { header: {}, orders: [], match: 'same' }; }
     const { header, orders, match } = got;
     at('provider-notes');
     if (match !== 'same') { at(`wrong-patient:${match}`); throw new Error('note is not for this patient'); }
-    reads[visitKey] = { header: { accountNumber: header.accountNumber ?? '' }, match, orders };
+    if (blockedNote) blockedVisits.push({ date: v.date, type: v.cells[ENC.type] });
+    else reads[visitKey] = { header: { accountNumber: header.accountNumber ?? '' }, match, orders };
     for (const [i, o] of orders.entries()) {
       const id = stableId(header.accountNumber || patientName, o.ivName, o.prescribedDate, ...(o.nameFrom === 'none' ? [i] : []));
       if (seenOrders.has(id)) continue; // the same order copied forward into an older note
@@ -425,7 +447,7 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
       problem(`order-from-provider-note:name-from-${o.nameFrom}`);
     }
   }
-  return { found: found.map((f) => countVisits(f, found)), complete: !phoneFailed, reads };
+  return { found: found.map((f) => countVisits(f, found)), complete: !phoneFailed, reads, blockedVisits };
 }
 
 /**
@@ -514,10 +536,10 @@ export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTim
       if (at < 0) throw new Error('row moved');
       const todaysIvs = [...new Set(appointments
         .filter((a) => a.patientName === patientName && !isNonInfusion(a.ivName)).map((a) => squash(a.ivName)))];
-      const { found, complete, reads: seen } = await readPatientPrescriptions(page, at, patientName, today, todaysIvs, (s) => { step = s; }, problem, savePdf, deep, cache.get(norm(patientName)));
+      const { found, complete, reads: visits, blockedVisits } = await readPatientPrescriptions(page, at, patientName, today, todaysIvs, (s) => { step = s; }, problem, savePdf, deep, cache.get(norm(patientName)));
       if (stopped) return;
       if (deep && complete) deepRead.add(squash(patientName));
-      reads[norm(patientName)] = seen;
+      reads[norm(patientName)] = { visits, blocked: blockedVisits };
       prescriptions = [...prescriptions.filter((p) => p.patientName !== patientName), ...found];
       outcome.set(squash(patientName), true);
       if (!found.length) problem('read-but-no-prescription');
@@ -652,7 +674,7 @@ export async function probePatient(page, today, { column, daysBack = 0, patient,
             orders: parseIvOrders(text).map((o) => [o.ivName, o.nameFrom, o.prescribedDate, o.expDate]),
             blocks: (text.match(/IV Prescription/gi) ?? []).length, rxDates: (text.match(/Rx\s*(Start|End)\s*Date/gi) ?? []).length,
             mentions: (text.match(/infusion|\bIV\b|IVRx/gi) ?? []).length };
-        }, (s) => { row.step = s; });
+        }, (s) => { row.step = `${row.step ?? ''} ${s}`; });
       } catch (e) { row.found = `${e.name} ${String(e.message).split('\n').filter((l) => /resolved to|intercepts|Timeout/.test(l)).join(' ').replace(/>[^<]*</g, '><').slice(0, 400)}`; row.ms = Date.now() - t0;
         // Ids, classes and sizes only.
         row.state = await page.evaluate((id) => {
@@ -666,6 +688,11 @@ export async function probePatient(page, today, { column, daysBack = 0, patient,
             modals: [...document.querySelectorAll('.modal,.bootbox,[role=dialog],.modal-backdrop')].filter((e) => e.getBoundingClientRect().width).map(name),
           };
         }, PHONE.slice(1)).catch((x) => x.name);
+        // The message eCW put on top, if any: its fixed wording and buttons, without names or numbers.
+        const words = norm(patient).split(/[^a-z]+/).filter((w) => w.length > 2);
+        row.dialog = await page.evaluate((names) => [...document.querySelectorAll('.modal-dialog')].filter((d) => d.getBoundingClientRect().width && !d.closest('#patient_hub,#TJellyDetailViewd,[id^=patientEncounter]'))
+          .map((d) => ({ text: d.innerText.split(/\s+/).map((w) => (/\d/.test(w) || names.some((n) => w.toLowerCase().includes(n)) ? '#' : w)).join(' ').slice(0, 300),
+            buttons: [...d.querySelectorAll('button,a,input[type=button]')].map((b) => `${b.id}|${(b.innerText || b.value || '').trim().slice(0, 20)}|${b.getAttribute('ng-click') || b.getAttribute('onclick') || ''}|${b.className}`.slice(0, 140)) })), words).catch((x) => x.name);
         row.where = [];
         for (const frame of page.frames()) {
           row.where.push(await frame.evaluate(() => {
