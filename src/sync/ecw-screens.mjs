@@ -436,6 +436,42 @@ export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTim
 }
 
 /**
+ * Diagnostic for one patient whose prescriptions look incomplete: what each recent visit's note
+ * yields. The result has visit types, statuses, dates and Rx dates, never the name or note text.
+ */
+export async function probePatient(page, today, { column, daysBack = 0, patient, days = 220 }) {
+  await openOfficeVisits(page);
+  for (let i = 0; i < daysBack; i++) await previousDay(page);
+  const { label } = IV_RESOURCES.find((r) => r.column === column);
+  await showResource(page, label, addDays(today, -daysBack));
+  const at = (await readRows(page, '#this-tableOV tbody tr')).findIndex((c) => norm(c[OV.patient]).startsWith(norm(patient)));
+  if (at < 0) return [{ notes: 'patient not on that schedule' }];
+  const rows = await openEncounters(page, at, () => {});
+  const visits = rows.map((c, dom) => ({ c, dom, date: c.length === 20 ? usDateToIso(c[ENC.date]) : '' }))
+    .filter((v) => v.date && v.date <= today && v.date >= addDays(today, -days) && !isCancelledStatus(v.c[ENC.status]));
+  const seen = {};
+  const out = [];
+  for (const { c, dom, date } of visits) {
+    const iv = isIvResource(c[ENC.resource]);
+    const row = { date, type: c[ENC.type], status: c[ENC.status], iv };
+    const skip = iv ? isNonInfusion(row.type) || (seen[row.type] = (seen[row.type] || 0) + 1) > 4 : /web|^tel$|draw|vitals/i.test(row.type);
+    if (!skip) {
+      try {
+        row.found = await withNote(page, dom, async (content) => {
+          const text = await content.innerText();
+          const n = parseIvNote(text);
+          return { length: text.length, iv: n && [n.prescribedDate, n.expDate, n.used, n.quantity],
+            orders: parseIvOrders(text).map((o) => [o.ivName, o.nameFrom, o.prescribedDate, o.expDate]),
+            blocks: (text.match(/IV Prescription/gi) ?? []).length, rxDates: (text.match(/Rx\s*(Start|End)\s*Date/gi) ?? []).length };
+        });
+      } catch (e) { row.found = e.name; }
+    }
+    out.push(row);
+  }
+  return out;
+}
+
+/**
  * For working out how follow-up notes record IV prescriptions: masked text around each
  * "IV Rx Start Date" in recent non-IV notes. A word survives only if it appears in at least three
  * different patients' samples (so it belongs to the template, not to a person); every other word
