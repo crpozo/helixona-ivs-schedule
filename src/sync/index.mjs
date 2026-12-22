@@ -38,7 +38,12 @@ export async function runSync({ store, fetch = fetchEcwData, credentials, column
 
 export const handler = async (event = {}) => {
   // Diagnostic, run by hand: masked samples of how follow-up notes are written. Saves nothing.
-  if (event.probe) return fetchEcwData({ credentials: await loadCredentials(), today: todayPT(), probe: event.probe });
+  // The result goes to the log, one line per patient, because the run outlasts a waiting connection.
+  if (event.probe) {
+    const samples = await fetchEcwData({ credentials: await loadCredentials(), today: todayPT(), probe: event.probe });
+    for (const sample of samples) console.log(JSON.stringify({ probe: sample }));
+    return { samples: samples.length };
+  }
   const column = IV_COLUMNS.includes(Number(event.column)) ? Number(event.column) : undefined;
   // Sign in one after another rather than all at the same instant.
   if (column > 1) await new Promise((r) => setTimeout(r, (column - 1) * 20_000));
