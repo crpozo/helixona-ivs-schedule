@@ -18,7 +18,7 @@ export async function applySync(store, { prescriptions = [], appointments = [] }
     if (!p.ecwId || errors.length) { result.skipped++; continue; }
     const id = `ecw-${p.ecwId}`;
     const prev = existingRx.find((r) => r.id === id);
-    await store.put('rx', { ...rx, remarks: prev?.remarks ?? '', id, ecwId: String(p.ecwId), source: 'ecw', usedUnknown: Boolean(p.usedUnknown), usedAsOf: isIsoDate(p.usedAsOf) ? p.usedAsOf : '' });
+    await store.put('rx', { ...rx, remarks: prev?.remarks ?? '', id, ecwId: String(p.ecwId), source: 'ecw', usedUnknown: Boolean(p.usedUnknown), usedAsOf: isIsoDate(p.usedAsOf) ? p.usedAsOf : '', visitCount: Number(p.visitCount) || 0 });
     seenRx.add(id);
     result.rxUpserted++;
   }

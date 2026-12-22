@@ -88,7 +88,8 @@ export function matchRx(appt, prescriptions) {
 }
 
 // Visits that sit on the IV columns but are not infusions, so they need no IV prescription.
-export const isNonInfusion = (name) => /^\s*(lab draw|port\s*acc)/i.test(String(name || ''));
+// (Lab Draw, Quest Draw, G6PD Draw, PortAcc ...)
+export const isNonInfusion = (name) => /\bdraw\b|port\s*acc/i.test(String(name || ''));
 
 /** Everything the daily sheet needs to say about one appointment. */
 export function describeAppt(appt, prescriptions) {
@@ -107,7 +108,8 @@ export function describeAppt(appt, prescriptions) {
   // say so instead of guessing which number today is.
   const asOf = rx.usedAsOf && rx.usedAsOf < appt.date && !given
     ? `Last recorded: IV ${used}${qty ? ` of ${qty}` : ''} on ${fmtDate(rx.usedAsOf)}` : '';
-  const dose = asOf || (rx.usedUnknown ? '' : qty ? `IV ${Math.max(n, 1)} of ${qty}` : `IV #${Math.max(n, 1)}`);
+  const counted = rx.usedUnknown && rx.visitCount ? `About ${rx.visitCount} given so far (counted from eCW visits)` : '';
+  const dose = asOf || counted || (rx.usedUnknown ? '' : qty ? `IV ${Math.max(n, 1)} of ${qty}` : `IV #${Math.max(n, 1)}`);
   let warning = '';
   if (!given) {
     if (status === 'expired') warning = `Rx expired ${fmtDate(rx.expDate)}`;

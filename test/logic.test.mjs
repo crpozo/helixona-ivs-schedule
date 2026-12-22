@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { describeAppt, fmtDate, fmtTime, isIsoDate, matchRx, parseRx, rxStatus, todayPT } from '../src/shared/logic.mjs';
+import { isNonInfusion, describeAppt, fmtDate, fmtTime, isIsoDate, matchRx, parseRx, rxStatus, todayPT } from '../src/shared/logic.mjs';
 
 const rx = (o = {}) => ({ id: 'r', patientName: 'Pat One', ivName: 'Mito Boost', prescribedDate: '2026-02-23', expDate: '2026-07-13', quantity: 10, used: 3, ...o });
 
@@ -53,4 +53,13 @@ test('parseRx validates', () => {
   assert.equal(parseRx(rx()).errors.length, 0);
   assert.ok(parseRx(rx({ expDate: '2026-01-01' })).errors.length);
   assert.ok(parseRx({}).errors.length >= 4);
+});
+
+test('draws and port access are not infusions; a missing number falls back to the visit count', () => {
+  for (const t of ['Lab Draw', 'Quest Draw', 'G6PD Draw', 'PortAcc']) assert.ok(isNonInfusion(t), t);
+  for (const t of ['Mito Boost', 'MegaC 75g', 'Flow 25', 'Ess Amino']) assert.ok(!isNonInfusion(t), t);
+  const appt = { date: '2026-03-01', patientName: 'Pat One', ivName: 'Mito Boost' };
+  assert.equal(describeAppt({ ...appt, ivName: 'Quest Draw' }, [rx()]).warning, '');
+  assert.equal(describeAppt(appt, [rx({ usedUnknown: true, visitCount: 9, used: 0, quantity: 0 })]).dose, 'About 9 given so far (counted from eCW visits)');
+  assert.equal(describeAppt(appt, [rx({ used: 35, quantity: 60, usedAsOf: '2026-02-25' })]).dose, 'Last recorded: IV 35 of 60 on 2/25/2026');
 });

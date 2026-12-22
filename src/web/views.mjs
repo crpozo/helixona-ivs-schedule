@@ -67,7 +67,7 @@ export function rxListPage({ prescriptions, today }) {
 <td>${esc(rx.ivName)}</td>
 <td class="num">${fmtDate(rx.prescribedDate)}</td>
 <td class="num exp ${status === 'expired' ? 'expired' : ''}">${fmtDate(rx.expDate)}</td>
-<td class="num">${rx.usedUnknown ? '<span class="muted" title="The eCW note says: Treatment #: tbd">Not recorded in eCW</span>' : `${qty ? `${used} of ${qty}` : `${used} given`}${rx.usedAsOf ? ` <span class="muted small">as of ${fmtDate(rx.usedAsOf)}</span>` : ''}`}</td>
+<td class="num">${rx.usedUnknown ? (rx.visitCount ? `About ${Number(rx.visitCount)} given <span class="muted small">counted from eCW visits</span>` : '<span class="muted" title="The eCW notes have no treatment number">Not recorded in eCW</span>') : `${qty ? `${used} of ${qty}` : `${used} given`}${rx.usedAsOf ? ` <span class="muted small">as of ${fmtDate(rx.usedAsOf)}</span>` : ''}`}</td>
 <td>${esc(rx.prescriber)}</td>
 <td>${tag(status)}</td>
 <td>${esc(rx.remarks)}</td>

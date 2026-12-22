@@ -120,6 +120,8 @@ test('screen steps read the day and the prescriptions from the stand-in eCW page
       // Newest note has no end date and "NEED RX": dates from the visit left in ARR, number from the one before.
       ['Beta, Bob', 'MegaC 75g', '2026-11-01', '2027-03-20', 2, 8, false, '2026-11-24', 'Dana Demo, NP'],
     ]);
+    // Cross-check count for Ann's Mito Boost: the in-session visit and the 11/30 one (not the cancelled one).
+    assert.deepEqual(out.prescriptions.map((p) => p.visitCount), [2, 1, 2]);
     // Gia's only visit has not happened yet, so there is no note to read: nothing found, no failure.
     assert.equal(out.unreadPatients, 0);
     assert.deepEqual(await page.evaluate(() => window.forbidden), []); // never touched an editing control

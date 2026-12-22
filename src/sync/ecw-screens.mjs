@@ -108,7 +108,7 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today) {
     if (!isAdministeredStatus(status) && !past) return;
     const key = squash(type);
     if (!byIv.has(key)) byIv.set(key, []);
-    byIv.get(key).push({ dom, type, date });
+    byIv.get(key).push({ dom, type, date, administered: isAdministeredStatus(status) });
   });
 
   const viewNote = async (dom) => {
@@ -149,6 +149,9 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today) {
       prescribedDate: rx.prescribedDate, expDate: rx.expDate, prescriber: rx.prescriber,
       used: number?.used ?? 0, quantity: number?.quantity ?? rx.quantity ?? 0,
       usedUnknown: !number, usedAsOf: number?.asOf ?? '',
+      // A cross-check only, shown when the notes carry no number: visits of this IV that were
+      // given since the prescription started (within the 200 most recent encounters).
+      visitCount: visits.filter((v) => v.administered && v.date >= rx.prescribedDate).length,
     });
   }
   return found;
