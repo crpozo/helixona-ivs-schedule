@@ -240,16 +240,17 @@ test('treatment log: rows come from the schedule, each box saves by itself, noth
   }
   const save = (id, field, value) => req('POST', '/log/save', { id, field, value });
   assert.equal((await save('l1', 'ivStart', '08:05')).statusCode, 200);
-  await Promise.all([save('l1', 'vitals', '<120/80>'), save('l1', 'ivInitials', ' AB ')]); // different boxes do not overwrite each other
+  await Promise.all([save('l1', 'vitals', '<120/80>'), save('l1', 'ivInitials', ' ab ')]); // different boxes do not overwrite each other
   assert.equal((await save('l1', 'ivStart', '25:99')).statusCode, 400);
-  assert.equal((await save('l1', 'id', 'x')).statusCode, 400);
+  for (const fixed of ['id', 'visitType', 'patientName', 'time']) assert.equal((await save('l1', fixed, 'x')).statusCode, 400); // from eCW, not editable
   assert.equal((await save('nobody', 'notes', 'x')).statusCode, 404);
   let r = await req('GET', `/log?date=${date}`);
   assert.match(r.headers['content-security-policy'], /connect-src 'self'/); // or the browser blocks saving
   assert.match(r.body, /&lt;120\/80&gt;/);
   assert.deepEqual([...r.body.matchAll(/data-row="(\w+)"/g)].map((m) => m[1]), ['l3', 'l2', 'l1']); // IV 1 by time, then IV 2
   const values = async () => JSON.parse((await req('GET', `/log/values?date=${date}`)).body).rows;
-  assert.deepEqual([(await values()).l1.ivStart, (await values()).l1.ivInitials, (await values()).l2.visitType], ['08:05', 'AB', 'Flow 25']);
+  assert.deepEqual([(await values()).l1.ivStart, (await values()).l1.ivInitials], ['08:05', 'AB']);
+  assert.match(r.body, /<td data-label="Visit type">Flow 25<\/td>/);
   await store.remove('appt', 'l1'); // e.g. moved in eCW after the entries were made
   r = await req('GET', `/log?date=${date}`);
   assert.match(r.body, /No longer on the schedule[\s\S]*data-row="l1"/);

@@ -174,3 +174,7 @@ export function parseIvOrders(text) {
 /** Visits where a provider writes or renews orders (not IVs, vitals, calls or devices). */
 export const isProviderVisit = (type) =>
   /\bF\/?U\b|\bFUP\b|follow|\bNP\b|TOCPT|telemed/i.test(type || '') && !/MEAD|web/i.test(type || '');
+
+/** Telephone and web encounters, and whether their "Reason" announces an IV order. */
+export const isPhoneVisit = (type) => /^(WEB|TEL)\b/i.test(String(type || '').trim());
+export const isIvReason = (reason) => /\bIV\b|\bIV\s*-?\s*Rx|\bIVs\b|script/i.test(reason || '');

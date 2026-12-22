@@ -19,6 +19,10 @@
 <div id="patientEncounter9" class="modal patient-encounter"><div id="enc-modal"><button id="Encounter-lookupBtn1" class="close">x</button>
   <div class="encounter-table-container"><table id="Encounter-lookupTbl2"><tbody></tbody></table></div>
   <button id="Encounter-lookupBtn5">View</button><button id="Encounter-lookupBtn11" data-forbidden="View Orders">View Orders</button></div></div>
+<!-- Telephone / web encounter: editable, so "Save" and every other tab is off limits. -->
+<div id="telWindow" class="modal"><a id="JellyBeanT-Telephone-Encounter-DetailViewLink8" data-forbidden="Messages">Messages</a>
+  <a id="JellyBeanT-Telephone-Encounter-DetailViewLink2">Virtual Visit</a><div id="progress_content"><div id="telEncSummary" style="display:none"></div></div>
+  <button id="JellyBeanT-Telephone-Encounter-DetailViewBtn28" data-forbidden="Save">Save</button><button id="JellyBeanT-Telephone-Encounter-DetailViewBtn26">Cancel</button></div>
 <div id="encounterPreviewApp" class="modal"><button class="close">x</button><div id="encounterPreviewContent" class="bgcolorWhite"></div></div>
 <script>
 const $ = (s) => document.querySelector(s);
@@ -55,7 +59,9 @@ const patients = {
     ['07/01/2026', '09:00 AM', 'Mito Boost', 'IV Locked', 'IV-2', oldNote('Ann Alpha', '1001', 'Mito Boost', 'Sam Sample, MD', '2/23/2026', '7/13/2026', 60, 43)],
     ['06/01/2026', '09:00 AM', 'MegaC 75g', 'IV Locked', 'IV - 3', note('Ann Alpha', '1001', 'MegaC 75g', 'Dana Demo, NP', '01/09/2026', '05/29/2026', 6, 6)]],
   // Latest note has no end date; the day before was never closed out (ARR) but its note has the prescription.
-  'Beta, Bob': [['12/02/2026', '01:30 PM', 'MegaC 75g', 'IV Comp', 'IV-2', note('Bob Beta', '1002', 'MegaC 75g', 'Dana Demo, NP', '11/01/2026', '', 8, 'NEED RX')],
+  'Beta, Bob': [['12/03/2026', '10:57 AM', 'WEB', '', '', fu('Bob Beta', '1002', [['Mast Cell Rx', 'IV infusion of normal saline', '12/03/2026']]), 'IV Script 12.03.26'],
+    ['12/02/2026', '04:20 PM', 'WEB', '', '', 'Can I eat before the scan?', 'Question before MRI'],
+    ['12/02/2026', '01:30 PM', 'MegaC 75g', 'IV Comp', 'IV-2', note('Bob Beta', '1002', 'MegaC 75g', 'Dana Demo, NP', '11/01/2026', '', 8, 'NEED RX')],
     ['12/01/2026', '01:30 PM', 'MegaC 75g', 'ARR', 'IV-2', note('Bob Beta', '1002', 'MegaC 75g', 'Dana Demo, NP', '11/01/2026', '03/20/2027', 8, null)],
     ['11/24/2026', '01:30 PM', 'MegaC 75g', 'IV Locked', 'IV-2', note('Bob Beta', '1002', 'MegaC 75g', 'Dana Demo, NP', '11/01/2026', '03/20/2027', 8, 2)]],
   'Gamma, Gia': [['12/28/2099', '11:30 AM', 'Flow 10', 'PEN', 'IV-1', '']], // first visit: nothing given yet
@@ -81,10 +87,10 @@ $('#officeVisitsBtn6').onclick = () => {
 $('#officeVisitsBtnPH1').onclick = () => { if (picked.size !== 1) { window.forbidden.push('ECW Alert: Please select one Encounter.'); return; } $('#patient_hub').classList.add('in'); };
 $('#patient-hubLinkEncounters').onclick = () => {
   $('#Encounter-lookupTbl2 tbody').innerHTML = '<tr><th>Date</th><th>Type</th></tr>';
-  (patients[selected] || []).forEach(([date, time, type, status, res, html]) => {
+  (patients[selected] || []).forEach(([date, time, type, status, res, html, reason = '']) => {
     const tr = document.createElement('tr'); tr.dataset.note = html; const c = Array(20).fill('');
     if (status === 'PEN') tr.className = 'fontcss'; // like eCW: only today's and future visits carry this class
-    c[0] = '<input type="checkbox">'; c[4] = date; c[5] = time; c[7] = type; c[11] = status; c[12] = 'Sample, Sam'; c[14] = res;
+    c[0] = '<input type="checkbox">'; c[4] = date; c[5] = time; c[7] = type; c[11] = status; c[12] = 'Sample, Sam'; c[14] = res; c[16] = reason;
     tr.innerHTML = c.map((x) => `<td>${x}</td>`).join(''); $('#Encounter-lookupTbl2 tbody').append(tr);
   });
   $('#patientEncounter9').classList.add('in');
@@ -92,7 +98,13 @@ $('#patient-hubLinkEncounters').onclick = () => {
 $('#Encounter-lookupBtn5').onclick = () => {
   const checked = [...document.querySelectorAll('#enc-modal tr')].filter((tr) => tr.querySelector('input')?.checked);
   if (checked.length !== 1) { window.forbidden.push(`View with ${checked.length} selected`); return; }
+  if (/^(WEB|TEL)$/.test(checked[0].children[7].innerText)) {
+    window.phoneOpened = (window.phoneOpened || 0) + 1;
+    $('#telEncSummary').innerHTML = checked[0].dataset.note; $('#telEncSummary').style.display = 'none'; $('#telWindow').classList.add('in'); return;
+  }
   $('#encounterPreviewContent').innerHTML = checked[0].dataset.note; $('#encounterPreviewApp').classList.add('in');
 };
+$('#JellyBeanT-Telephone-Encounter-DetailViewLink2').onclick = () => { $('#telEncSummary').style.display = 'block'; };
+$('#JellyBeanT-Telephone-Encounter-DetailViewBtn26').onclick = () => $('#telWindow').classList.remove('in');
 for (const b of document.querySelectorAll('.modal button.close')) b.onclick = () => b.closest('.modal').classList.remove('in');
 </script>

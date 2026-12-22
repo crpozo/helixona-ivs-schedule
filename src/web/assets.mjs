@@ -1,17 +1,17 @@
 // Helixona look: same tokens as Helixona Assistant's brand.css, which is modelled on helixona.com
-// (black canvas, white serif headings, wide-tracked labels, champagne gold). Print stays plain white.
+// (serif headings, wide-tracked labels, champagne gold), on white as the clinic asked; the top bar stays black.
 export const CSS = `
 @font-face{font-family:"Playfair Display";font-style:normal;font-weight:400;font-display:swap;src:url("/fonts/playfair-display-400.woff2") format("woff2")}
-:root{color-scheme:dark;--ink:#f4f1ea;--muted:#a9a394;--line:#2a2823;--line-gold:rgba(214,185,129,.35);--bg:#0c0c0c;--card:#151515;--card2:#1f1e1b;
---brand:#d6b981;--brand-hi:#e6cc98;--on-brand:#121212;--field:#0f0f0f;
---ok:#8fd0a6;--warn:#f1d6a0;--bad:#ff9d92;--okbg:#14291c;--warnbg:#2b2413;--badbg:#331613;--idle:#262521;
+:root{color-scheme:light;--ink:#1d1b17;--strong:#000;--muted:#686254;--line:#e3ded2;--line-gold:#c8ad76;--bg:#fff;--card:#fff;--card2:#faf6ec;--head:#f6f0e2;
+--brand:#80601c;--brand-hi:#5f4611;--gold:#d6b981;--gold-hi:#e6cc98;--on-brand:#121212;--field:#fff;--edge:#8d8570;
+--ok:#1c6b3c;--warn:#7a5300;--bad:#b3261e;--okbg:#e3f3e8;--warnbg:#fff1cf;--badbg:#fdecea;--idle:#efece4;
 --heading:"Playfair Display",Georgia,"Times New Roman",serif;--tracking:.14em}
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,"Helvetica Neue",Arial,system-ui,sans-serif;color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased}
 a{color:var(--brand);text-underline-offset:3px}
 a:hover{color:var(--brand-hi)}
 :focus-visible{outline:2px solid var(--brand);outline-offset:2px}
-header.top{background:#000;border-bottom:1px solid var(--line-gold);display:flex;gap:12px 32px;align-items:center;padding:14px 28px;flex-wrap:wrap}
+header.top{--brand:#d6b981;--brand-hi:#e6cc98;--muted:#a9a394;--line-gold:rgba(214,185,129,.35);background:#000;border-bottom:1px solid var(--line-gold);display:flex;gap:12px 32px;align-items:center;padding:14px 28px;flex-wrap:wrap}
 header.top .logo{display:flex;align-items:center;gap:16px;text-decoration:none}
 header.top .logo img{height:36px;width:auto;display:block}
 header.top .logo span{font-family:var(--heading);font-size:19px;color:#fff;border-left:1px solid var(--line-gold);padding-left:16px;white-space:nowrap}
@@ -21,7 +21,7 @@ header.top nav a:hover{color:var(--brand-hi)}
 header.top nav a.on{color:var(--brand);border-color:var(--brand)}
 header.top .who{font-size:13px;color:var(--muted)}
 main{max-width:1280px;margin:0 auto;padding:28px 28px 60px}
-h2{font-family:var(--heading);font-weight:400;font-size:30px;line-height:1.2;color:#fff;margin:0}
+h2{font-family:var(--heading);font-weight:400;font-size:30px;line-height:1.2;color:var(--strong);margin:0}
 .bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:20px}
 .bar .grow{flex:1}
 .card{background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden}
@@ -29,10 +29,10 @@ h2{font-family:var(--heading);font-weight:400;font-size:30px;line-height:1.2;col
 .pad{padding:18px}
 table{border-collapse:collapse;width:100%}
 th,td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
-th{font-size:11px;font-weight:500;text-transform:uppercase;letter-spacing:.1em;color:var(--brand);background:#000;white-space:nowrap}
+th{font-size:11px;font-weight:500;text-transform:uppercase;letter-spacing:.1em;color:var(--brand);background:var(--head);white-space:nowrap}
 tbody tr:hover td{background:var(--card2)}
 tr.first td{border-top:1px solid var(--line-gold)}
-td.patient{font-weight:600;color:#fff}
+td.patient{font-weight:600;color:var(--strong)}
 td.num{white-space:nowrap}
 .tag{display:inline-block;padding:1px 10px;border-radius:99px;font-size:12px;font-weight:600;white-space:nowrap}
 .tag.active{background:var(--okbg);color:var(--ok)}
@@ -42,33 +42,33 @@ td.num{white-space:nowrap}
 td.exp.expired{color:var(--bad);font-weight:600}
 .btn,button{font:inherit;border:1px solid var(--line-gold);background:transparent;color:var(--brand);padding:7px 14px;border-radius:4px;cursor:pointer;text-decoration:none;display:inline-block}
 .btn:hover,button:hover{background:var(--card2);color:var(--brand-hi)}
-.btn.primary,button.primary{background:var(--brand);border-color:var(--brand);color:var(--on-brand);font-size:12px;font-weight:600;letter-spacing:var(--tracking);text-transform:uppercase;padding:9px 18px}
-.btn.primary:hover,button.primary:hover{background:var(--brand-hi);color:var(--on-brand)}
+.btn.primary,button.primary{background:var(--gold);border-color:var(--gold);color:var(--on-brand);font-size:12px;font-weight:600;letter-spacing:var(--tracking);text-transform:uppercase;padding:9px 18px}
+.btn.primary:hover,button.primary:hover{background:var(--gold-hi);color:var(--on-brand)}
 button.link,button.link:hover{border:0;background:none;padding:0;color:var(--brand);text-decoration:underline;text-underline-offset:3px}
 button.link.danger{color:var(--muted)}
 button.link.danger:hover{color:var(--bad)}
 form.inline{display:inline}
-input,select,textarea{font:inherit;padding:7px 10px;border:1px solid #6f6859;border-radius:6px;background:var(--field);color:var(--ink);max-width:100%}
+input,select,textarea{font:inherit;padding:7px 10px;border:1px solid var(--edge);border-radius:6px;background:var(--field);color:var(--ink);max-width:100%}
 input:focus,select:focus,textarea:focus{border-color:var(--brand);outline:none}
-::placeholder{color:#8d8778;opacity:1}
+::placeholder{color:#767061;opacity:1}
 label{display:block;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
 summary{cursor:pointer;color:var(--brand)}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}
 .grid .wide{grid-column:1/-1}
 .grid input,.grid select,.grid textarea{width:100%}
 .note{padding:11px 16px;border-radius:6px;margin-bottom:20px;border:1px solid}
-.note.bad{background:var(--badbg);border-color:#7a372f;color:var(--bad)}
-.note.warn{background:var(--warnbg);border-color:#6b5723;color:var(--warn)}
+.note.bad{background:var(--badbg);border-color:#e3a49d;color:var(--bad)}
+.note.warn{background:var(--warnbg);border-color:#dcc07c;color:var(--warn)}
 .muted{color:var(--muted)}
 .small{font-size:13px}
 .empty{padding:28px;text-align:center;color:var(--muted)}
 .cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;align-items:start}
-.col h3{font-family:var(--heading);font-weight:400;font-size:21px;color:var(--brand);margin:0;padding:12px 16px;background:#000;border-bottom:1px solid var(--line-gold)}
+.col h3{font-family:var(--heading);font-weight:400;font-size:21px;color:var(--brand);margin:0;padding:12px 16px;background:var(--head);border-bottom:1px solid var(--line-gold)}
 .col h3 .small{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
 .appt{padding:13px 16px;border-bottom:1px solid var(--line);border-left:3px solid transparent}
 .appt:last-child{border-bottom:0}
 .appt .time{font-weight:600;color:var(--brand)}
-.appt .name{font-size:16px;font-weight:600;color:#fff;overflow-wrap:anywhere}
+.appt .name{font-size:16px;font-weight:600;color:var(--strong);overflow-wrap:anywhere}
 .appt .warnline{color:var(--bad);font-weight:600}
 .appt.given{border-left-color:#4f9a6a}
 .appt.problem{border-left-color:var(--bad)}
@@ -123,10 +123,11 @@ table.log .start{border-left:2px solid var(--brand)}
 table.log tr.sec th{text-align:left;font-family:var(--heading);font-size:16px;letter-spacing:0;text-transform:none;padding:7px 12px}
 table.log td.n{color:var(--muted);text-align:right}
 table.log td.patient{white-space:nowrap;position:sticky;left:0;background:var(--card);z-index:1}
-table.log td input,table.log td textarea{width:100%;min-width:64px;border-color:transparent;background:transparent;padding:8px 6px;border-radius:4px;resize:none;display:block;field-sizing:content}
-table.log td input:hover,table.log td textarea:hover{border-color:#6f6859}
-table.log td input:focus,table.log td textarea:focus{border-color:var(--brand);background:var(--field)}
-table.log td.f-visitType input{min-width:110px}table.log td.f-vitals textarea,table.log td.f-ivLocation input{min-width:120px}
+table.log td input,table.log td textarea,table.log td select{width:100%;min-width:64px;border-color:transparent;background:transparent;padding:8px 6px;border-radius:4px;resize:none;display:block;field-sizing:content}
+table.log td input:hover,table.log td textarea:hover,table.log td select:hover{border-color:var(--edge)}
+table.log td input:focus,table.log td textarea:focus,table.log td select:focus{border-color:var(--brand);background:var(--field)}
+table.log td.f-vitals input{min-width:90px}table.log td.f-ivLocation select{min-width:115px}
+table.log ::placeholder{color:#b9b3a4}
 table.log td.f-pushNotes textarea{min-width:160px}table.log td.f-notes textarea{min-width:220px}
 table.log td:has(input[type=time]){position:relative;min-width:122px}
 table.log .now{position:absolute;right:6px;top:50%;transform:translateY(-50%);padding:1px 8px;font-size:12px;background:var(--card2)}
@@ -148,12 +149,12 @@ table.log .unsaved{border-color:var(--bad)!important;background:var(--badbg)!imp
  table.log td.patient{grid-column:1/-1;position:static;font-size:17px;white-space:normal}
  table.log td.f-vitals,table.log td.f-pushNotes,table.log td.f-notes{grid-column:1/-1}
  table.log td[data-label]::before{content:attr(data-label);display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
- table.log td input,table.log td textarea{border-color:#6f6859;background:var(--field);min-width:0!important;padding:10px}
+ table.log td input,table.log td textarea,table.log td select{border-color:var(--edge);background:var(--field);min-width:0!important;padding:10px}
  table.log .now{top:auto;bottom:5px;transform:none;padding:6px 12px}
 }
 @media print{
  @page{margin:12mm}
- :root{color-scheme:light;--ink:#000;--muted:#333;--line:#888;--line-gold:#000;--bg:#fff;--card:#fff}
+ :root{--ink:#000;--muted:#333;--line:#888;--line-gold:#000;--bg:#fff;--card:#fff}
  body{background:#fff;color:#000;font-size:11pt}
  header.top,.no-print,.appt .acts,footer{display:none!important}
  .print-only{display:block}
@@ -175,7 +176,9 @@ table.log .unsaved{border-color:var(--bad)!important;background:var(--badbg)!imp
  table.log td.f-notes{width:16%}table.log td.f-pushNotes{width:12%}table.log td.f-vitals{width:8%}
  table.log .start{border-left:2px solid #000}
  table.log td.patient{position:static;background:none}
- table.log td input,table.log td textarea{min-width:0!important;padding:0;border:0;color:#000;font-size:8pt}
+ table.log ::placeholder{color:transparent}
+ table.log td select{appearance:none}
+ table.log td input,table.log td textarea,table.log td select{min-width:0!important;padding:0;border:0;color:#000;font-size:8pt}
  table.log td:has(input[type=time]){min-width:0}
  table.log input[type=time][data-saved=""]{visibility:hidden}
  table.log input::-webkit-calendar-picker-indicator{display:none}
@@ -263,6 +266,11 @@ document.addEventListener('change', function (e) {
     if (left.some(function (b) { return b.classList.contains('unsaved'); })) return say('Some boxes are NOT saved (in red)', true);
     say(left.length || busy ? 'Saving…' : 'All saved');
   }
+  var undo = document.getElementById('log-undo'), last = [];
+  function set(box, v) {
+    if (box.tagName === 'SELECT' && !Array.prototype.some.call(box.options, function (o) { return o.value === v; })) box.add(new Option(v, v), box.options[box.options.length - 1]);
+    box.value = v;
+  }
   function save(box) {
     clearTimeout(timers.get(box)); timers.delete(box);
     if (box.saving) { box.again = true; return; }
@@ -279,6 +287,8 @@ document.addEventListener('change', function (e) {
       .then(function (problem) {
         box.saving = false; busy--;
         if (problem) { box.classList.add('unsaved'); timers.set(box, setTimeout(function () { save(box); }, 10000)); return report(problem); }
+        if (!box.undoing) last.push([box, box.getAttribute('data-saved')]);
+        box.undoing = false; undo.hidden = !last.length;
         box.setAttribute('data-saved', value); box.classList.remove('unsaved');
         if (box.again || box.value.trim() !== value) { box.again = false; return save(box); }
         report();
@@ -287,11 +297,30 @@ document.addEventListener('change', function (e) {
   table.addEventListener('input', function (e) {
     var box = e.target.closest('[data-log]');
     if (!box) return;
+    if (box.value === '__other') {
+      var typed = (window.prompt(box.getAttribute('aria-label')) || '').trim();
+      if (typed && box.getAttribute('data-log').indexOf('Initials') > 0) typed = typed.toUpperCase();
+      set(box, typed || box.getAttribute('data-saved'));
+    }
+    if (box.tagName === 'SELECT') return save(box);
     clearTimeout(timers.get(box));
     timers.set(box, setTimeout(function () { save(box); }, 900));
     say('Saving…');
   });
-  table.addEventListener('focusout', function (e) { var box = e.target.closest('[data-log]'); if (box) save(box); });
+  table.addEventListener('focusout', function (e) {
+    var box = e.target.closest('[data-log]');
+    if (!box) return;
+    // Blood pressure typed as digits only: 12080 becomes 120/80.
+    var d = box.hasAttribute('data-bp') && /^\\d{4,6}$/.test(box.value.trim()) && box.value.trim();
+    if (d) box.value = d.slice(0, d.length > 4 ? 3 : 2) + '/' + d.slice(d.length > 4 ? 3 : 2);
+    save(box);
+  });
+  undo.addEventListener('click', function () {
+    var step = last.pop();
+    undo.hidden = !last.length;
+    if (!step) return;
+    step[0].undoing = true; set(step[0], step[1]); step[0].focus(); save(step[0]);
+  });
   table.addEventListener('click', function (e) {
     var b = e.target.closest('[data-now]');
     if (!b) return;
@@ -309,7 +338,7 @@ document.addEventListener('change', function (e) {
         // Never touch a box someone is typing in or that still has something to save.
         if (!row || box === document.activeElement || box.saving || box.value.trim() !== box.getAttribute('data-saved')) return;
         var v = row[box.getAttribute('data-log')];
-        if (v !== box.getAttribute('data-saved')) { box.value = v; box.setAttribute('data-saved', v); }
+        if (v !== box.getAttribute('data-saved')) { set(box, v); box.setAttribute('data-saved', v); }
       });
     }).catch(function () {});
   }, 20000);

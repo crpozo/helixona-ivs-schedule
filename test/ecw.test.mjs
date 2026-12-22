@@ -125,16 +125,19 @@ test('screen steps read the day and the prescriptions from the stand-in eCW page
       ['Alpha, Ann A', 'IV not named in note', '2026-12-07', '2027-04-26', 0, 60, true, '', 'Sample, Sam'],
       // Newest note has no end date and "NEED RX": dates from the visit left in ARR, number from the one before.
       ['Beta, Bob', 'MegaC 75g', '2026-11-01', '2027-03-20', 2, 8, false, '2026-11-24', 'Dana Demo, NP'],
+      // Written only in a web encounter whose reason says "IV Script".
+      ['Beta, Bob', 'MastC', '2026-12-03', '2027-04-22', 0, 60, true, '', 'Sample, Sam'],
     ]);
     // Cross-check count for Ann's Mito Boost: the in-session visit and the 11/30 one (not the cancelled one).
-    assert.deepEqual(out.prescriptions.map((p) => p.visitCount), [2, 1, 1, 0, 2]);
-    assert.deepEqual(out.prescriptions.map((p) => p.nameFrom ?? ''), ['', '', 'contents', 'none', '']);
+    assert.deepEqual(out.prescriptions.map((p) => p.visitCount), [2, 1, 1, 0, 2, 0]);
+    assert.deepEqual(out.prescriptions.map((p) => p.nameFrom ?? ''), ['', '', 'contents', 'none', '', 'note']);
     // Gia's only visit has not happened yet, so there is no note to read: nothing found, no failure.
     assert.equal(out.unreadPatients, 0);
     // Gia's Flow 10 and Bob's Flow 25 have never been given before.
     assert.deepEqual(out.problems, {
       'read-but-no-prescription': 1, 'todays-iv:never-given-before': 2,
       'order-from-provider-note:name-from-contents': 1, 'order-from-provider-note:name-from-none': 1,
+      'order-from-provider-note:name-from-note': 1,
     });
     assert.deepEqual(out.appointments.map((a) => a.rxRead), [null, true, true, true, true, true]);
 
@@ -151,9 +154,16 @@ test('screen steps read the day and the prescriptions from the stand-in eCW page
     assert.equal(one.problems['pdf-not-saved'], undefined);
     assert.deepEqual(await page.evaluate(() => window.forbidden), []);
 
+    // On later mornings only the web/telephone encounters that announce an IV order are opened.
+    await page.goto(pathToFileURL(fixture).href);
+    const later = await readAll(page, today, { answerTimeoutMs: 50, only: 2, history: new Set(['beta, bob']) });
+    assert.ok(later.prescriptions.some((p) => p.ivName === 'MastC') && !later.appointments[0].fullRead);
+    assert.equal(await page.evaluate(() => window.phoneOpened), 1);
+    assert.deepEqual(await page.evaluate(() => window.forbidden), []);
+
     // Recently read patients are not opened again when going through earlier days.
     await page.goto(pathToFileURL(fixture).href);
-    const skip = await readAll(page, today, { answerTimeoutMs: 50, only: 2, known: new Set(['beta, bob']) });
+    const skip = await readAll(page, today, { answerTimeoutMs: 50, only: 2, history: new Set(['beta, bob']), known: new Set(['beta, bob']) });
     assert.equal(skip.prescriptions.length, 0);
     assert.deepEqual([skip.unreadPatients, skip.appointments[0].rxRead, skip.appointments[0].justRead], [0, true, false]);
 

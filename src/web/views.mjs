@@ -12,7 +12,7 @@ const displayName = (s) => esc(String(s ?? '').replace(/,?\s*\([^)]*(?:\.\.\.|�
 
 /** Links to the PDF copies of the eCW notes a prescription was read from. */
 const noteLinks = (rx) => (rx?.notes ?? []).map((n, i) =>
-  `<a href="/rx/note?id=${encodeURIComponent(rx.id)}&amp;n=${i}" target="_blank" rel="noopener">${n.kind === 'fu' ? 'F/U' : 'PDF'} ${fmtDate(n.date)}</a>`).join(' ');
+  `<a href="/rx/note?id=${encodeURIComponent(rx.id)}&amp;n=${i}" target="_blank" rel="noopener">${{ fu: 'F/U', tel: 'Tel/Web' }[n.kind] ?? 'PDF'} ${fmtDate(n.date)}</a>`).join(' ');
 
 const tag = (status) => `<span class="tag ${status}">${esc(STATUS_LABEL[status] ?? 'No Rx')}</span>`;
 
@@ -37,7 +37,7 @@ export function layout({ title, active, user, lastSync, body }) {
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="stylesheet" href="/app.css?v=5"></head>
+<link rel="stylesheet" href="/app.css?v=6"></head>
 <body>
 <header class="top">
   <a class="logo" href="/day"><img src="/brand/helixona-logo.png" alt="Helixona"><span>IV Schedule</span></a>
@@ -49,7 +49,7 @@ ${lastSync && !lastSync.ok ? `<div class="note warn no-print">${syncLine(lastSyn
 ${body}
 <footer>${!lastSync || lastSync.ok ? syncLine(lastSync) : ''}</footer>
 </main>
-<script src="/app.js?v=3"></script>
+<script src="/app.js?v=4"></script>
 </body></html>`;
 }
 
@@ -81,7 +81,7 @@ export function rxListPage({ prescriptions, today }) {
     const sort = [norm(rx.patientName), norm(rx.ivName), rx.prescribedDate, rx.expDate, String(given).padStart(5, '0'), norm(rx.prescriber), STATUS_LABEL[status], norm(rx.remarks), rx.notes?.map((n) => n.date).sort().at(-1) ?? ''];
     return `<tr data-search="${search}" data-status="${status}" data-exp="${esc(rx.expDate)}" data-sort="${esc(JSON.stringify(sort.map((v) => v ?? '')))}">
 <td class="patient">${displayName(rx.patientName)}</td>
-<td data-label="IV Rx"><span>${esc(rx.ivName)}${rx.nameFrom === 'contents' ? ' <span class="muted small">name blank in F/U note; taken from its contents</span>' : ''}</span></td>
+<td data-label="IV Rx"><span>${esc(rx.ivName)}${rx.nameFrom === 'contents' ? ' <span class="muted small">name blank in the order; taken from its contents</span>' : ''}</span></td>
 <td data-label="Prescribed" class="num">${fmtDate(rx.prescribedDate)}</td>
 <td data-label="Expires" class="num exp ${status === 'expired' ? 'expired' : ''}">${fmtDate(rx.expDate)}</td>
 <td data-label="IVs given" class="num">${rx.usedUnknown ? (rx.visitCount ? `About ${Number(rx.visitCount)}${qty ? ` of ${qty}` : ''} given <span class="muted small">counted from eCW visits</span>` : '<span class="muted" title="The eCW notes have no treatment number">Not recorded in eCW</span>' + (qty ? ` <span class="muted small">(total ${qty})</span>` : '')) : `${qty ? `${used} of ${qty}` : `${used} given`}${rx.usedAsOf ? ` <span class="muted small">as of ${fmtDate(rx.usedAsOf)}</span>` : ''}`}</td>
@@ -163,7 +163,7 @@ ${d.rx ? `<div class="small muted">Rx ${fmtDate(d.rx.prescribedDate)} – ${fmtD
 ${d.warning ? `<div class="warnline">⚠ ${esc(d.warning)}</div>` : ''}
 ${appt.notes ? `<div class="small">${esc(appt.notes)}</div>` : ''}
 <div class="acts no-print">
-${d.rx?.notes?.length ? `<a href="/rx/note?id=${encodeURIComponent(d.rx.id)}&amp;n=0" target="_blank" rel="noopener">eCW ${d.rx.notes[0].kind === 'fu' ? 'F/U order' : 'note'} (PDF)</a>` : ''}
+${d.rx?.notes?.length ? `<a href="/rx/note?id=${encodeURIComponent(d.rx.id)}&amp;n=0" target="_blank" rel="noopener">eCW ${{ fu: 'F/U order', tel: 'Tel/Web order' }[d.rx.notes[0].kind] ?? 'note'} (PDF)</a>` : ''}
 ${info ? '' : `<form class="inline" method="post" action="/appt/${given ? 'ungiven' : 'given'}">${hidden}<button class="link" type="submit">${given ? 'Undo given' : 'Mark as given'}</button></form>`}
 <form class="inline" method="post" action="/appt/delete" data-confirm="Remove this appointment?">${hidden}<button class="link danger" type="submit">Remove</button></form>
 </div>
@@ -224,20 +224,23 @@ ${errorBox(errors)}
 
 const GROUP_CLASS = { Vitals: 'g-vit', IV: 'g-iv', NAD: 'g-nad', 'Pushes/Piggybacks': 'g-push', Glut: 'g-glut', 'Final Pull': 'g-pull' };
 
-function logCell(row, f, first) {
+function logCell(row, f, first, initials) {
   const label = f.group ? `${f.group}: ${f.label}` : f.label;
-  const value = row.log[f.key] ?? (f.key === 'visitType' ? row.ivName : '');
+  const value = row.log[f.key] ?? '';
   const attrs = `data-log="${f.key}" data-saved="${esc(value)}" aria-label="${esc(`${label}, ${row.patientName}`)}" autocomplete="off"`;
-  const input = f.type === 'time'
+  const list = f.options === 'initials' ? initials : f.options;
+  const input = list
+    ? `<select ${attrs}><option value=""></option>${[...new Set([...list, value].filter(Boolean))].map((o) => `<option${o === value ? ' selected' : ''}>${esc(o)}</option>`).join('')}<option value="__other">Other…</option></select>`
+    : f.type === 'time'
     ? `<input type="time" value="${esc(value)}" ${attrs}><button type="button" class="now no-print" data-now tabindex="-1">Now</button>`
-    : ['vitals', 'pushNotes', 'notes'].includes(f.key)
+    : ['pushNotes', 'notes'].includes(f.key)
       ? `<textarea rows="1" ${attrs}>${esc(value)}</textarea>`
-      : `<input type="text" value="${esc(value)}" ${f.mode ? `inputmode="${f.mode}"` : ''} ${attrs}>`;
+      : `<input type="text" value="${esc(value)}" ${f.bp ? 'data-bp placeholder="120/80"' : ''} ${attrs}>`;
   return `<td class="${GROUP_CLASS[f.group] ?? ''}${first ? ' start' : ''} f-${f.key}" data-label="${esc(label)}">${input}</td>`;
 }
 
-export function logPage({ date, today, rows }) {
-  const [visitType, ...rest] = LOG_FIELDS;
+export function logPage({ date, today, rows, initials = [] }) {
+  const rest = LOG_FIELDS;
   const groups = [];
   for (const f of rest) {
     if (f.group && groups.at(-1)?.name === f.group) groups.at(-1).span++;
@@ -251,11 +254,12 @@ export function logPage({ date, today, rows }) {
     column = section;
     return `${head}<tr data-row="${esc(r.id)}">
 <td class="n">${i + 1}</td><td class="patient">${displayName(r.patientName)}</td><td class="num" data-label="Appt time">${fmtTime(r.time)}</td>
-${logCell(r, visitType)}${rest.map((f) => logCell(r, f, starts.has(f.key))).join('')}</tr>`;
+<td data-label="Visit type">${esc(r.ivName)}</td>${rest.map((f) => logCell(r, f, starts.has(f.key), initials)).join('')}</tr>`;
   }).join('\n');
   return `<div class="bar">
   <h2>${esc(fmtLongDate(date))}${date === today ? ' <span class="muted small">Today</span>' : ''}</h2>
   <span class="grow"></span>
+  <button type="button" id="log-undo" class="no-print" hidden>Undo</button>
   <span id="log-status" class="small muted no-print" role="status">Saves as you type</span>
   ${dateNav('/log', date, today)}
 </div>

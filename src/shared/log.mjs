@@ -1,23 +1,27 @@
 // The IV treatment log: what staff write down while giving each IV. Same columns as their sheet.
+// Patient, time and visit type come from eCW and cannot be changed here.
 // It is typed by people and kept only here; nothing is ever sent to eCW.
 import { norm } from './logic.mjs';
 
 const time = (v) => !v || /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 const short = (n) => (v) => v.length <= n;
 
+// Choices offered in the dropdowns. Anything else can still be entered with "Other...".
+const range = (from, to, step, digits = 0) => Array.from({ length: Math.round((to - from) / step) + 1 }, (_, i) => (from + i * step).toFixed(digits));
+const LOCATIONS = ['R AC', 'L AC', 'R forearm', 'L forearm', 'R hand', 'L hand', 'R wrist', 'L wrist', 'R upper arm', 'L upper arm', 'Port', 'PICC'];
+
 export const LOG_FIELDS = [
-  { key: 'visitType', group: '', label: 'Visit Type', ok: short(60) },
-  { key: 'vitals', group: 'Vitals', label: 'Values', ok: short(200) },
-  { key: 'ivLocation', group: 'IV', label: 'Location', ok: short(100) },
+  { key: 'vitals', group: 'Vitals', label: 'Values', mode: 'numeric', bp: true, ok: short(200) },
+  { key: 'ivLocation', group: 'IV', label: 'Location', options: LOCATIONS, ok: short(100) },
   { key: 'ivStart', group: 'IV', label: 'Start Time', type: 'time', ok: time },
-  { key: 'ivInitials', group: 'IV', label: 'Initials', ok: short(10) },
-  { key: 'nadMg', group: 'NAD', label: 'mg', mode: 'decimal', ok: short(20) },
-  { key: 'pushCount', group: 'Pushes/Piggybacks', label: '#', mode: 'decimal', ok: short(20) },
+  { key: 'ivInitials', group: 'IV', label: 'Initials', options: 'initials', ok: short(10) },
+  { key: 'nadMg', group: 'NAD', label: 'mg', options: range(50, 250, 50), ok: short(20) },
+  { key: 'pushCount', group: 'Pushes/Piggybacks', label: '#', options: range(0, 10, 1), ok: short(20) },
   { key: 'pushNotes', group: 'Pushes/Piggybacks', label: 'Exception Notes', ok: short(500) },
-  { key: 'glutGrams', group: 'Glut', label: 'Grams', mode: 'decimal', ok: short(20) },
+  { key: 'glutGrams', group: 'Glut', label: 'Grams', options: ['No GSH', ...range(0.2, 2, 0.2, 1)], ok: short(20) },
   { key: 'glutStart', group: 'Glut', label: 'Start Time', type: 'time', ok: time },
   { key: 'pullTime', group: 'Final Pull', label: 'Pull Time', type: 'time', ok: time },
-  { key: 'pullInitials', group: 'Final Pull', label: 'Initials', ok: short(10) },
+  { key: 'pullInitials', group: 'Final Pull', label: 'Initials', options: 'initials', ok: short(10) },
   { key: 'notes', group: '', label: 'Notes', ok: short(1000) },
 ];
 
@@ -39,10 +43,18 @@ export function logRows(date, appointments, logs) {
   return [...rows, ...left];
 }
 
+/** Initials used in the log lately, most used first, for the dropdowns. */
+export function usedInitials(logs, since) {
+  const count = new Map();
+  for (const l of logs) if (l.date >= since) for (const k of ['ivInitials', 'pullInitials']) if (l[k]) count.set(l[k], (count.get(l[k]) || 0) + 1);
+  return [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([v]) => v).slice(0, 25);
+}
+
 /** Checks one typed value. Returns { value } or { error }. */
 export function parseLogValue(key, raw) {
   const field = LOG_FIELDS.find((f) => f.key === key);
   if (!field) return { error: 'Unknown field.' };
-  const value = String(raw ?? '').trim();
+  let value = String(raw ?? '').trim();
+  if (field.options === 'initials') value = value.toUpperCase();
   return field.ok(value) ? { value } : { error: field.type === 'time' ? 'Enter a time.' : 'Too long.' };
 }

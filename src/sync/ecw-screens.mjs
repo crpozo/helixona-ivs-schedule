@@ -13,7 +13,7 @@ import { fmtDate } from '../shared/logic.mjs';
 import { EcwError } from './ecw.mjs';
 import { copyVisibleNote, orderHtml, pdfMaker } from './note-pdf.mjs';
 import {
-  isAdministeredStatus, isCancelledStatus, isGivenStatus, isIvResource, isProviderVisit, noteMatch, noteHeader, parseIvNote, parseIvOrders, stableId, time12To24, usDateToIso,
+  isAdministeredStatus, isCancelledStatus, isGivenStatus, isIvResource, isIvReason, isPhoneVisit, isProviderVisit, noteMatch, noteHeader, parseIvNote, parseIvOrders, stableId, time12To24, usDateToIso,
 } from './ecw-parse.mjs';
 
 export const SCREENS_MAPPED = true;
@@ -166,6 +166,7 @@ const readRows = (page, selector) =>
 
 async function closePatientWindows(page) {
   for (const sel of [
+    `${PHONE}Btn26`, // "Cancel" in a telephone/web encounter
     '#encounterPreviewApp button.close',
     '[id^="patientEncounter"] #Encounter-lookupBtn1',
     '#patient-hubBtn1',
@@ -177,17 +178,28 @@ async function closePatientWindows(page) {
   return !(await page.locator('#phub_dialog').isVisible().catch(() => false));
 }
 
+const PHONE = '#JellyBeanT-Telephone-Encounter-DetailView'; // telephone/web encounter window
 const ENC_ROWS = '#enc-modal .encounter-table-container tr'; // NOT tr.fontcss: that class is only on today's and future visits
 // Recent notes often lack the prescription dates, so look further back for the IV the patient is
 // here for today, and spend less time on their other IVs.
 const MAX_NOTES_TODAYS_IV = 8;
-// These two are doubled when loading past days, which has more time per patient.
+// Doubled on a full read (see FIRST_READ_DAYS).
 const MAX_NOTES_OTHER_IV = 2;
 // IVs the patient is not here for today and has not had for this long are skipped: prescriptions
 // run about 140 days, so theirs has expired, and reading them all does not fit in the time limit.
 const RECENT_DAYS = 180;
+// The first time a patient is read, and when loading past days, the whole last year is read, so
+// that prescriptions that ran out months ago are on file too. Later mornings only need what is new.
+const FIRST_READ_DAYS = 365;
 // Provider visits opened per patient to look for started or renewed prescriptions.
 const MAX_PROVIDER_NOTES = 3;
+const MAX_PROVIDER_NOTES_FIRST = 8;
+// Telephone and web encounters with orders in them. Their "Reason" says so ("IV Script 12.01.26",
+// "IVRx Only"); most others are questions and messages, so only a couple of those are opened, and
+// only on a full read.
+const MAX_PHONE_ORDERS = 4;
+const MAX_PHONE_ORDERS_FIRST = 10;
+const MAX_PHONE_OTHER_FIRST = 2;
 
 /** Opens Hub -> Encounters for a row of Office Visits. Returns its rows, newest first. */
 async function openEncounters(page, rowIndex, at) {
@@ -205,6 +217,28 @@ async function openEncounters(page, rowIndex, at) {
   // First page: the 200 most recent visits. Data rows have 20 cells.
   return page.locator(ENC_ROWS).evaluateAll((trs) =>
     trs.map((tr) => [...tr.children].filter((c) => c.tagName === 'TD').map((td) => td.innerText.trim())));
+}
+
+/**
+ * Telephone and web encounters: "View" opens the encounter itself, an editable window. The order is
+ * in its "Virtual Visit" tab. Only that tab and "Cancel" are ever pressed there, never "Save".
+ */
+async function withPhoneNote(page, dom, use) {
+  const box = page.locator(ENC_ROWS).nth(dom).locator('td').first().locator('input');
+  await box.click();
+  await page.locator('#enc-modal #Encounter-lookupBtn5').click(); // "View"
+  const tab = page.locator(`${PHONE}Link2`); // "Virtual Visit"
+  await tab.waitFor({ timeout: 30_000 });
+  await page.waitForTimeout(Math.min(answerMs, 1500));
+  await tab.click();
+  const content = page.locator('#telEncSummary');
+  await content.waitFor({ timeout: 20_000 });
+  await steady(page, '#telEncSummary', 900);
+  const result = await use(content);
+  await page.locator(`${PHONE}Btn26`).click(); // "Cancel" ("Close" once addressed)
+  await tab.waitFor({ state: 'hidden', timeout: 20_000 });
+  await box.click();
+  return result;
 }
 
 /** Opens one visit's note with "View", hands its element to `use`, and closes it again. */
@@ -256,7 +290,7 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
   const found = [];
   const isToday = (key) => todaysIvs.includes(key);
   for (const key of todaysIvs) if (!byIv.has(key)) problem('todays-iv:never-given-before');
-  const wanted = [...byIv].filter(([key, visits]) => isToday(key) || visits[0].date >= addDays(today, -RECENT_DAYS));
+  const wanted = [...byIv].filter(([key, visits]) => isToday(key) || visits[0].date >= addDays(today, deep ? -FIRST_READ_DAYS : -RECENT_DAYS));
   for (const [key, visits] of wanted) {
     // The newest note that has prescription dates gives the prescription. The treatment number is
     // typed by hand and often missing, so take it from the newest note of that same prescription
@@ -299,15 +333,26 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
   // Orders in the provider's own notes. These start or renew a prescription, and the IV notes can
   // keep showing the old dates for a while. Past, non-pending visits only, newest first.
   at('provider-notes');
-  const providerVisits = rows.map((cells, dom) => ({ cells, dom, date: cells.length === 20 ? usDateToIso(cells[ENC.date]) : '' }))
-    .filter((v) => v.date && v.date <= today && v.date >= addDays(today, -RECENT_DAYS) && isProviderVisit(v.cells[ENC.type])
+  const since = addDays(today, deep ? -FIRST_READ_DAYS : -RECENT_DAYS);
+  const pastVisits = rows.map((cells, dom) => ({ cells, dom, date: cells.length === 20 ? usDateToIso(cells[ENC.date]) : '' }))
+    .filter((v) => v.date && v.date <= today && v.date >= since
       && !isIvResource(v.cells[ENC.resource]) && !isCancelledStatus(v.cells[ENC.status]) && !/^PEN$/i.test(v.cells[ENC.status]));
+  const phone = pastVisits.filter((v) => isPhoneVisit(v.cells[ENC.type])).map((v) => ({ ...v, phone: true }));
+  const aboutIv = (v) => isIvReason(v.cells.slice(ENC.resource + 1).join(' '));
+  const toOpen = [
+    ...pastVisits.filter((v) => isProviderVisit(v.cells[ENC.type])).slice(0, deep ? MAX_PROVIDER_NOTES_FIRST : MAX_PROVIDER_NOTES),
+    ...phone.filter(aboutIv).slice(0, deep ? MAX_PHONE_ORDERS_FIRST : MAX_PHONE_ORDERS),
+    ...phone.filter((v) => !aboutIv(v)).slice(0, deep ? MAX_PHONE_OTHER_FIRST : 0),
+  ].sort((a, b) => a.dom - b.dom); // newest first
   const seenOrders = new Set();
-  for (const v of providerVisits.slice(0, MAX_PROVIDER_NOTES * (deep ? 2 : 1))) {
-    const { header, orders, match } = await withNote(page, v.dom, async (content) => {
+  for (const v of toOpen) {
+    const read = async (content) => {
       const text = await content.innerText();
       return { header: noteHeader(text), orders: parseIvOrders(text), match: noteMatch(patientName, text) };
-    });
+    };
+    if (v.phone) at('phone-notes');
+    const { header, orders, match } = await (v.phone ? withPhoneNote : withNote)(page, v.dom, read);
+    at('provider-notes');
     if (match !== 'same') { at(`wrong-patient:${match}`); throw new Error('note is not for this patient'); }
     for (const [i, o] of orders.entries()) {
       const id = stableId(header.accountNumber || patientName, o.ivName, o.prescribedDate, ...(o.nameFrom === 'none' ? [i] : []));
@@ -317,7 +362,7 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
       if (savePdf) {
         try {
           // Only the order itself is kept, not the rest of the provider's note.
-          copies.push({ key: await savePdf(id, o.text, v.date, 'fu'), date: v.date, kind: 'fu' });
+          copies.push({ key: await savePdf(id, o.text, v.date, v.phone ? 'tel' : 'fu'), date: v.date, kind: v.phone ? 'tel' : 'fu' });
         } catch { problem('pdf-not-saved'); }
       }
       const known = found.find((f) => f.ecwId === id
@@ -346,11 +391,12 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
  * `only`: one IV column (1-3), so three runs can share the day; by default all of them.
  * `daysBack`: use an earlier day's schedule to find patients. `known`: patients (normalised names)
  * read recently, so not opened again.
+ * `history`: patients whose whole last year is already on file; the others get a full read.
  * `saveNote(key, pdf)`: where to keep PDF copies of the notes the prescriptions were read from.
  * Each appointment carries `rxRead`: whether that patient's prescriptions could be read, so the
  * site never presents "could not read" as "has no prescription".
  */
-export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTimeoutMs = 20_000, only, saveNote, daysBack = 0, known = new Set() } = {}) {
+export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTimeoutMs = 20_000, only, saveNote, daysBack = 0, known = new Set(), history = new Set() } = {}) {
   const day = addDays(today, -daysBack); // whose schedule; prescriptions are always read as of today
   const openDay = async () => {
     await openOfficeVisits(page);
@@ -364,6 +410,7 @@ export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTim
   const problems = {}; // step name -> count; step names only, never anything from the screen
   const problem = (step) => { problems[step] = (problems[step] || 0) + 1; };
   const seenIds = new Map();
+  const deepRead = new Set();
 
   await openDay();
   // The whole day's schedule first: it is quick, and the sheet needs it even if time runs out.
@@ -388,8 +435,8 @@ export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTim
   const pdf = saveNote ? await pdfMaker(page.context().browser()) : null;
   const savePdf = pdf && (async (ecwId, content, date, kind) => {
     const key = `notes/${ecwId}/${date}${kind ? `-${kind}` : ''}.pdf`;
-    const html = kind === 'fu' ? orderHtml(content) : content;
-    await saveNote(key, await pdf.make(html, { part: kind === 'fu' ? 'IV order in the provider’s note' : 'note', visitDate: fmtDate(date), capturedAt: fmtDate(today) }));
+    const html = kind ? orderHtml(content) : content;
+    await saveNote(key, await pdf.make(html, { part: kind === 'tel' ? 'IV order in the telephone/web encounter' : kind ? 'IV order in the provider’s note' : 'note', visitDate: fmtDate(date), capturedAt: fmtDate(today) }));
     return key;
   });
   const mine = appointments.filter((a) => !only || a.column === only);
@@ -410,7 +457,9 @@ export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTim
       if (at < 0) throw new Error('row moved');
       const todaysIvs = [...new Set(appointments
         .filter((a) => a.patientName === patientName && !isNonInfusion(a.ivName)).map((a) => squash(a.ivName)))];
-      const found = await readPatientPrescriptions(page, at, patientName, today, todaysIvs, (s) => { step = s; }, problem, savePdf, daysBack > 0);
+      const deep = daysBack > 0 || !history.has(norm(patientName));
+      const found = await readPatientPrescriptions(page, at, patientName, today, todaysIvs, (s) => { step = s; }, problem, savePdf, deep);
+      if (deep) deepRead.add(squash(patientName));
       prescriptions.push(...found);
       outcome.set(squash(patientName), true);
       if (!found.length) problem('read-but-no-prescription');
@@ -428,6 +477,7 @@ export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTim
     const o = outcome.get(squash(a.patientName));
     a.rxRead = o === undefined ? null : Boolean(o);
     a.justRead = o === true;
+    a.fullRead = deepRead.has(squash(a.patientName));
   }
   return {
     prescriptions, appointments: mine, problems, covered: { date: day, columns: only ? [only] : IV_RESOURCES.map((x) => x.column) },

@@ -24,8 +24,10 @@ export async function runSync({ store, fetch = fetchEcwData, credentials, column
     // Going through past days is for finding patients the site does not have yet, so anyone read in
     // the last week (or since `readSince`, to read everyone again once) is skipped. The morning run always reads everyone on the day's schedule.
     const weekAgo = new Date(Date.now() - 7 * 86400e3).toISOString();
-    const known = new Set(daysBack ? (await store.list('appt')).filter((a) => a.rxReadAt > (readSince || weekAgo)).map((a) => norm(a.patientName)) : []);
-    const data = await fetch({ credentials, today: todayPT(), only: column, saveNote, daysBack, known });
+    const appts = await store.list('appt');
+    const history = new Set(appts.filter((a) => a.fullRead).map((a) => norm(a.patientName)));
+    const known = new Set(daysBack ? appts.filter((a) => a.rxReadAt > (readSince || weekAgo)).map((a) => norm(a.patientName)) : []);
+    const data = await fetch({ credentials, today: todayPT(), only: column, saveNote, daysBack, known, history });
     const result = { ...await applySync(store, data), unreadPatients: data.unreadPatients ?? 0, problems: data.problems ?? {} };
     // Re-reading a past day is a manual repair; it must not pass for this morning's sync.
     if (!daysBack) await store.put('meta', { id, at: startedAt, ok: true, result });
