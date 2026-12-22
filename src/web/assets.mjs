@@ -154,7 +154,7 @@ table.log .unsaved{border-color:var(--bad)!important;background:var(--badbg)!imp
  table.log td.patient{grid-column:1/-1;position:static;font-size:17px;white-space:normal}
  table.log td.f-vitals,table.log td.f-pushNotes,table.log td.f-notes,table.log td.valid{grid-column:1/-1}
  table.log td[data-label]::before{content:attr(data-label);display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
- table.log td input,table.log td textarea,table.log td select{border-color:var(--edge);background:var(--field);min-width:0!important;padding:10px}
+ table.log td input,table.log td textarea,table.log td select{border-color:var(--edge);background:var(--field);min-width:0!important;min-height:44px;padding:10px}
  table.log .now{top:auto;bottom:5px;transform:none;padding:6px 12px}
 }
 @media print{
