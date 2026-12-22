@@ -196,7 +196,7 @@ table.log .unsaved{border-color:var(--bad)!important;background:var(--badbg)!imp
  table.log .light{width:8px;height:8px}
  table.log tr.is-red td{background:none}
  table.log ::placeholder{color:transparent}
- table.log td input,table.log td textarea,table.log td select{min-width:0!important;padding:0;border:0;color:#000;font-size:8pt}
+ table.log td input,table.log td textarea,table.log td select{min-width:0!important;padding:0 0 0 .7mm;border:0;border-radius:0;color:#000;font-size:8pt}
  table.log td select{appearance:none;white-space:normal;overflow-wrap:anywhere}
  table.log td.f-ivInitials select,table.log td.f-pullInitials select{font-size:6.5pt}
  table.log td:has(input[type=time]){min-width:0}
