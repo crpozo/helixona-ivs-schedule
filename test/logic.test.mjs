@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canonIv, sameIv, isNonInfusion, describeAppt, fmtDate, fmtTime, isIsoDate, matchRx, parseRx, rxStatus, todayPT } from '../src/shared/logic.mjs';
+import { canonIv, sameIv, isNonInfusion, describeAppt, fmtDate, fmtTime, isIsoDate, matchRx, mergeSameOrders, parseRx, rxStatus, todayPT } from '../src/shared/logic.mjs';
 
 const rx = (o = {}) => ({ id: 'r', patientName: 'Pat One', ivName: 'Mito Boost', prescribedDate: '2026-02-23', expDate: '2026-07-13', quantity: 10, used: 3, ...o });
 
@@ -82,7 +82,15 @@ test('a renewal in a follow-up note clears the expired flag; an unnamed one is o
 });
 
 test('IV names written differently are the same IV', () => {
-  const pairs = { 'Modified Mito Boost Rx': 'Mito Boost', MitoBoost: 'Mito Boost', 'Mini Mito Boost': 'Mini Mito Boost', 'Foundational Flow 25g': 'Flow 25', 'Essential Amino Acid': 'Ess Amino', 'Mast Cell IV': 'MastC', Hydration: 'Hydration', 'Mega C 75 g': 'MegaC 75g' };
+  const pairs = { 'Modified Mito Boost Rx': 'Mito Boost', MitoBoost: 'Mito Boost', 'Mini Mito Boost': 'Mini MB', 'Core Rest': 'Core Restore', 'Dtx Prime': 'Detox Prime', 'Foundational Flow Titrate (5g - 25g)': 'Flow 5-25', 'Foundational Flow 25g': 'Flow 25', 'Essential Amino Acid': 'Ess Amino', 'Mast Cell IV': 'MastC', Hydration: 'Hydration', 'Mega C 75 g': 'MegaC 75g' };
   for (const [a, b] of Object.entries(pairs)) assert.equal(canonIv(a), b);
   assert.ok(sameIv('Flow 15', 'Foundational Flow') && !sameIv('Flow 15', 'Flow 25') && !sameIv('Mini MB', 'Mito Boost'));
+  assert.ok(sameIv('Flow 20', 'Flow 5-25') && sameIv('Flow 5-25', 'Flow 5-25') && !sameIv('Flow 50', 'Flow 5-25'));
+});
+
+test('one order read from two notes is listed once, with its number and both PDFs', () => {
+  const a = rx({ id: 'a', source: 'ecw', used: 0, usedUnknown: true, notes: [{ key: 'fu' }] });
+  const b = rx({ id: 'b', source: 'ecw', used: 9, notes: [{ key: 'iv' }] });
+  const out = mergeSameOrders([a, b, rx({ id: 'c', source: 'ecw', expDate: '2030-01-01' })]);
+  assert.deepEqual(out.map((r) => [r.id, r.used, r.notes?.length ?? 0]), [['b', 9, 2], ['c', rx().used, 0]]);
 });

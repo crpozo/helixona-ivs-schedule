@@ -74,7 +74,7 @@ export function rxListPage({ prescriptions, today }) {
     const search = esc(norm(`${rx.patientName} ${rx.ivName} ${rx.prescriber} ${STATUS_LABEL[status]}`));
     return `<tr class="${first ? 'first' : ''}" data-search="${search}">
 <td class="patient">${displayName(rx.patientName)}</td>
-<td data-label="IV Rx"><span>${esc(rx.ivName)}${rx.nameFrom === 'contents' ? ' <span class="muted small">name blank in F/U note; contains NAD</span>' : ''}</span></td>
+<td data-label="IV Rx"><span>${esc(rx.ivName)}${rx.nameFrom === 'contents' ? ' <span class="muted small">name blank in F/U note; taken from its contents</span>' : ''}</span></td>
 <td data-label="Prescribed" class="num">${fmtDate(rx.prescribedDate)}</td>
 <td data-label="Expires" class="num exp ${status === 'expired' ? 'expired' : ''}">${fmtDate(rx.expDate)}</td>
 <td data-label="IVs given" class="num">${rx.usedUnknown ? (rx.visitCount ? `About ${Number(rx.visitCount)}${qty ? ` of ${qty}` : ''} given <span class="muted small">counted from eCW visits</span>` : '<span class="muted" title="The eCW notes have no treatment number">Not recorded in eCW</span>' + (qty ? ` <span class="muted small">(total ${qty})</span>` : '')) : `${qty ? `${used} of ${qty}` : `${used} given`}${rx.usedAsOf ? ` <span class="muted small">as of ${fmtDate(rx.usedAsOf)}</span>` : ''}`}</td>

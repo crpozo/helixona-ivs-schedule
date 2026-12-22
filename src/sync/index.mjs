@@ -15,16 +15,16 @@ async function loadCredentials() {
   return JSON.parse(out.SecretString || '{}');
 }
 
-export async function runSync({ store, fetch = fetchEcwData, credentials, column, daysBack = 0, saveNote = putNote } = {}) {
+export async function runSync({ store, fetch = fetchEcwData, credentials, column, daysBack = 0, readSince = '', saveNote = putNote } = {}) {
   const id = column ? `lastSync-${column}` : 'lastSync';
   store ??= await getStore();
   const startedAt = new Date().toISOString();
   try {
     credentials ??= await loadCredentials();
     // Going through past days is for finding patients the site does not have yet, so anyone read in
-    // the last week is skipped. The morning run always reads everyone on the day's schedule.
+    // the last week (or since `readSince`, to read everyone again once) is skipped. The morning run always reads everyone on the day's schedule.
     const weekAgo = new Date(Date.now() - 7 * 86400e3).toISOString();
-    const known = new Set(daysBack ? (await store.list('appt')).filter((a) => a.rxReadAt > weekAgo).map((a) => norm(a.patientName)) : []);
+    const known = new Set(daysBack ? (await store.list('appt')).filter((a) => a.rxReadAt > (readSince || weekAgo)).map((a) => norm(a.patientName)) : []);
     const data = await fetch({ credentials, today: todayPT(), only: column, saveNote, daysBack, known });
     const result = { ...await applySync(store, data), unreadPatients: data.unreadPatients ?? 0, problems: data.problems ?? {} };
     // Re-reading a past day is a manual repair; it must not pass for this morning's sync.
@@ -52,7 +52,7 @@ export const handler = async (event = {}) => {
   const column = IV_COLUMNS.includes(Number(event.column)) ? Number(event.column) : undefined;
   // Sign in one after another rather than all at the same instant.
   if (column > 1) await new Promise((r) => setTimeout(r, (column - 1) * 20_000));
-  const out = await runSync({ column, daysBack: Math.min(Math.max(Number.parseInt(event.daysBack, 10) || 0, 0), 120) });
+  const out = await runSync({ column, daysBack: Math.min(Math.max(Number.parseInt(event.daysBack, 10) || 0, 0), 120), readSince: /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(event.readSince) ? event.readSince : '' });
   console.log(JSON.stringify({ msg: 'sync complete', ...out }));
   return out;
 };

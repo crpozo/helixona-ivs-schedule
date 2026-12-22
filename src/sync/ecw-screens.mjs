@@ -8,7 +8,7 @@
 //   - read only: never type into or click anything that edits (Room field, patient-name links,
 //     calendar appointments, "View Orders" - opening that window makes eCW save by itself);
 //   - never log URLs (eCW puts patient details in some of them) or anything read from a screen.
-import { addDays, canonIv, isNonInfusion, norm } from '../shared/logic.mjs';
+import { addDays, canonIv, isNonInfusion, norm, sameIv } from '../shared/logic.mjs';
 import { fmtDate } from '../shared/logic.mjs';
 import { EcwError } from './ecw.mjs';
 import { copyVisibleNote, orderHtml, pdfMaker } from './note-pdf.mjs';
@@ -181,6 +181,7 @@ const ENC_ROWS = '#enc-modal .encounter-table-container tr'; // NOT tr.fontcss: 
 // Recent notes often lack the prescription dates, so look further back for the IV the patient is
 // here for today, and spend less time on their other IVs.
 const MAX_NOTES_TODAYS_IV = 8;
+// These two are doubled when loading past days, which has more time per patient.
 const MAX_NOTES_OTHER_IV = 2;
 // IVs the patient is not here for today and has not had for this long are skipped: prescriptions
 // run about 140 days, so theirs has expired, and reading them all does not fit in the time limit.
@@ -224,7 +225,7 @@ async function withNote(page, dom, use) {
 }
 
 /** Reads a patient's IV prescriptions, starting from their row of Office Visits. */
-async function readPatientPrescriptions(page, rowIndex, patientName, today, todaysIvs, at, problem, savePdf) {
+async function readPatientPrescriptions(page, rowIndex, patientName, today, todaysIvs, at, problem, savePdf, deep = false) {
   const rows = await openEncounters(page, rowIndex, at);
   const byIv = new Map();
   rows.forEach((cells, dom) => {
@@ -262,7 +263,7 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
     let rx = null;
     let number = null;
     const sources = []; // the notes this prescription was read from
-    for (const visit of visits.slice(0, isToday(key) ? MAX_NOTES_TODAYS_IV : MAX_NOTES_OTHER_IV)) {
+    for (const visit of visits.slice(0, isToday(key) ? MAX_NOTES_TODAYS_IV : MAX_NOTES_OTHER_IV * (deep ? 2 : 1))) {
       const note = await viewNote(visit.dom);
       if (!note) continue;
       if (!rx) { rx = { ...note, type: visit.type, date: visit.date }; sources.push({ html: note.html, date: visit.date }); }
@@ -301,7 +302,7 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
     .filter((v) => v.date && v.date <= today && v.date >= addDays(today, -RECENT_DAYS) && isProviderVisit(v.cells[ENC.type])
       && !isIvResource(v.cells[ENC.resource]) && !isCancelledStatus(v.cells[ENC.status]) && !/^PEN$/i.test(v.cells[ENC.status]));
   const seenOrders = new Set();
-  for (const v of providerVisits.slice(0, MAX_PROVIDER_NOTES)) {
+  for (const v of providerVisits.slice(0, MAX_PROVIDER_NOTES * (deep ? 2 : 1))) {
     const { header, orders } = await withNote(page, v.dom, async (content) => {
       const text = await content.innerText();
       return { header: noteHeader(text), orders: parseIvOrders(text) };
@@ -319,14 +320,15 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
           copies.push({ key: await savePdf(id, o.text, v.date, 'fu'), date: v.date, kind: 'fu' });
         } catch { problem('pdf-not-saved'); }
       }
-      const known = found.find((f) => f.ecwId === id);
+      const known = found.find((f) => f.ecwId === id
+        || (o.nameFrom !== 'none' && f.prescribedDate === o.prescribedDate && norm(canonIv(f.ivName)) === norm(o.ivName)));
       if (known) { // already read from an IV note: the provider's order decides the end date
         known.expDate = o.expDate;
         known.prescriber ||= v.cells[ENC.provider];
         known.notes.push(...copies);
         continue;
       }
-      const given = [...byIv.values()].flat().filter((x) => x.administered && x.date >= o.prescribedDate && canonIv(x.type) === o.ivName);
+      const given = [...byIv.values()].flat().filter((x) => x.administered && x.date >= o.prescribedDate && sameIv(x.type, o.ivName));
       found.push({
         ecwId: id, notes: copies, patientName, ivName: o.ivName, nameFrom: o.nameFrom,
         prescribedDate: o.prescribedDate, expDate: o.expDate, prescriber: v.cells[ENC.provider],
@@ -408,7 +410,7 @@ export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTim
       if (at < 0) throw new Error('row moved');
       const todaysIvs = [...new Set(appointments
         .filter((a) => a.patientName === patientName && !isNonInfusion(a.ivName)).map((a) => squash(a.ivName)))];
-      const found = await readPatientPrescriptions(page, at, patientName, today, todaysIvs, (s) => { step = s; }, problem, savePdf);
+      const found = await readPatientPrescriptions(page, at, patientName, today, todaysIvs, (s) => { step = s; }, problem, savePdf, daysBack > 0);
       prescriptions.push(...found);
       outcome.set(squash(patientName), true);
       if (!found.length) problem('read-but-no-prescription');

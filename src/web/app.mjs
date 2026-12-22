@@ -1,6 +1,6 @@
 // Request routing. Input/outputs use the Lambda Function URL (payload v2) shapes.
 import { getStore, newId } from '../shared/store.mjs';
-import { combineSyncs, describeAppt, isIsoDate, parseAppt, parseRx, todayPT } from '../shared/logic.mjs';
+import { mergeSameOrders, combineSyncs, describeAppt, isIsoDate, parseAppt, parseRx, todayPT } from '../shared/logic.mjs';
 import { getNote } from '../shared/notes.mjs';
 import { CSS, JS } from './assets.mjs';
 import * as auth from './auth.mjs';
@@ -81,13 +81,14 @@ export async function handle(event) {
   }
 
   const store = await getStore();
+  const listRx = async () => mergeSameOrders(await store.list('rx'));
   const today = todayPT();
   const page = async (title, active, body, status = 200) =>
     html(views.layout({ title, active, user, lastSync: combineSyncs(await store.list('meta')), body }), status);
 
   // ---- prescriptions ----
   if (method === 'GET' && path === '/') {
-    return page('Prescriptions', 'rx', views.rxListPage({ prescriptions: await store.list('rx'), today }));
+    return page('Prescriptions', 'rx', views.rxListPage({ prescriptions: await listRx(), today }));
   }
   if (method === 'GET' && path === '/rx/note') {
     // PDF copy of the eCW note a prescription was read from. Only keys stored on the record are served.
@@ -131,7 +132,7 @@ export async function handle(event) {
   // ---- daily schedule ----
   if (method === 'GET' && path === '/day') {
     const date = isIsoDate(query.date) ? query.date : today;
-    const [appointments, prescriptions] = await Promise.all([store.list('appt'), store.list('rx')]);
+    const [appointments, prescriptions] = await Promise.all([store.list('appt'), listRx()]);
     return page('Daily schedule', 'day', views.dayPage({ date, today, appointments, prescriptions }));
   }
   if (method === 'POST' && path === '/appt') {
@@ -139,7 +140,7 @@ export async function handle(event) {
     const { appt, errors } = parseAppt(form);
     if (errors.length) {
       const date = isIsoDate(form.date) ? form.date : today;
-      const [appointments, prescriptions] = await Promise.all([store.list('appt'), store.list('rx')]);
+      const [appointments, prescriptions] = await Promise.all([store.list('appt'), listRx()]);
       return page('Daily schedule', 'day', views.dayPage({ date, today, appointments, prescriptions, errors, draft: appt }), 400);
     }
     const id = newId();
@@ -155,7 +156,7 @@ export async function handle(event) {
       await store.remove('appt', id);
     } else if (path === '/appt/given' && appt.status !== 'given') {
       // Count this IV against the prescription it was given under.
-      const { rx } = describeAppt(appt, await store.list('rx'));
+      const { rx } = describeAppt(appt, await listRx());
       if (rx) await store.put('rx', { ...rx, used: (Number(rx.used) || 0) + 1 });
       await store.put('appt', { ...appt, status: 'given', countedRxId: rx?.id });
     } else if (path === '/appt/ungiven' && appt.status === 'given') {

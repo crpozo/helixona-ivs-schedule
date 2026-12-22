@@ -62,7 +62,7 @@ test('screen capture masks every name, number and typed value', { skip: !chromiu
 // ---- eCW screen steps ---------------------------------------------------------
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { isIvResource, parseIvNote, samePatient, time12To24, usDateToIso } from '../src/sync/ecw-parse.mjs';
+import { isIvResource, parseIvNote, parseIvOrders, samePatient, time12To24, usDateToIso } from '../src/sync/ecw-parse.mjs';
 import { readAll } from '../src/sync/ecw-screens.mjs';
 import { todayPT } from '../src/shared/logic.mjs';
 
@@ -120,7 +120,7 @@ test('screen steps read the day and the prescriptions from the stand-in eCW page
       ['Alpha, Ann A', 'Mito Boost', '2026-09-18', '2027-02-05', 35, 60, false, '2026-11-30', 'Sample, Sam'],
       ['Alpha, Ann A', 'MegaC 75g', '2026-01-09', '2026-05-29', 6, 6, false, '2026-06-01', 'Dana Demo, NP'],
       // Renewed in a follow-up note on 12/8, which no IV note shows yet: 20 weeks from the start date.
-      // One order has no name but contains NAD; the other gives no clue, so it is not guessed.
+      // One order has no name but has Mito Boost's contents; the other gives no clue, so it is not guessed.
       ['Alpha, Ann A', 'Mito Boost', '2026-12-07', '2027-04-26', 0, 60, true, '', 'Sample, Sam'],
       ['Alpha, Ann A', 'IV not named in note', '2026-12-07', '2027-04-26', 0, 60, true, '', 'Sample, Sam'],
       // Newest note has no end date and "NEED RX": dates from the visit left in ARR, number from the one before.
@@ -174,4 +174,24 @@ test('a note is matched to the scheduled patient', () => {
   assert.ok(samePatient('Alpha, Ann', ''));
   assert.ok(!samePatient('Alpha, Ann', 'Bob Alpha'));
   assert.ok(!samePatient('Alpha, Ann', 'Bob Beta'));
+});
+
+test('an order with a blank name is named only from the full contents of a known IV', () => {
+  const nad = 'Nicotinamide Adenine Dinucleotide (NAD)';
+  const cases = {
+    'Mito Boost': `IV infusion of ${nad} 50mg/mL titration (start at 50mg then 100mg, 150mg, 200mg, 250mg). In 500mL of sterile water, Ascorbic Acid 500mg/mL, Plenamine 15%, Taurine 50mg/mL`,
+    'Mini MB': `IV infusion of sterile water with Ascorbic Acid 500mg/mL with ${nad} 50mg/mL, Calcium Gluconate 100mg/mL, Plenamine 15%, Taurine 50mg/mL, Potassium Chloride 2meq/mL`,
+    'Core Restore': `IV infusion of Normal Saline 0.9% with ${nad} 250mg, Calcium Gluconate 100mg/mL Plenamine 15%, Taurine 50mg/mL`,
+    'EBOO Boost': 'IV infusion of Normal Saline 0.9% with Calcium Gluconate 100mg/mL Plenamine 15%, Taurine 50mg/mL',
+    'Flow 5-25': `IV infusion of 25g titration | Ascorbic Acid 500mg/mL as tolerated 5g x2 then 25g. Glutathione: may be given with ${nad}`,
+    MegaC: 'IV infusion of Sterile water with Ascorbic Acid 500mg/mL (Vitamin C 25g 50g 75g or 100g), Potassium Chloride',
+    Chelation: 'IV infusion of Sterile water with Ascorbic Acid 500mg/mL with Calcium EDTA 1500mg. 5 Chelation IVs in a row and then a Foundational Flow 25g',
+    'IV not named in note': `IV infusion of something new with ${nad}`,
+  };
+  for (const [name, text] of Object.entries(cases)) {
+    for (const blank of ['', '=', 'IV']) {
+      const [o] = parseIvOrders(`IV Prescription: ${blank}\n${text}\nIV Rx Start Date: 12/07/2026\nDuration: 20 weeks\nTotal number of IVs: 60`);
+      assert.equal(o.ivName, name);
+    }
+  }
 });

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Loads patients from earlier days' IV schedules, one day at a time (three columns together).
 #   scripts/backfill.sh 1 30      # yesterday back to 30 days ago
+#   READ_SINCE=2026-12-22T17:00:00Z scripts/backfill.sh 1 30   # read again anyone not read since then
 set -euo pipefail
 export AWS_DEFAULT_REGION="${REGION:-us-west-2}"
 FN="$(aws cloudformation describe-stack-resource --stack-name "${STACK:-helixona-ivs}" --logical-resource-id SyncFunction \
@@ -9,7 +10,7 @@ T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 for d in $(seq "$1" "$2"); do
   start="$(date +%s000)"
   for c in 1 2 3; do
-    echo "{\"column\":$c,\"daysBack\":$d}" > "$T/e.json"
+    echo "{\"column\":$c,\"daysBack\":$d,\"readSince\":\"${READ_SINCE:-}\"}" > "$T/e.json"
     aws lambda invoke --function-name "$FN" --invocation-type Event --payload "fileb://$T/e.json" "$T/o" >/dev/null
   done
   for _ in $(seq 1 180); do

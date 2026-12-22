@@ -97,6 +97,34 @@ export const noteHeader = (text) => {
 };
 
 /**
+ * Which IV has these contents? The practice's notes use one fixed text per IV, so this compares
+ * against the texts seen in notes that do carry the name. '' when none fits: never a guess from a
+ * single ingredient (NAD, for one, is in Mito Boost, Mini Mito Boost and Core Restore).
+ */
+export function ivFromContents(block) {
+  // Only the ingredients: later instructions can mention other IVs.
+  const t = String(block || '').split(/Glutathione\s*:|IV\s*Rx\s*Start|\d+\s+\w+\s+IVs? in a row/i)[0].replace(/\s+/g, ' ');
+  const has = (...all) => all.every((re) => re.test(t));
+  const NAD = /\bNAD\b/, SALINE = /normal saline 0\.9%/i, AA = /ascorbic acid/i, PLEN = /plenamine/i, TAUR = /taurine/i;
+  if (has(/EDTA/)) return 'Chelation';
+  if (has(/ondansetron/i, /midazolam/i, /ketorolac/i)) return 'MastC';
+  if (has(NAD, PLEN, TAUR)) {
+    if (has(/titration/i, /250mg\)/, AA)) return 'Mito Boost';
+    if (has(/IV infusion of normal saline/i, /NAD\) 250mg/) && !has(AA)) return 'Core Restore';
+    if (has(AA, /sterile water/i, /potassium chloride/i, /calcium gluconate/i)) return 'Mini MB';
+    return '';
+  }
+  if (has(NAD)) return '';
+  if (has(/IV infusion of 25g titration/i, AA)) return 'Flow 5-25';
+  if (has(/25g 50g 75g or 100g/i, AA)) return 'MegaC';
+  if (!has(AA) && has(SALINE, PLEN, TAUR)) return 'EBOO Boost';
+  if (!has(AA) && has(SALINE, PLEN, /zinc/i, /potassium chloride/i)) return 'Ess Amino';
+  if (has(AA, /zinc/i, /sodium bicarbonate/i) && !has(PLEN)) return 'Detox Prime';
+  if (has(AA, /thiamine/i, /magnesium/i) && !has(/calcium/i) && !has(PLEN)) return 'Migraine';
+  return '';
+}
+
+/**
  * IV orders written in a provider's follow-up note. This is where a prescription is started or
  * renewed, often before any IV note mentions it. Each is a block like:
  *   IV Prescription: Mito Boost Rx          (the name is often left blank)
@@ -104,7 +132,7 @@ export const noteHeader = (text) => {
  *   IV Rx Start Date: 12/07/2026
  *   Duration: 20 weeks                      (the end date is not written: start + weeks)
  *   Total number of IVs: 60
- * `nameFrom`: 'note', 'contents' (blank name, but it contains NAD, as Mito Boost does) or 'none'.
+ * `nameFrom`: 'note', 'contents' (blank name, but the contents are those of a known IV) or 'none'.
  */
 export function parseIvOrders(text) {
   const blocks = String(text || '').replace(/\u00a0/g, ' ').split(/IV Prescription[ \t]*:/i).slice(1);
@@ -114,11 +142,12 @@ export function parseIvOrders(text) {
     const prescribedDate = usDateToIso(/IV\s*Rx\s*Start\s*Date\s*:\s*([\d/-]+)/i.exec(block)?.[1]);
     const weeks = Number(/Duration\s*:\s*(\d{1,3})\s*w(?:ee)?ks?/i.exec(block)?.[1]);
     if (!prescribedDate || !weeks) continue;
-    const written = canonIv(block.split('\n')[0]);
-    const hasNad = /\bNAD\b/.test(block);
+    const firstLine = canonIv(block.split('\n')[0]);
+    const written = /^(iv)?\W*$/i.test(firstLine) ? '' : firstLine; // "=" or "IV" is not a name
+    const fromContents = written ? '' : ivFromContents(block);
     orders.push({
-      ivName: written || (hasNad ? 'Mito Boost' : 'IV not named in note'),
-      nameFrom: written ? 'note' : hasNad ? 'contents' : 'none',
+      ivName: written || fromContents || 'IV not named in note',
+      nameFrom: written ? 'note' : fromContents ? 'contents' : 'none',
       prescribedDate,
       expDate: addDays(prescribedDate, weeks * 7),
       quantity: Number(/Total\s+number\s+of\s+IVs\s*:\s*(\d+)/i.exec(block)?.[1]) || 0,

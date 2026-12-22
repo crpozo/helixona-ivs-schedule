@@ -77,10 +77,18 @@ export const STATUS_LABEL = {
 export function canonIv(name) {
   const s = String(name ?? '').replace(/\bI?V?\s*Rx\b/gi, ' ').replace(/[_*:]+/g, ' ').replace(/\s+/g, ' ').trim();
   if (/mito\s*boost/i.test(s) && !/mini/i.test(s)) return 'Mito Boost';
+  // The schedule abbreviates what the notes spell out.
+  if (/\bmini\s*(mb|mito\s*boost)\b/i.test(s)) return 'Mini MB';
+  if (/\bcore\s*rest(ore)?\b/i.test(s)) return 'Core Restore';
+  if (/\b(dtx|detox)\s*prime\b/i.test(s)) return 'Detox Prime';
+  if (/^chelation( protocol)?$/i.test(s)) return 'Chelation';
   if (/\bess(ential)?\.?\s*amino/i.test(s)) return 'Ess Amino';
   if (/\bmast\s*(c|cell)\b/i.test(s)) return 'MastC';
   if (/eboo\s*boost/i.test(s)) return 'EBOO Boost';
   if (/^hyd(ration)?\b/i.test(s)) return 'Hydration';
+  // "Foundational Flow Titrate (5g - 25g)" is one order for the whole range, not for 5 g.
+  const range = /\bflow\b.*?(\d+)\s*g?\s*[-–]\s*(\d+)\s*g?\b/i.exec(s);
+  if (range) return `Flow ${range[1]}-${range[2]}`;
   const dose = /(\d+)\s*g?\b/i.exec(s)?.[1];
   if (/\bflow\b/i.test(s)) return dose ? `Flow ${dose}` : 'Flow';
   if (/mega\s*c\b/i.test(s)) return dose ? `MegaC ${dose}g` : 'MegaC';
@@ -90,7 +98,29 @@ export function canonIv(name) {
 /** Same IV? An order written without a dose ("Flow") covers every dose of that IV. */
 export function sameIv(scheduled, prescribed) {
   const [a, b] = [norm(canonIv(scheduled)), norm(canonIv(prescribed))];
+  const [, from, to] = /^flow (\d+)-(\d+)$/.exec(b) ?? [];
+  const dose = Number(/^flow (\d+)$/.exec(a)?.[1]);
+  if (from && dose) return dose >= Number(from) && dose <= Number(to);
   return a === b || (['flow', 'megac'].includes(b) && a.startsWith(`${b} `));
+}
+
+/**
+ * The same order read twice (from an IV note and from the provider's note) is shown once,
+ * keeping the copy that knows the treatment number and the PDFs of both.
+ */
+export function mergeSameOrders(prescriptions) {
+  const byOrder = new Map();
+  for (const rx of prescriptions) {
+    const key = rx.source !== 'ecw' || rx.nameFrom === 'none' || !rx.prescribedDate ? rx
+      : [norm(rx.patientName), norm(canonIv(rx.ivName)), rx.prescribedDate, rx.expDate].join('|');
+    const other = byOrder.get(key);
+    if (!other) { byOrder.set(key, rx); continue; }
+    const [keep, drop] = other.usedUnknown && !rx.usedUnknown ? [rx, other] : [other, rx];
+    const notes = [...(keep.notes ?? [])];
+    for (const n of drop.notes ?? []) if (!notes.some((m) => m.key === n.key)) notes.push(n);
+    byOrder.set(key, { ...keep, notes, remarks: keep.remarks || drop.remarks || '' });
+  }
+  return [...byOrder.values()];
 }
 
 /**
