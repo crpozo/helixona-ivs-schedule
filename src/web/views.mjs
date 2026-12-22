@@ -37,7 +37,7 @@ export function layout({ title, active, user, lastSync, body }) {
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="stylesheet" href="/app.css?v=6"></head>
+<link rel="stylesheet" href="/app.css?v=7"></head>
 <body>
 <header class="top">
   <a class="logo" href="/day"><img src="/brand/helixona-logo.png" alt="Helixona"><span>IV Schedule</span></a>
@@ -49,7 +49,7 @@ ${lastSync && !lastSync.ok ? `<div class="note warn no-print">${syncLine(lastSyn
 ${body}
 <footer>${!lastSync || lastSync.ok ? syncLine(lastSync) : ''}</footer>
 </main>
-<script src="/app.js?v=4"></script>
+<script src="/app.js?v=5"></script>
 </body></html>`;
 }
 
@@ -240,7 +240,7 @@ export function validIv(row, prescriptions) {
   const answer = !d.level ? '<span class="muted">Not an IV</span>'
     : `${lightDot(d.level)} <strong>${d.level === 'red' ? 'No' : 'Yes'}</strong>`;
   const from = row.appt.ecwIvName ? `<div class="small muted">Changed. eCW says ${esc(row.appt.ecwIvName)}</div>` : '';
-  return { level: d.level, html: `${answer}${lightReason(d)}${from}` };
+  return { level: d.level, html: `${answer} ${lightReason(d)} ${from}` };
 }
 
 function visitTypeCell(row, date, prescriptions) {
@@ -278,13 +278,13 @@ export function logPage({ date, today, rows, prescriptions = [], staff = [] }) {
   let column = null;
   const body = rows.map((r, i) => {
     const section = r.offSchedule ? 'No longer on the schedule' : `IV ${r.column}`;
-    const head = section === column ? '' : `<tr class="sec"><th colspan="${5 + rest.length}">${section}</th></tr>`;
+    const head = section === column ? '' : `${column === null ? '' : '</tbody>'}<tbody${r.offSchedule ? '' : ' class="iv"'}><tr class="sec"><th colspan="${5 + rest.length}">${section}</th></tr>`;
     column = section;
     return `${head}<tr data-row="${esc(r.id)}"${lights[i].level ? ` class="is-${lights[i].level}"` : ''}>
 <td class="n">${i + 1}</td><td class="patient">${displayName(r.patientName)}</td><td class="num" data-label="Appt time">${fmtTime(r.time)}</td>
 ${visitTypeCell(r, date, prescriptions)}<td class="valid" data-label="Valid IV?">${lights[i].html}</td>${rest.map((f) => logCell(r, f, starts.has(f.key), staff)).join('')}</tr>`;
   }).join('\n');
-  return `<div class="bar">
+  return `<div class="bar no-print">
   <h2>${esc(fmtLongDate(date))}${date === today ? ' <span class="muted small">Today</span>' : ''}</h2>
   <span class="grow"></span>
   <button type="button" id="log-undo" class="no-print" hidden>Undo</button>
@@ -292,9 +292,10 @@ ${visitTypeCell(r, date, prescriptions)}<td class="valid" data-label="Valid IV?"
   ${dateNav('/log', date, today)}
 </div>
 ${rows.length ? `<div class="card scroll logwrap"><table class="log" data-date="${esc(date)}">
-<thead><tr><th colspan="5"></th>${groups.map((g) => `<th colspan="${g.span}" class="start ${GROUP_CLASS[g.name] ?? ''}">${esc(g.name)}</th>`).join('')}</tr>
+<colgroup><col class="c-n"><col class="c-patient"><col class="c-time"><col class="c-visitType"><col class="c-valid">${rest.map((f) => `<col class="c-${f.key}">`).join('')}</colgroup>
+<thead><tr><th colspan="5"><span class="log-date">${esc(fmtLongDate(date))}</span></th>${groups.map((g) => `<th colspan="${g.span}" class="start ${GROUP_CLASS[g.name] ?? ''}">${esc(g.name).replace('/', '/<wbr>')}</th>`).join('')}</tr>
 <tr><th></th><th>Patient Name</th><th>Appt Time</th><th>Visit Type</th><th>Valid IV?</th>${rest.map((f) => `<th class="${GROUP_CLASS[f.group] ?? ''}${starts.has(f.key) ? ' start' : ''}">${esc(f.label)}</th>`).join('')}</tr></thead>
-<tbody>${body}</tbody></table></div>` : '<div class="card empty">No appointments on this day.</div>'}
+${body}</tbody></table></div>` : '<div class="card empty">No appointments on this day.</div>'}
 <p class="small muted no-print">Patients come from the eCW schedule. To add someone, use “Add an appointment” on the <a href="/day?date=${esc(date)}">daily schedule</a>. What you type here is saved in IV Schedule only; it is not sent to eCW.</p>`;
 }
 

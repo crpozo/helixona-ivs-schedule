@@ -135,6 +135,7 @@ table.log td.f-vitals input{min-width:90px}table.log td.f-ivLocation select{min-
 table.log ::placeholder{color:#b9b3a4}
 table.log td.f-pushNotes textarea{min-width:160px}table.log td.f-notes textarea{min-width:220px}
 table.log td:has(input[type=time]){position:relative;min-width:122px}
+table.log .log-date{display:none}table.log thead th wbr{display:none}
 table.log .now{position:absolute;right:6px;top:50%;transform:translateY(-50%);padding:1px 8px;font-size:12px;background:var(--card2)}
 table.log td:has(input[type=time]:not([data-saved=""])) .now,table.log input[type=time]:focus+.now{display:none}
 table.log .unsaved{border-color:var(--bad)!important;background:var(--badbg)!important}
@@ -174,23 +175,35 @@ table.log .unsaved{border-color:var(--bad)!important;background:var(--badbg)!imp
  .note{background:#fff!important;border-color:#000;color:#000!important}
  .tag{border:1px solid #000;background:#fff!important;color:#000!important}
  body:has(table.log){font-size:8pt;-webkit-print-color-adjust:exact;print-color-adjust:exact}
- table.log{min-width:0}
- table.log th,table.log td{border:1px solid #000;padding:2px 3px;letter-spacing:0}
- table.log tr{break-inside:avoid;height:9mm}
- table.log tr.sec{height:auto}
- table.log td.f-notes{width:16%}table.log td.f-pushNotes{width:12%}table.log td.f-vitals{width:8%}
+ /* The log prints one landscape page per IV column, with room to write by hand. */
+ table.log{min-width:0;table-layout:fixed;border-collapse:collapse}
+ .c-n{width:2%}.c-patient{width:11.5%}.c-time{width:5.6%}.c-visitType{width:6.6%}.c-valid{width:11.5%}.c-vitals{width:5.2%}.c-ivLocation{width:5.2%}.c-ivStart{width:5.6%}.c-ivInitials{width:5.8%}.c-nadMg{width:3.2%}.c-pushCount{width:2.2%}.c-pushNotes{width:6.6%}.c-glutGrams{width:4.2%}.c-glutStart{width:5.6%}.c-pullTime{width:5.6%}.c-pullInitials{width:5.8%}
+ main:has(table.log) .logwrap{border:0;margin:0;padding:0 2px 2px 0}
+ table.log th,table.log td{border:1px solid #000;padding:.5mm 1mm;line-height:1.2;letter-spacing:0;overflow-wrap:anywhere}
+ table.log thead th{white-space:normal;overflow-wrap:normal;font-size:6.5pt;line-height:1.15;padding:1mm .5mm}
+ table.log thead th wbr{display:inline}
+ table.log .log-date{display:block;text-align:left;font-family:var(--heading);font-weight:400;font-size:14pt;text-transform:none;padding:1mm}
+ table.log tbody.iv+tbody.iv{break-before:page}
+ table.log tr{break-inside:avoid;height:10.6mm}
+ table.log thead tr,table.log tr.sec{height:auto}
+ table.log tr.sec{break-after:avoid}
+ table.log tr.sec th{font-size:13pt;padding:1mm 2mm}
  table.log .start{border-left:2px solid #000}
- table.log td.patient{position:static;background:none;white-space:normal}table.log td.valid{min-width:0;width:12%}table.log td.valid .reason,table.log td.valid .small{font-size:7pt;margin:0}table.log .light{width:8px;height:8px}
- table.log tr.is-red td{background:none}table.log td select{white-space:normal}
- table.log td.f-ivInitials select,table.log td.f-pullInitials select{width:19mm;font-size:7pt}
+ table.log td.n{font-size:7pt;padding:0 .5mm}
+ table.log td.patient{position:static;background:none;white-space:normal;font-size:8.5pt}
+ table.log td.valid{min-width:0;max-width:none}table.log td.valid .reason,table.log td.valid .small{display:inline;font-size:6.5pt;line-height:1.15;margin:0;text-decoration:none}
+ table.log td.valid{line-height:1.1}
+ table.log .light{width:8px;height:8px}
+ table.log tr.is-red td{background:none}
  table.log ::placeholder{color:transparent}
- table.log td select{appearance:none}
  table.log td input,table.log td textarea,table.log td select{min-width:0!important;padding:0;border:0;color:#000;font-size:8pt}
+ table.log td select{appearance:none;white-space:normal;overflow-wrap:anywhere}
+ table.log td.f-ivInitials select,table.log td.f-pullInitials select{font-size:6.5pt}
  table.log td:has(input[type=time]){min-width:0}
  table.log input[type=time][data-saved=""]{visibility:hidden}
  table.log input::-webkit-calendar-picker-indicator{display:none}
 }
-@page log{size:landscape;margin:8mm}
+@page log{size:landscape;margin:7mm}
 @media print{main:has(table.log){page:log}}
 `;
 
