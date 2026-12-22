@@ -1,7 +1,7 @@
 // The IV treatment log: what staff write down while giving each IV. Same columns as their sheet.
-// Patient, time and visit type come from eCW and cannot be changed here.
+// Patient and time come from eCW and cannot be changed here. The IV can be corrected, never blanked.
 // It is typed by people and kept only here; nothing is ever sent to eCW.
-import { norm } from './logic.mjs';
+import { norm, rxStatus } from './logic.mjs';
 
 const time = (v) => !v || /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 const short = (n) => (v) => v.length <= n;
@@ -11,6 +11,8 @@ const range = (from, to, step, digits = 0) => Array.from({ length: Math.round((t
 const LOCATIONS = ['R AC', 'L AC', 'R forearm', 'L forearm', 'R hand', 'L hand', 'R wrist', 'L wrist', 'R upper arm', 'L upper arm', 'Port', 'PICC'];
 
 export const LOG_FIELDS = [
+  // Which IV it really is, when it differs from the eCW visit type. Shown beside "Valid IV?".
+  { key: 'visitType', group: '', label: 'Visit Type', iv: true, ok: (v) => v !== '' && v.length <= 60 },
   { key: 'vitals', group: 'Vitals', label: 'Values', mode: 'numeric', bp: true, ok: short(200) },
   { key: 'ivLocation', group: 'IV', label: 'Location', options: LOCATIONS, ok: short(100) },
   { key: 'ivStart', group: 'IV', label: 'Start Time', type: 'time', ok: time },
@@ -25,6 +27,15 @@ export const LOG_FIELDS = [
   { key: 'notes', group: '', label: 'Notes', ok: short(1000) },
 ];
 
+/** The visit with the IV chosen in the log, if it was changed there; `ecwIvName` keeps what eCW says. */
+export const withChosenIv = (appt, log) => (log?.visitType && log.visitType !== appt.ivName
+  ? { ...appt, ivName: log.visitType, ecwIvName: appt.ivName } : appt);
+
+/** The IVs this patient has a valid prescription for on a date: the choices for "Visit Type". */
+export const validIvs = (patientName, date, prescriptions) => [...new Set(prescriptions
+  .filter((r) => r.nameFrom !== 'none' && norm(r.patientName) === norm(patientName) && ['active', 'expiring'].includes(rxStatus(r, date)))
+  .map((r) => r.ivName))].sort();
+
 /**
  * The rows for one day: every visit on the schedule in column and time order, with what was typed.
  * A row that has entries but whose visit has since left the schedule stays, at the end, so nothing
@@ -36,10 +47,10 @@ export function logRows(date, appointments, logs) {
   const rows = appointments.filter((a) => a.date === date).sort(order).map((a) => {
     const log = byId.get(a.id);
     byId.delete(a.id);
-    return { id: a.id, date, column: Number(a.column), time: a.time, patientName: a.patientName, ivName: a.ivName, appt: a, log: log ?? {} };
+    return { id: a.id, date, column: Number(a.column), time: a.time, patientName: a.patientName, ivName: a.ivName, appt: withChosenIv(a, log), log: { ...log, visitType: log?.visitType || a.ivName } };
   });
   const left = [...byId.values()].filter((l) => LOG_FIELDS.some((f) => l[f.key])).sort(order)
-    .map((l) => ({ id: l.id, date, column: Number(l.column), time: l.time, patientName: l.patientName, ivName: l.ivName, log: l, offSchedule: true }));
+    .map((l) => ({ id: l.id, date, column: Number(l.column), time: l.time, patientName: l.patientName, ivName: l.ivName, log: { ...l, visitType: l.visitType || l.ivName }, offSchedule: true }));
   return [...rows, ...left];
 }
 
@@ -55,5 +66,5 @@ export function parseLogValue(key, raw) {
   const field = LOG_FIELDS.find((f) => f.key === key);
   if (!field) return { error: 'Unknown field.' };
   const value = String(raw ?? '').trim();
-  return field.ok(value) ? { value } : { error: field.type === 'time' ? 'Enter a time.' : 'Too long.' };
+  return field.ok(value) ? { value } : { error: field.iv ? 'Choose an IV.' : field.type === 'time' ? 'Enter a time.' : 'Too long.' };
 }

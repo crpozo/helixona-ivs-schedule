@@ -242,7 +242,7 @@ test('treatment log: rows come from the schedule, each box saves by itself, noth
   assert.equal((await save('l1', 'ivStart', '08:05')).statusCode, 200);
   await Promise.all([save('l1', 'vitals', '<120/80>'), save('l1', 'ivInitials', ' Pat Sample, RN ')]); // different boxes do not overwrite each other
   assert.equal((await save('l1', 'ivStart', '25:99')).statusCode, 400);
-  for (const fixed of ['id', 'visitType', 'patientName', 'time']) assert.equal((await save('l1', fixed, 'x')).statusCode, 400); // from eCW, not editable
+  for (const fixed of ['id', 'patientName', 'time']) assert.equal((await save('l1', fixed, 'x')).statusCode, 400); // from eCW, not editable
   assert.equal((await save('nobody', 'notes', 'x')).statusCode, 404);
   let r = await req('GET', `/log?date=${date}`);
   assert.match(r.headers['content-security-policy'], /connect-src 'self'/); // or the browser blocks saving
@@ -253,7 +253,20 @@ test('treatment log: rows come from the schedule, each box saves by itself, noth
   await store.put('meta', { id: 'staff', names: ['Lee Demo, RN'] });
   r = await req('GET', `/log?date=${date}`); // the saved staff list, plus names entered by hand, in every row's dropdown
   assert.match(r.body, /<option>Lee Demo, RN<\/option><option>Pat Sample, RN<\/option>/);
-  assert.match(r.body, /<td data-label="Visit type">Flow 25<\/td>/);
+  // The IV can be changed to one the patient has a valid prescription for, but never left blank.
+  assert.equal((await save('l1', 'visitType', ' ')).statusCode, 400);
+  assert.equal((await values()).l1.light.level, 'red');
+  await store.put('rx', { id: 'lrx', patientName: 'Log l1', ivName: 'Chelation', prescribedDate: '2031-04-01', expDate: '2031-08-01', quantity: 20, used: 2 });
+  await store.put('rx', { id: 'lold', patientName: 'Log l1', ivName: 'MegaC', prescribedDate: '2030-04-01', expDate: '2030-08-01', quantity: 20, used: 2 });
+  r = await req('GET', `/log?date=${date}`);
+  assert.match(r.body, /<option selected>Flow 25<\/option><optgroup label="Valid prescriptions"><option>Chelation<\/option><\/optgroup>/);
+  const changed = JSON.parse((await save('l1', 'visitType', 'Chelation')).body);
+  assert.equal(changed.light.level, 'green');
+  assert.match(changed.light.html, /Yes[\s\S]*eCW says Flow 25/);
+  assert.match((await req('GET', `/day?date=${date}`)).body, /Chelation <span class="muted small">\(eCW: Flow 25\)/);
+  await req('POST', '/appt/given', { id: 'l1' }); // counted against the IV that was really given
+  assert.equal((await store.get('rx', 'lrx')).used, 3);
+  assert.equal((await store.get('appt', 'l1')).ivName, 'Flow 25'); // what eCW says is kept
   await store.remove('appt', 'l1'); // e.g. moved in eCW after the entries were made
   r = await req('GET', `/log?date=${date}`);
   assert.match(r.body, /No longer on the schedule[\s\S]*data-row="l1"/);

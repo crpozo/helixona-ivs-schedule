@@ -1,7 +1,7 @@
 // Request routing. Input/outputs use the Lambda Function URL (payload v2) shapes.
 import { getStore, newId } from '../shared/store.mjs';
 import { addDays, mergeSameOrders, combineSyncs, describeAppt, isIsoDate, parseAppt, parseRx, todayPT } from '../shared/logic.mjs';
-import { LOG_FIELDS, logRows, parseLogValue, staffNames } from '../shared/log.mjs';
+import { LOG_FIELDS, logRows, parseLogValue, staffNames, withChosenIv } from '../shared/log.mjs';
 import { getNote } from '../shared/notes.mjs';
 import { CSS, JS } from './assets.mjs';
 import * as auth from './auth.mjs';
@@ -138,7 +138,9 @@ export async function handle(event) {
   // ---- daily schedule ----
   if (method === 'GET' && path === '/day') {
     const date = isIsoDate(query.date) ? query.date : today;
-    const [appointments, prescriptions] = await Promise.all([store.list('appt'), listRx()]);
+    const [listed, prescriptions, logs] = await Promise.all([store.list('appt'), listRx(), store.list('log')]);
+    const logOf = new Map(logs.map((l) => [l.id, l]));
+    const appointments = listed.map((a) => withChosenIv(a, logOf.get(a.id)));
     return page('Daily schedule', 'day', views.dayPage({ date, today, appointments, prescriptions }));
   }
   if (method === 'POST' && path === '/appt') {
@@ -162,7 +164,7 @@ export async function handle(event) {
       await store.remove('appt', id);
     } else if (path === '/appt/given' && appt.status !== 'given') {
       // Count this IV against the prescription it was given under.
-      const { rx } = describeAppt(appt, await listRx());
+      const { rx } = describeAppt(withChosenIv(appt, await store.get('log', id)), await listRx());
       if (rx) await store.put('rx', { ...rx, used: (Number(rx.used) || 0) + 1 });
       await store.put('appt', { ...appt, status: 'given', countedRxId: rx?.id });
     } else if (path === '/appt/ungiven' && appt.status === 'given') {
@@ -180,8 +182,9 @@ export async function handle(event) {
     const date = isIsoDate(query.date) ? query.date : today;
     const [appts, logs, staff] = await Promise.all([store.list('appt'), store.list('log'), store.get('meta', 'staff')]);
     const rows = logRows(date, appts, logs);
-    if (path === '/log') return page('Treatment log', 'log', views.logPage({ date, today, rows, prescriptions: await listRx(), staff: staffNames(staff?.names ?? [], logs, addDays(today, -60)) }));
-    return json({ rows: Object.fromEntries(rows.map((r) => [r.id, Object.fromEntries(LOG_FIELDS.map((f) => [f.key, r.log[f.key] ?? '']))])) });
+    const prescriptions = await listRx();
+    if (path === '/log') return page('Treatment log', 'log', views.logPage({ date, today, rows, prescriptions, staff: staffNames(staff?.names ?? [], logs, addDays(today, -60)) }));
+    return json({ rows: Object.fromEntries(rows.map((r) => [r.id, { ...Object.fromEntries(LOG_FIELDS.map((f) => [f.key, r.log[f.key] ?? ''])), light: views.validIv(r, prescriptions) }])) });
   }
   if (method === 'POST' && path === '/log/save') {
     const { id, field, value: raw } = parseForm(event);
@@ -195,7 +198,8 @@ export async function handle(event) {
       [field]: value, updatedAt: new Date().toISOString(), updatedBy: user.email,
     });
     audit(user, `log.${field}`, id);
-    return json({ ok: true, value });
+    const appt = field === 'visitType' && await store.get('appt', id);
+    return json({ ok: true, value, ...(appt && { light: views.validIv({ appt: withChosenIv(appt, { visitType: value }) }, await listRx()) }) });
   }
 
   return page('Not found', '', '<p>Page not found.</p>', 404);

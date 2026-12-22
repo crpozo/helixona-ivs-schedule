@@ -2,7 +2,7 @@ import {
   IV_COLUMNS, STATUS_LABEL, addDays, trafficLight, fmtDate, fmtLongDate, fmtTime, norm, rxStatus,
 } from '../shared/logic.mjs';
 
-import { LOG_FIELDS } from '../shared/log.mjs';
+import { LOG_FIELDS, validIvs } from '../shared/log.mjs';
 
 export const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -167,7 +167,7 @@ function apptCard(appt, prescriptions) {
   return `<div class="appt${given ? ' given' : ''}${d.level ? ` is-${d.level}` : ''}">
 <div>${lightDot(d.level)} <span class="time">${fmtTime(appt.time)}</span> ${given ? '<span class="tag active">Given</span>' : ''}</div>
 <div class="name">${displayName(appt.patientName)}</div>
-<div>${esc(appt.ivName)}${info ? ' <span class="muted small">· information only, not an IV</span>' : ''}${d.dose ? ` · ${esc(d.dose)}` : ''}</div>
+<div>${esc(appt.ivName)}${appt.ecwIvName ? ` <span class="muted small">(eCW: ${esc(appt.ecwIvName)})</span>` : ''}${info ? ' <span class="muted small">· information only, not an IV</span>' : ''}${d.dose ? ` · ${esc(d.dose)}` : ''}</div>
 ${d.rx ? `<div class="small muted">Rx ${fmtDate(d.rx.prescribedDate)} – ${fmtDate(d.rx.expDate)}${d.rx.prescriber ? ` · ${esc(d.rx.prescriber)}` : ''}</div>` : ''}
 ${lightReason(d)}
 ${appt.notes ? `<div class="small">${esc(appt.notes)}</div>` : ''}
@@ -233,6 +233,24 @@ ${errorBox(errors)}
 
 const GROUP_CLASS = { Vitals: 'g-vit', IV: 'g-iv', NAD: 'g-nad', 'Pushes/Piggybacks': 'g-push', Glut: 'g-glut', 'Final Pull': 'g-pull' };
 
+/** The "Valid IV?" answer for a row, as { level, html }. Recalculated when the IV is changed. */
+export function validIv(row, prescriptions) {
+  if (row.offSchedule) return { level: '', html: '' };
+  const d = trafficLight(row.appt, prescriptions);
+  const answer = !d.level ? '<span class="muted">Not an IV</span>'
+    : `${lightDot(d.level)} <strong>${d.level === 'red' ? 'No' : 'Yes'}</strong>`;
+  const from = row.appt.ecwIvName ? `<div class="small muted">Changed. eCW says ${esc(row.appt.ecwIvName)}</div>` : '';
+  return { level: d.level, html: `${answer}${lightReason(d)}${from}` };
+}
+
+function visitTypeCell(row, date, prescriptions) {
+  const value = row.log.visitType;
+  const own = validIvs(row.patientName, date, prescriptions).filter((n) => n !== value);
+  const option = (o) => `<option>${esc(o)}</option>`;
+  return `<td class="f-visitType" data-label="Visit type"><select data-log="visitType" data-saved="${esc(value)}" aria-label="${esc(`Visit type, ${row.patientName}`)}" autocomplete="off">
+<option selected>${esc(value)}</option>${row.ivName && row.ivName !== value && !own.includes(row.ivName) ? option(row.ivName) : ''}${own.length ? `<optgroup label="Valid prescriptions">${own.map(option).join('')}</optgroup>` : ''}<option value="__other">Other…</option></select></td>`;
+}
+
 function logCell(row, f, first, staff) {
   const label = f.group ? `${f.group}: ${f.label}` : f.label;
   const value = row.log[f.key] ?? '';
@@ -249,22 +267,22 @@ function logCell(row, f, first, staff) {
 }
 
 export function logPage({ date, today, rows, prescriptions = [], staff = [] }) {
-  const rest = LOG_FIELDS;
+  const rest = LOG_FIELDS.filter((f) => !f.iv);
   const groups = [];
   for (const f of rest) {
     if (f.group && groups.at(-1)?.name === f.group) groups.at(-1).span++;
     else groups.push({ name: f.group, span: 1 });
   }
   const starts = new Set(rest.filter((f, i) => i === 0 || !f.group || f.group !== rest[i - 1].group).map((f) => f.key));
-  const lights = rows.map((r) => (r.offSchedule ? { level: '', reason: '' } : trafficLight(r.appt, prescriptions)));
+  const lights = rows.map((r) => validIv(r, prescriptions));
   let column = null;
   const body = rows.map((r, i) => {
     const section = r.offSchedule ? 'No longer on the schedule' : `IV ${r.column}`;
-    const head = section === column ? '' : `<tr class="sec"><th colspan="${4 + rest.length}">${section}</th></tr>`;
+    const head = section === column ? '' : `<tr class="sec"><th colspan="${5 + rest.length}">${section}</th></tr>`;
     column = section;
     return `${head}<tr data-row="${esc(r.id)}"${lights[i].level ? ` class="is-${lights[i].level}"` : ''}>
-<td class="n">${i + 1}</td><td class="patient">${lightDot(lights[i].level)} ${displayName(r.patientName)}${lightReason(lights[i])}</td><td class="num" data-label="Appt time">${fmtTime(r.time)}</td>
-<td data-label="Visit type">${esc(r.ivName)}</td>${rest.map((f) => logCell(r, f, starts.has(f.key), staff)).join('')}</tr>`;
+<td class="n">${i + 1}</td><td class="patient">${displayName(r.patientName)}</td><td class="num" data-label="Appt time">${fmtTime(r.time)}</td>
+${visitTypeCell(r, date, prescriptions)}<td class="valid" data-label="Valid IV?">${lights[i].html}</td>${rest.map((f) => logCell(r, f, starts.has(f.key), staff)).join('')}</tr>`;
   }).join('\n');
   return `<div class="bar">
   <h2>${esc(fmtLongDate(date))}${date === today ? ' <span class="muted small">Today</span>' : ''}</h2>
@@ -274,8 +292,8 @@ export function logPage({ date, today, rows, prescriptions = [], staff = [] }) {
   ${dateNav('/log', date, today)}
 </div>
 ${rows.length ? `<div class="card scroll logwrap"><table class="log" data-date="${esc(date)}">
-<thead><tr><th colspan="4"></th>${groups.map((g) => `<th colspan="${g.span}" class="start ${GROUP_CLASS[g.name] ?? ''}">${esc(g.name)}</th>`).join('')}</tr>
-<tr><th></th><th>Patient Name</th><th>Appt Time</th><th>Visit Type</th>${rest.map((f) => `<th class="${GROUP_CLASS[f.group] ?? ''}${starts.has(f.key) ? ' start' : ''}">${esc(f.label)}</th>`).join('')}</tr></thead>
+<thead><tr><th colspan="5"></th>${groups.map((g) => `<th colspan="${g.span}" class="start ${GROUP_CLASS[g.name] ?? ''}">${esc(g.name)}</th>`).join('')}</tr>
+<tr><th></th><th>Patient Name</th><th>Appt Time</th><th>Visit Type</th><th>Valid IV?</th>${rest.map((f) => `<th class="${GROUP_CLASS[f.group] ?? ''}${starts.has(f.key) ? ' start' : ''}">${esc(f.label)}</th>`).join('')}</tr></thead>
 <tbody>${body}</tbody></table></div>` : '<div class="card empty">No appointments on this day.</div>'}
 <p class="small muted no-print">Patients come from the eCW schedule. To add someone, use “Add an appointment” on the <a href="/day?date=${esc(date)}">daily schedule</a>. What you type here is saved in IV Schedule only; it is not sent to eCW.</p>`;
 }

@@ -125,7 +125,8 @@ table.log .start{border-left:2px solid var(--brand)}
 table.log tr.sec th{text-align:left;font-family:var(--heading);font-size:16px;letter-spacing:0;text-transform:none;padding:7px 12px}
 table.log td.n{color:var(--muted);text-align:right}
 table.log td.patient{white-space:nowrap;position:sticky;left:0;background:var(--card);z-index:1}
-table.log td.patient .reason{white-space:normal;font-size:12.5px;line-height:1.3;width:210px;margin-top:3px}
+table.log td.valid{min-width:170px;max-width:210px}table.log td.valid .reason{font-size:12.5px;line-height:1.3;margin-top:2px}table.log td.valid .small{font-size:12px;line-height:1.3}
+table.log td.f-visitType select{min-width:125px}
 table.log tr.is-red td{background:var(--badbg)}
 table.log td input,table.log td textarea,table.log td select{width:100%;min-width:64px;border-color:transparent;background:transparent;padding:8px 6px;border-radius:4px;resize:none;display:block;field-sizing:content}
 table.log td input:hover,table.log td textarea:hover,table.log td select:hover{border-color:var(--edge)}
@@ -151,7 +152,7 @@ table.log .unsaved{border-color:var(--bad)!important;background:var(--badbg)!imp
  table.log .start{border-left:0}
  table.log td.n{display:none}
  table.log td.patient{grid-column:1/-1;position:static;font-size:17px;white-space:normal}
- table.log td.f-vitals,table.log td.f-pushNotes,table.log td.f-notes{grid-column:1/-1}
+ table.log td.f-vitals,table.log td.f-pushNotes,table.log td.f-notes,table.log td.valid{grid-column:1/-1}
  table.log td[data-label]::before{content:attr(data-label);display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
  table.log td input,table.log td textarea,table.log td select{border-color:var(--edge);background:var(--field);min-width:0!important;padding:10px}
  table.log .now{top:auto;bottom:5px;transform:none;padding:6px 12px}
@@ -179,7 +180,7 @@ table.log .unsaved{border-color:var(--bad)!important;background:var(--badbg)!imp
  table.log tr.sec{height:auto}
  table.log td.f-notes{width:16%}table.log td.f-pushNotes{width:12%}table.log td.f-vitals{width:8%}
  table.log .start{border-left:2px solid #000}
- table.log td.patient{position:static;background:none;width:13%}table.log td.patient .reason{width:auto;font-size:7pt;margin:0}table.log .light{width:8px;height:8px}
+ table.log td.patient{position:static;background:none;white-space:normal}table.log td.valid{min-width:0;width:12%}table.log td.valid .reason,table.log td.valid .small{font-size:7pt;margin:0}table.log .light{width:8px;height:8px}
  table.log tr.is-red td{background:none}table.log td select{white-space:normal}
  table.log td.f-ivInitials select,table.log td.f-pullInitials select{width:19mm;font-size:7pt}
  table.log ::placeholder{color:transparent}
@@ -277,6 +278,11 @@ document.addEventListener('change', function (e) {
     if (box.tagName === 'SELECT' && !Array.prototype.some.call(box.options, function (o) { return o.value === v; })) box.add(new Option(v, v), box.options[box.options.length - 1]);
     box.value = v;
   }
+  function light(row, l) {
+    if (!l) return;
+    row.querySelector('td.valid').innerHTML = l.html;
+    row.className = l.level ? 'is-' + l.level : '';
+  }
   function save(box) {
     clearTimeout(timers.get(box)); timers.delete(box);
     if (box.saving) { box.again = true; return; }
@@ -286,7 +292,7 @@ document.addEventListener('change', function (e) {
     fetch('/log/save', { method: 'POST', body: new URLSearchParams({ id: box.closest('[data-row]').getAttribute('data-row'), field: box.getAttribute('data-log'), value: value }) })
       .then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (d) {
-          if (r.ok) return null;
+          if (r.ok) { light(box.closest('[data-row]'), d.light); return null; }
           return r.status === 401 ? 'NOT saved: you were signed out. Sign in again in another tab, then come back here.' : 'NOT saved: ' + (d.error || 'please try again.');
         });
       }, function () { return 'NOT saved: no connection. Trying again…'; })
@@ -341,6 +347,10 @@ document.addEventListener('change', function (e) {
     if (document.hidden) return;
     fetch('/log/values?date=' + table.getAttribute('data-date')).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
       if (!d) return;
+      table.querySelectorAll('[data-row]').forEach(function (tr) {
+        var row = d.rows[tr.getAttribute('data-row')], iv = tr.querySelector('[data-log=visitType]');
+        if (row && !iv.saving && iv.value === row.visitType) light(tr, row.light);
+      });
       boxes().forEach(function (box) {
         var row = d.rows[box.closest('[data-row]').getAttribute('data-row')];
         // Never touch a box someone is typing in or that still has something to save.
