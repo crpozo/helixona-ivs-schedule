@@ -21,8 +21,8 @@
   <button id="Encounter-lookupBtn5">View</button><button id="Encounter-lookupBtn11" data-forbidden="View Orders">View Orders</button></div></div>
 <!-- Telephone / web encounter: editable, so "Save" and every other tab is off limits. -->
 <div id="telWindow" class="modal"><a id="JellyBeanT-Telephone-Encounter-DetailViewLink8" data-forbidden="Messages">Messages</a>
-  <a id="JellyBeanT-Telephone-Encounter-DetailViewLink2">Virtual Visit</a><div id="progress_content"><div id="telEncSummary" style="display:none"></div></div>
-  <button id="JellyBeanT-Telephone-Encounter-DetailViewBtn28" data-forbidden="Save">Save</button><button id="JellyBeanT-Telephone-Encounter-DetailViewBtn26">Cancel</button></div>
+  <a id="JellyBeanT-Telephone-Encounter-DetailViewLink2">Virtual Visit</a><div id="progress_content"><div id="telEncSummary" style="display:none"></div><div id="telEncSummaryPreview" style="display:none"></div></div>
+  <button id="JellyBeanT-Telephone-Encounter-DetailViewBtn28" data-forbidden="Save">Save</button><button id="JellyBeanT-Telephone-Encounter-DetailViewBtn26">Cancel</button><button id="JellyBeanT-Telephone-Encounter-DetailViewBtn27">Close</button></div>
 <div id="encounterPreviewApp" class="modal"><button class="close">x</button><div id="encounterPreviewContent" class="bgcolorWhite"></div></div>
 <script>
 const $ = (s) => document.querySelector(s);
@@ -101,11 +101,15 @@ $('#Encounter-lookupBtn5').onclick = () => {
   if (checked.length !== 1) { window.forbidden.push(`View with ${checked.length} selected`); return; }
   if (/^(WEB|TEL)$/.test(checked[0].children[7].innerText)) {
     window.phoneOpened = (window.phoneOpened || 0) + 1;
-    $('#telEncSummary').innerHTML = checked[0].dataset.note; $('#telEncSummary').style.display = 'none'; $('#telWindow').classList.add('in'); return;
+    const closed = checked[0].children[7].innerText === 'WEB'; // addressed already: other table, other button
+    window.telNote = closed ? '#telEncSummaryPreview' : '#telEncSummary';
+    for (const id of ['#telEncSummary', '#telEncSummaryPreview']) { $(id).innerHTML = ''; $(id).style.display = 'none'; }
+    $('#JellyBeanT-Telephone-Encounter-DetailViewBtn26').style.display = closed ? 'none' : ''; $('#JellyBeanT-Telephone-Encounter-DetailViewBtn27').style.display = closed ? '' : 'none';
+    $(window.telNote).innerHTML = checked[0].dataset.note; $('#telWindow').classList.add('in'); return;
   }
   $('#encounterPreviewContent').innerHTML = checked[0].dataset.note; $('#encounterPreviewApp').classList.add('in');
 };
-$('#JellyBeanT-Telephone-Encounter-DetailViewLink2').onclick = () => { $('#telEncSummary').style.display = $('#telEncSummary').innerHTML ? 'block' : 'none'; };
-$('#JellyBeanT-Telephone-Encounter-DetailViewBtn26').onclick = () => $('#telWindow').classList.remove('in');
+$('#JellyBeanT-Telephone-Encounter-DetailViewLink2').onclick = () => { $(window.telNote).style.display = $(window.telNote).innerHTML ? 'block' : 'none'; };
+$('#JellyBeanT-Telephone-Encounter-DetailViewBtn27').onclick = $('#JellyBeanT-Telephone-Encounter-DetailViewBtn26').onclick = () => $('#telWindow').classList.remove('in');
 for (const b of document.querySelectorAll('.modal button.close')) b.onclick = () => b.closest('.modal').classList.remove('in');
 </script>

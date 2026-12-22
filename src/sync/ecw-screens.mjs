@@ -179,7 +179,7 @@ const readRows = (page, selector) =>
 
 async function closePatientWindows(page) {
   for (const sel of [
-    `${PHONE}Btn26`, // "Cancel" in a telephone/web encounter
+    PHONE_CLOSE,
     '#encounterPreviewApp button.close',
     '[id^="patientEncounter"] #Encounter-lookupBtn1',
     '#patient-hubBtn1',
@@ -192,6 +192,10 @@ async function closePatientWindows(page) {
 }
 
 const PHONE = '#JellyBeanT-Telephone-Encounter-DetailView'; // telephone/web encounter window
+// Once the encounter has been addressed, its note is in another table and "Cancel" becomes "Close".
+// Both buttons only close the window.
+const PHONE_NOTE = '#telEncSummary:visible, #telEncSummaryPreview:visible';
+const PHONE_CLOSE = `${PHONE}Btn26:visible, ${PHONE}Btn27:visible`;
 const ENC_ROWS = '#enc-modal .encounter-table-container tr'; // NOT tr.fontcss: that class is only on today's and future visits
 // Recent notes often lack the prescription dates, so look further back for the IV the patient is
 // here for today, and spend less time on their other IVs.
@@ -245,16 +249,16 @@ async function withPhoneNote(page, dom, use, at = () => {}) {
   await page.waitForTimeout(Math.min(answerMs, 1500));
   await tab.click({ timeout: 15_000 });
   at('phone:virtual-visit');
-  const content = page.locator('#telEncSummary');
+  const content = page.locator(PHONE_NOTE).first();
   // Many telephone encounters have nothing under "Virtual Visit": then the result is null.
   const appears = (timeout) => content.waitFor({ timeout }).then(() => true, () => false);
   let result = null;
   if (await appears(Math.min(9000, answerMs * 10)) || (await tab.click({ timeout: 8000 }), await appears(Math.min(5000, answerMs * 10)))) {
-    await steady(page, '#telEncSummary', 900);
+    await steady(page, PHONE_NOTE, 900);
     result = await use(content);
   }
   at('phone:closing');
-  await page.locator(`${PHONE}Btn26`).click(); // "Cancel" ("Close" once addressed)
+  await page.locator(PHONE_CLOSE).first().click({ timeout: 15_000 });
   await tab.waitFor({ state: 'hidden', timeout: 20_000 });
   await box.click();
   return result;
@@ -379,7 +383,8 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
         // What the other notes say is still good. The patient gets a full read again next time.
         problem(step || 'phone');
         phoneFailed = true;
-        if (await page.locator(`${PHONE}Btn26`).isVisible()) await page.locator(`${PHONE}Btn26`).click();
+        const close = page.locator(PHONE_CLOSE).first();
+        if (await close.isVisible()) await close.click({ timeout: 15_000 });
         await page.locator(`${PHONE}Link2`).waitFor({ state: 'hidden', timeout: 20_000 });
         const box = page.locator(ENC_ROWS).nth(v.dom).locator('td').first().locator('input');
         if (await box.isChecked()) await box.click();
@@ -632,7 +637,7 @@ export async function probePatient(page, today, { column, daysBack = 0, patient,
     const iv = isIvResource(c[ENC.resource]);
     // `types`: read only these visit types (a pattern), all of them.
     if (types && !new RegExp(types, 'i').test(c[ENC.type])) continue;
-    const row = { date, type: c[ENC.type], status: c[ENC.status], iv, ivReason: c.slice(ENC.resource + 1).findIndex((t) => /\bIV\b|script|\brx\b/i.test(t)) };
+    const row = { date, type: c[ENC.type], status: c[ENC.status], iv, ivReason: c.slice(ENC.resource + 1).findIndex(isIvReason) };
     const skip = types ? false : iv ? isNonInfusion(row.type) || (seen[row.type] = (seen[row.type] || 0) + 1) > 4 : /web|^tel$|draw|vitals/i.test(row.type);
     if (!skip) {
       try {
@@ -645,7 +650,8 @@ export async function probePatient(page, today, { column, daysBack = 0, patient,
           const n = parseIvNote(text);
           return { length: text.length, match: noteMatch(patient, text), iv: n && [n.prescribedDate, n.expDate, n.used, n.quantity],
             orders: parseIvOrders(text).map((o) => [o.ivName, o.nameFrom, o.prescribedDate, o.expDate]),
-            blocks: (text.match(/IV Prescription/gi) ?? []).length, rxDates: (text.match(/Rx\s*(Start|End)\s*Date/gi) ?? []).length };
+            blocks: (text.match(/IV Prescription/gi) ?? []).length, rxDates: (text.match(/Rx\s*(Start|End)\s*Date/gi) ?? []).length,
+            mentions: (text.match(/infusion|\bIV\b|IVRx/gi) ?? []).length };
         }, (s) => { row.step = s; });
       } catch (e) { row.found = `${e.name} ${String(e.message).split('\n').filter((l) => /resolved to|intercepts|Timeout/.test(l)).join(' ').replace(/>[^<]*</g, '><').slice(0, 400)}`; row.ms = Date.now() - t0;
         // Ids, classes and sizes only.
@@ -660,7 +666,20 @@ export async function probePatient(page, today, { column, daysBack = 0, patient,
             modals: [...document.querySelectorAll('.modal,.bootbox,[role=dialog],.modal-backdrop')].filter((e) => e.getBoundingClientRect().width).map(name),
           };
         }, PHONE.slice(1)).catch((x) => x.name);
-        const cancel = page.locator(`${PHONE}Btn26`).first();
+        row.where = [];
+        for (const frame of page.frames()) {
+          row.where.push(await frame.evaluate(() => {
+            const name = (e) => `${e.tagName}#${e.id}.${String(e.className).slice(0, 40)}`;
+            const shown = (e) => e.getBoundingClientRect().width > 0;
+            const all = [...document.querySelectorAll('body *')].filter((e) => /IV\s*Rx\s*Start/i.test(e.textContent) || /IV\s*Rx\s*Start/i.test(e.value || ''));
+            const path = []; for (let e = all.at(-1); e && path.length < 9; e = e.parentElement) path.push(name(e));
+            const win = document.querySelector('#TJellyDetailViewd') || document.body;
+            return { frame: location.pathname.split('/').pop(), count: all.length, visible: all.length ? shown(all.at(-1)) : null, path,
+              panes: [...win.querySelectorAll('[id]')].filter((e) => { const b = e.getBoundingClientRect(); return b.width > 400 && b.height > 60; }).map(name).slice(0, 25),
+              buttons: [...win.querySelectorAll('button,a[ng-click],input[type=button]')].filter(shown).map((b) => `${b.id.split('-').pop()}|${(b.innerText || b.value || b.title || '').trim().slice(0, 18)}|${(b.getAttribute('ng-click') || '').slice(0, 40)}|${b.getAttribute('data-dismiss') || ''}`).slice(-22) };
+          }).catch((x) => x.name));
+        }
+        const cancel = page.locator(PHONE_CLOSE).first();
         if (await cancel.isVisible().catch(() => false)) await cancel.click({ timeout: 5000 }).catch(() => { row.stuck = true; });
         await page.waitForTimeout(2000);
         const tick = page.locator(ENC_ROWS).nth(dom).locator('td').first().locator('input');

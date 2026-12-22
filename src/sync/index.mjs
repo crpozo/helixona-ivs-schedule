@@ -23,11 +23,11 @@ export async function runSync({ store, fetch = fetchEcwData, credentials, column
   try {
     credentials ??= await loadCredentials();
     // Going through past days is for finding patients the site does not have yet, so anyone read in
-    // the last week (or since `readSince`, to read everyone again once) is skipped. The morning run always reads everyone on the day's schedule.
+    // the last week (or fully read since `readSince`, to read everyone again once) is skipped. The morning run always reads everyone on the day's schedule.
     const weekAgo = new Date(Date.now() - 7 * 86400e3).toISOString();
     const appts = await store.list('appt');
     const history = new Set(appts.filter((a) => a.fullRead).map((a) => norm(a.patientName)));
-    const known = new Set(daysBack ? appts.filter((a) => a.rxReadAt > (readSince || weekAgo)).map((a) => norm(a.patientName)) : []);
+    const known = new Set(daysBack ? appts.filter((a) => a.rxReadAt > (readSince || weekAgo) && (!readSince || history.has(norm(a.patientName)))).map((a) => norm(a.patientName)) : []);
     const cache = new Map((await store.list('read')).map((r) => [r.patient, r.visits ?? {}]));
     const data = await fetch({ credentials, today: todayPT(), only: column, saveNote, daysBack, known, history, cache, deadline });
     const result = { ...await applySync(store, data), unreadPatients: data.unreadPatients ?? 0, problems: data.problems ?? {} };
