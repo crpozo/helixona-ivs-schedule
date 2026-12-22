@@ -44,7 +44,7 @@ Each morning the job signs in to eCW (web, V12) with a headless browser and:
 3. In the same encounter list, opens the last three provider visits (F/U, NP, telemed...) and reads the
    `IV Prescription:` blocks. These start or renew a prescription; the end date is the start date plus
    `Duration: N weeks`. If the block leaves the IV's name blank, it is taken as Mito Boost only when it
-   contains NAD (and shown as such); otherwise it is listed as “IV not named in note”.
+   has the full contents of a known IV (and shown as such); otherwise it is listed as “IV not named in note”.
 
 IVs the patient is not scheduled for today and has not had in 180 days are skipped (their
 prescriptions have expired).
