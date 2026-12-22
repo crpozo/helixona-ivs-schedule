@@ -110,13 +110,12 @@ test('screen steps read the day and the prescriptions from the stand-in eCW page
     ]);
     assert.ok(out.appointments.every((a) => a.date === today && /^[0-9a-f]{24}$/.test(a.ecwId)));
 
-    const rx = out.prescriptions.map((p) => [p.patientName, p.ivName, p.prescribedDate, p.expDate, p.used, p.quantity, p.prescriber]);
+    const rx = out.prescriptions.map((p) => [p.patientName, p.ivName, p.prescribedDate, p.expDate, p.used, p.quantity, p.usedUnknown, p.prescriber]);
     assert.deepEqual(rx, [
-      // Latest given Mito Boost note says "tbd": counted 2 visits inside that prescription's dates
-      // (the July one belongs to the earlier prescription, the lab draw is not an infusion).
-      ['Alpha, Ann A', 'Mito Boost', '2026-09-18', '2027-02-05', 2, 0, ''],
-      ['Alpha, Ann A', 'MegaC 75g', '2026-01-09', '2026-05-29', 6, 6, 'Dana Demo, NP'],
-      ['Beta, Bob', 'MegaC 75g', '2026-11-01', '2027-03-20', 2, 8, 'Dana Demo, NP'],
+      // Latest given Mito Boost note says "tbd": the number is reported as unknown, never counted.
+      ['Alpha, Ann A', 'Mito Boost', '2026-09-18', '2027-02-05', 0, 0, true, ''],
+      ['Alpha, Ann A', 'MegaC 75g', '2026-01-09', '2026-05-29', 6, 6, false, 'Dana Demo, NP'],
+      ['Beta, Bob', 'MegaC 75g', '2026-11-01', '2027-03-20', 2, 8, false, 'Dana Demo, NP'],
     ]);
     // Gia's only visit has not happened yet, so there is no note to read: nothing found, no failure.
     assert.equal(out.unreadPatients, 0);

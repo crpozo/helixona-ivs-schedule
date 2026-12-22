@@ -116,14 +116,14 @@ async function readPatientPrescriptions(page, rowIndex, patientName) {
     await box.click(); // untick, so the next "View" opens only the next visit
     if (!note) continue;
     const ivName = note.ivName || type;
-    // Some notes say "Treatment #: tbd". Then count the visits where this IV was given under
-    // this prescription (between its start and end dates).
-    const used = note.used ?? given.filter((e) => squash(e.type) === squash(type) && e.date >= note.prescribedDate && e.date <= note.expDate).length;
     found.push({
       ecwId: stableId(note.accountNumber || patientName, ivName, note.prescribedDate),
       patientName, ivName,
       prescribedDate: note.prescribedDate, expDate: note.expDate,
-      quantity: note.quantity, used, prescriber: note.prescriber,
+      quantity: note.quantity, prescriber: note.prescriber,
+      // "Treatment #: tbd": eCW does not say which number this was. Past visits are not all
+      // listed as encounters, so counting them would give a wrong number; leave it unknown.
+      used: note.used ?? 0, usedUnknown: note.used === null,
     });
   }
   return found;

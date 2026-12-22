@@ -102,7 +102,8 @@ export function describeAppt(appt, prescriptions) {
   const given = appt.status === 'given';
   // If this visit is already counted in `used`, it *is* dose `used`; otherwise it is the next one.
   const n = given ? used : used + 1;
-  const dose = qty ? `IV ${Math.max(n, 1)} of ${qty}` : `IV #${Math.max(n, 1)}`;
+  // eCW sometimes records the treatment number as "tbd": then say nothing rather than guess.
+  const dose = rx.usedUnknown ? '' : qty ? `IV ${Math.max(n, 1)} of ${qty}` : `IV #${Math.max(n, 1)}`;
   let warning = '';
   if (!given) {
     if (status === 'expired') warning = `Rx expired ${fmtDate(rx.expDate)}`;
