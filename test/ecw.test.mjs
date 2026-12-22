@@ -62,7 +62,7 @@ test('screen capture masks every name, number and typed value', { skip: !chromiu
 // ---- eCW screen steps ---------------------------------------------------------
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { isIvResource, parseIvNote, parseIvOrders, samePatient, time12To24, usDateToIso } from '../src/sync/ecw-parse.mjs';
+import { isIvResource, parseIvNote, parseIvOrders, noteMatch, samePatient, time12To24, usDateToIso } from '../src/sync/ecw-parse.mjs';
 import { readAll } from '../src/sync/ecw-screens.mjs';
 import { todayPT } from '../src/shared/logic.mjs';
 
@@ -194,4 +194,13 @@ test('an order with a blank name is named only from the full contents of a known
       assert.equal(o.ivName, name);
     }
   }
+});
+
+test('the chart header says whose note it is, not the word "Patient:" in the text', () => {
+  const note = (name, body = '') => `${name}\n34 Y old Male, DOB: 01/02/1990\nAccount Number: 1\nProgress Notes\n${body}`;
+  assert.equal(noteMatch('Alpha, Ann,(Annie)', note('Alpha, Ann', 'Plan for Patient: continue current protocol')), 'same');
+  assert.equal(noteMatch('Alpha, Ann', note('Beta, Bob', 'Patient: continue current protocol')), 'different');
+  assert.equal(noteMatch('Alpha, Ann', note('Alpha, Zoe')), 'first-name-differs');
+  assert.equal(noteMatch('Alpha, Ann A', 'Patient: Ann Alpha DOB: 01/02/1990'), 'same');
+  assert.equal(noteMatch('Alpha, Ann A', 'Patient: Bob Beta DOB: 01/02/1990'), 'different');
 });

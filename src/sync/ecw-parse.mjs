@@ -79,6 +79,20 @@ export function nameMatch(scheduleName, noteName) {
   return l && f ? 'same' : l ? 'first-name-differs' : f ? 'surname-differs' : 'different';
 }
 
+/**
+ * Is this note the scheduled patient's? The chart header at the top ("Alpha, Ann / 34 Y old ... /
+ * Account Number: ...") decides; "Patient:" labels count too, but the words "Patient:" also turn up
+ * inside what the provider wrote, so one that does not match proves nothing if another name does.
+ */
+export function noteMatch(scheduleName, text) {
+  const t = String(text || '').replace(/\u00a0/g, ' ');
+  const header = /^([\s\S]{0,600}?)(?:\d+\s*Y\s*old|DOB\s*:|Account Number\s*:)/i.exec(t)?.[1] ?? '';
+  const names = [header, ...[...t.matchAll(/(?<![\w/])Patient\s*:/gi)].map((m) => field(t.slice(m.index), 'Patient'))]
+    .map((n) => n.replace(/\bPatient\s*:/gi, ' ')).filter((n) => /\p{L}{2,}/u.test(n));
+  const results = names.map((n) => nameMatch(scheduleName, n));
+  return !results.length || results.includes('same') ? 'same' : results[0];
+}
+
 export const isIvResource = (s) => /^IV\s*-\s*\d/i.test(String(s || '').trim());
 export const isGivenStatus = (s) => /IV\s*(Locked|Comp)/i.test(s || '');
 // The treatment number also advances on visits still marked "IV in sess".

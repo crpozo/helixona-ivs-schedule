@@ -13,7 +13,7 @@ import { fmtDate } from '../shared/logic.mjs';
 import { EcwError } from './ecw.mjs';
 import { copyVisibleNote, orderHtml, pdfMaker } from './note-pdf.mjs';
 import {
-  isAdministeredStatus, isCancelledStatus, isGivenStatus, isIvResource, isProviderVisit, nameMatch, noteHeader, parseIvNote, parseIvOrders, stableId, time12To24, usDateToIso,
+  isAdministeredStatus, isCancelledStatus, isGivenStatus, isIvResource, isProviderVisit, noteMatch, noteHeader, parseIvNote, parseIvOrders, stableId, time12To24, usDateToIso,
 } from './ecw-parse.mjs';
 
 export const SCREENS_MAPPED = true;
@@ -244,9 +244,10 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
   });
 
   const viewNote = (dom) => withNote(page, dom, async (content) => {
-    const note = parseIvNote(await content.innerText());
+    const text = await content.innerText();
+    const note = parseIvNote(text);
     const html = note && savePdf ? await content.evaluate(copyVisibleNote).catch(() => '') : '';
-    const match = note ? nameMatch(patientName, note.patient) : 'same';
+    const match = note ? noteMatch(patientName, text) : 'same';
     if (match !== 'same') { at(`wrong-patient:${match}`); throw new Error('note is not for this patient'); }
     return note && { ...note, html };
   });
@@ -303,11 +304,10 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
       && !isIvResource(v.cells[ENC.resource]) && !isCancelledStatus(v.cells[ENC.status]) && !/^PEN$/i.test(v.cells[ENC.status]));
   const seenOrders = new Set();
   for (const v of providerVisits.slice(0, MAX_PROVIDER_NOTES * (deep ? 2 : 1))) {
-    const { header, orders } = await withNote(page, v.dom, async (content) => {
+    const { header, orders, match } = await withNote(page, v.dom, async (content) => {
       const text = await content.innerText();
-      return { header: noteHeader(text), orders: parseIvOrders(text) };
+      return { header: noteHeader(text), orders: parseIvOrders(text), match: noteMatch(patientName, text) };
     });
-    const match = nameMatch(patientName, header.patient);
     if (match !== 'same') { at(`wrong-patient:${match}`); throw new Error('note is not for this patient'); }
     for (const [i, o] of orders.entries()) {
       const id = stableId(header.accountNumber || patientName, o.ivName, o.prescribedDate, ...(o.nameFrom === 'none' ? [i] : []));
