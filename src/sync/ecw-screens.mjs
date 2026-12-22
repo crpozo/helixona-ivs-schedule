@@ -178,8 +178,8 @@ const readRows = (page, selector) =>
   page.locator(selector).evaluateAll((trs) => trs.map((tr) => [...tr.children].map((td) => td.innerText.trim())));
 
 async function closePatientWindows(page) {
+  if (await page.locator(PHONE_CLOSE).first().isVisible().catch(() => false)) await closePhone(page).catch(() => {});
   for (const sel of [
-    PHONE_CLOSE,
     '#encounterPreviewApp button.close',
     '[id^="patientEncounter"] #Encounter-lookupBtn1',
     '#patient-hubBtn1',
@@ -235,6 +235,16 @@ async function openEncounters(page, rowIndex, at) {
     trs.map((tr) => [...tr.children].filter((c) => c.tagName === 'TD').map((td) => td.innerText.trim())));
 }
 
+/** Leaves a telephone/web encounter without saving, past eCW's "... will not be updated in the right panel" notice. */
+async function closePhone(page) {
+  const notice = page.locator('.bootbox:visible', { hasText: /will not be updated in the right panel/i });
+  for (let i = 0; ; i++) {
+    // Its other button, "Don't show this warning again", would change the user's settings.
+    if (await notice.count()) await notice.last().locator('.modal-footer button, .btn-no').getByText('Close', { exact: true }).first().click({ timeout: 5000 });
+    try { return await page.locator(PHONE_CLOSE).first().click({ timeout: 5000 }); } catch (e) { if (i >= 2) throw e; }
+  }
+}
+
 /**
  * Telephone and web encounters: "View" opens the encounter itself, an editable window. The order is
  * in its "Virtual Visit" tab. Only that tab and "Cancel" are ever pressed there, never "Save".
@@ -275,7 +285,7 @@ async function withPhoneNote(page, dom, use, at = () => {}) {
     result = await use(content);
   }
   at('phone:closing');
-  await page.locator(PHONE_CLOSE).first().click({ timeout: 15_000 });
+  await closePhone(page);
   await tab.waitFor({ state: 'hidden', timeout: 20_000 });
   await box.click();
   return result;
@@ -403,8 +413,7 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
         // What the other notes say is still good. The patient gets a full read again next time.
         problem(step || 'phone');
         phoneFailed = true;
-        const close = page.locator(PHONE_CLOSE).first();
-        if (await close.isVisible()) await close.click({ timeout: 15_000 });
+        if (await page.locator(PHONE_CLOSE).first().isVisible()) await closePhone(page);
         await page.locator(`${PHONE}Link2`).waitFor({ state: 'hidden', timeout: 20_000 });
         const box = page.locator(ENC_ROWS).nth(v.dom).locator('td').first().locator('input');
         if (await box.isChecked()) await box.click();
@@ -707,7 +716,7 @@ export async function probePatient(page, today, { column, daysBack = 0, patient,
           }).catch((x) => x.name));
         }
         const cancel = page.locator(PHONE_CLOSE).first();
-        if (await cancel.isVisible().catch(() => false)) await cancel.click({ timeout: 5000 }).catch(() => { row.stuck = true; });
+        if (await cancel.isVisible().catch(() => false)) await closePhone(page).catch(() => { row.stuck = true; });
         await page.waitForTimeout(2000);
         const tick = page.locator(ENC_ROWS).nth(dom).locator('td').first().locator('input');
         if (await tick.isChecked().catch(() => false)) await tick.click({ timeout: 5000 }).catch(() => { row.stuck = true; });
