@@ -118,7 +118,7 @@ ${hidden({ email, session: s.session, challenge: 'new-password' })}${newPassword
 <button class="lg-cta" type="submit">Save and continue</button><div class="lg-links">${backLink}</div></form>`;
     case 'mfa':
       return `<form method="post" action="/login/challenge"><h2>Authenticator code</h2>
-<p class="lg-muted">Enter the 6-digit code from your authenticator app.</p>
+<p class="lg-muted">Enter the 6-digit code from your authenticator app. Only this once: after this, this browser is remembered and you sign in with just your password.</p>
 ${hidden({ email, session: s.session, challenge: 'mfa' })}
 ${field('code', 'Code', 'inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required autofocus')}${notice(s.error, true)}
 <button class="lg-cta" type="submit">Continue</button><div class="lg-links">${backLink}</div></form>`;
@@ -177,7 +177,7 @@ ${ICON_LINKS}
     <p class="lg-eyebrow">Clinic operations</p>
     <h1 class="lg-title">IV Schedule</h1>
     <p class="lg-sub">IV prescriptions and the daily IV sheet for the Helixona team: what each patient is prescribed, when it expires, which number they are on, and the day's appointments for IV 1, IV 2 and IV 3.</p>
-    <p class="lg-foot">Restricted to authorized staff. Sign-in requires a password and an authenticator app; activity is logged for security and HIPAA compliance.</p>
+    <p class="lg-foot">Restricted to authorized staff. Sign-in requires a password, and an authenticator code the first time on each browser; activity is logged for security and HIPAA compliance.</p>
     <p class="lg-foot">Use your Helixona account: the same email, password and authenticator as <a href="https://ai.helixona.com/">Helixona Assistant</a>.</p>
   </div>
   <div class="lg-panel" aria-live="polite">${await panel(step, state)}</div>
@@ -191,18 +191,28 @@ ${ICON_LINKS}
  * Handles every /login… request. `respond.html(body, status)` and `respond.redirect(to, cookies)`
  * come from the app. Returns null when the path is not a sign-in path.
  */
-export async function handleLogin({ method, path, form, cfg, respond }) {
+export async function handleLogin({ method, path, form, cfg, respond, store, rememberToken }) {
   const page = async (step, state, status = 200) => respond.html(await loginPage(step, state), status);
   const email = String(form.email || '').trim().toLowerCase();
 
-  const finish = async (result) => {
+  const finish = async (result, { codeChecked = false } = {}) => {
+    // Cognito asks for the code only after accepting the password. On a browser this person has
+    // already confirmed with a code, the password is enough.
+    let remembered = false;
+    if (result.challenge === 'mfa' && await auth.isRemembered(store, email, rememberToken)) {
+      remembered = true;
+      result = { ok: true, user: { email, groups: await cfg.backend.groups(email) } };
+    }
     if (result.ok) {
       if (!auth.isAllowed(cfg, result.user)) {
         console.log(JSON.stringify({ audit: true, user: result.user.email, action: 'login.denied' }));
         return page('denied', {}, 403);
       }
-      console.log(JSON.stringify({ audit: true, user: result.user.email, action: 'login' }));
-      return respond.redirect('/day', [auth.cookie('session', auth.makeSession(result.user, cfg.sessionSecret), 8 * 3600)]);
+      console.log(JSON.stringify({ audit: true, user: result.user.email, action: remembered ? 'login.remembered' : 'login' }));
+      const cookies = [auth.cookie('session', auth.makeSession(result.user, cfg.sessionSecret), 8 * 3600)];
+      const remember = codeChecked ? await auth.rememberBrowser(store, email) : null;
+      if (remember) cookies.push(remember);
+      return respond.redirect('/day', cookies);
     }
     return page(result.challenge, { email, session: result.session, secret: result.secret });
   };
@@ -236,7 +246,7 @@ export async function handleLogin({ method, path, form, cfg, respond }) {
     }
     return attempt(async () => finish(await cfg.backend.respond(email, session, challenge, {
       code: String(form.code || '').trim(), newPassword: form.newPassword,
-    })), challenge, state);
+    }), { codeChecked: challenge === 'mfa' || challenge === 'mfa-setup' }), challenge, state);
   }
   if (path === '/login/forgot') {
     if (!email) return page('forgot', { error: 'Enter your work email.' }, 400);
@@ -249,6 +259,7 @@ export async function handleLogin({ method, path, form, cfg, respond }) {
     if (form.newPassword !== form.confirm) return page('reset', { email, error: 'The passwords do not match.' }, 400);
     return attempt(async () => {
       await cfg.backend.resetPassword(email, String(form.code || '').trim(), form.newPassword);
+      await auth.forgetBrowsers(store, email);
       return page('signin', { email, info: 'Password updated. Sign in with your new password.' });
     }, 'reset', {});
   }

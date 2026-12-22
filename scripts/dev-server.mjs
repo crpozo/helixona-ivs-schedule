@@ -25,6 +25,7 @@ if (previewLogin) {
         if (code !== '123456') throw new SignInError('invalid_code', 'The code is incorrect or has expired.');
         return { ok: true, user: { email, groups: ['staff'] } };
       },
+      async groups() { return ['staff']; },
       async forgotPassword() {}, async resetPassword() {},
     },
   });

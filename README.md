@@ -107,6 +107,10 @@ access to someone outside those groups:
 aws cognito-idp admin-add-user-to-group --region us-east-1 --user-pool-id <shared pool id> --username <their login email> --group-name iv-schedule
 ```
 
+The authenticator code is asked once per browser and then remembered for 365 days (`REMEMBER_DAYS` in
+`template.yaml`), the same as the Helixona dashboard; the password is always asked. Resetting the
+password from this site forgets that person's browsers.
+
 To look at the sign-in screens locally with a pretend login (any email, password `demo`, code
 `123456`; an email starting with `new` shows authenticator setup):
 

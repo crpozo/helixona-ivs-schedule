@@ -92,6 +92,7 @@ Resources:
           COGNITO_POOL_ID: !Ref LoginPoolId
           COGNITO_REGION: !Ref LoginRegion
           ALLOWED_GROUPS: !Ref AllowedGroups
+          REMEMBER_DAYS: '365'   # authenticator code once per browser, as on the Helixona dashboard; 0 = every time
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref Table }
         - Statement:
@@ -106,7 +107,7 @@ Resources:
               Resource: !Ref SessionSecret
             # Reads this site's own app-client secret from the shared login at start-up.
             - Effect: Allow
-              Action: cognito-idp:DescribeUserPoolClient
+              Action: [cognito-idp:DescribeUserPoolClient, cognito-idp:AdminListGroupsForUser]
               Resource: !Sub 'arn:${AWS::Partition}:cognito-idp:${LoginRegion}:${AWS::AccountId}:userpool/${LoginPoolId}'
 
   # ---- eCW sync, every day at 6:00 AM California time ---------------------------

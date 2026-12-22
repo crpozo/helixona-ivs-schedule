@@ -73,7 +73,7 @@ export async function handle(event) {
     if (path === '/logout') return redirect('/login', [auth.cookie('session', '', 0)]);
     if (path === '/login' || path.startsWith('/login/')) {
       const form = method === 'POST' ? parseForm(event) : {};
-      const out = await handleLogin({ method, path, form, cfg, respond: { html, redirect } });
+      const out = await handleLogin({ method, path, form, cfg, respond: { html, redirect }, store: await getStore(), rememberToken: cookies.remember });
       if (out) return out;
     }
     user = auth.readSession(cookies.session, cfg.sessionSecret);

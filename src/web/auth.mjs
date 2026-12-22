@@ -1,7 +1,7 @@
 // Sessions for the website. People sign in with the shared Helixona login (see cognito.mjs and
 // login.mjs); after that a signed cookie keeps them signed in for 8 hours.
 // Set AUTH_DISABLED=1 for local development only.
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { cognitoBackend } from './cognito.mjs';
 
 const SESSION_HOURS = 8;
@@ -56,3 +56,30 @@ export const cookie = (name, value, maxAge) =>
 /** A signed-in person may use the site only if they are in one of its allowed groups. */
 export const isAllowed = (cfg, who) =>
   !cfg.allowedGroups?.length || (who.groups || []).some((g) => cfg.allowedGroups.includes(g));
+
+// ---- remembered browsers ----
+// After one full sign-in (password + authenticator code) the browser is remembered, and from then
+// on that person needs only the password on it, as on the Helixona dashboard. The browser holds a
+// random token; the database holds only its hash, tied to one account. REMEMBER_DAYS=0 turns it off.
+const rememberDays = () => Number(process.env.REMEMBER_DAYS ?? 365);
+const trustId = (token) => createHash('sha256').update(token).digest('hex');
+
+/** Returns the cookie to set, or null when remembering is off. */
+export async function rememberBrowser(store, email, now = Date.now()) {
+  const days = rememberDays();
+  if (!(days > 0)) return null;
+  const token = randomBytes(32).toString('base64url');
+  await store.put('trust', { id: trustId(token), email, exp: now + days * 86400e3 });
+  return cookie('remember', token, days * 86400);
+}
+
+export async function isRemembered(store, email, token, now = Date.now()) {
+  if (!token || !(rememberDays() > 0)) return false;
+  const row = await store.get('trust', trustId(token));
+  return Boolean(row && row.email === email && row.exp > now);
+}
+
+/** After a password reset, every browser must show the authenticator code again. */
+export async function forgetBrowsers(store, email) {
+  for (const t of await store.list('trust')) if (t.email === email) await store.remove('trust', t.id);
+}

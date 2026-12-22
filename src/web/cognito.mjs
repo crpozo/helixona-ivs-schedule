@@ -94,6 +94,12 @@ export async function cognitoBackend({ region, poolId, clientId }) {
       return outcome(email, await client.send(new sdk.RespondToAuthChallengeCommand({ ClientId: clientId, ChallengeName, Session, ChallengeResponses })));
     }),
 
+    /** The account's current groups (used when a remembered browser skips the authenticator code). */
+    groups: guard(async (email) => {
+      const r = await client.send(new sdk.AdminListGroupsForUserCommand({ UserPoolId: poolId, Username: email }));
+      return (r.Groups ?? []).map((g) => g.GroupName);
+    }),
+
     /** Never reveals whether the account exists. */
     forgotPassword: async (email) => {
       try {

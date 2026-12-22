@@ -81,6 +81,7 @@ function fakeBackend() {
       if (code !== '123456') throw new SignInError('invalid_code', 'The code is incorrect or has expired.');
       return { ok: true, user: { email, groups: email.startsWith('outsider') ? ['finance'] : ['staff'] } };
     },
+    async groups(email) { return email.startsWith('outsider') ? ['finance'] : ['staff']; },
     async forgotPassword(email) { calls.push(['forgot', email]); },
     async resetPassword(email, code) { calls.push(['reset', email, code]); },
   };
@@ -121,6 +122,18 @@ test('sign-in uses the shared Helixona login: password, authenticator code, grou
     assert.match(r.cookies[0], /HttpOnly; Secure; SameSite=Lax/);
     assert.equal((await req('GET', '/', null, { cookie: session })).statusCode, 200);
 
+    // The code is asked once per browser: next time the password is enough, for that person only.
+    const remember = r.cookies[1].split(';')[0];
+    assert.match(r.cookies[1], /^remember=.*HttpOnly; Secure/);
+    const again = (email, password, c = remember) => req('POST', '/login', { email, password }, { cookie: c });
+    r = await again('staff@helixona.test', 'right-password');
+    assert.equal(r.headers.location, '/day');
+    assert.equal(r.cookies.length, 1);
+    assert.equal((await again('staff@helixona.test', 'wrong')).statusCode, 401);
+    assert.match((await again('other@helixona.test', 'right-password')).body, /Authenticator code/);
+    assert.match((await again('staff@helixona.test', 'right-password', 'remember=made-up')).body, /Authenticator code/);
+    assert.equal(await auth.isRemembered(await getStore(), 'staff@helixona.test', remember.split('=')[1], Date.now() + 366 * 86400e3), false);
+
     // Right password and code, but not in a group that may open this system.
     r = await req('POST', '/login/challenge', { email: 'outsider@helixona.test', session: 'S-MFA', challenge: 'mfa', code: '123456' });
     assert.equal(r.statusCode, 403);
@@ -141,6 +154,8 @@ test('sign-in uses the shared Helixona login: password, authenticator code, grou
     r = await req('POST', '/login/reset', { email: 'staff@helixona.test', code: '9', newPassword: 'Long-enough-1!', confirm: 'Long-enough-1!' });
     assert.match(r.body, /Password updated/);
     assert.deepEqual(backend.calls.at(-1), ['reset', 'staff@helixona.test', '9']);
+
+    assert.match((await again('staff@helixona.test', 'right-password')).body, /Authenticator code/); // reset forgets browsers
 
     r = await req('GET', '/logout', null, { cookie: session });
     assert.equal(r.headers.location, '/login');
