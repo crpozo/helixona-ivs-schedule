@@ -5,10 +5,10 @@ import { isIsoDate, parseRx, parseAppt } from '../shared/logic.mjs';
  * Upserts by ecwId. Fields that staff type on the website (remarks / notes) are kept.
  * Prescriptions are never removed here: each pull only covers the patients on that day's
  * schedule, so an absent prescription just means the patient was not seen today.
- * Appointments that came from eCW earlier are removed only for dates the pull covered.
+ * Appointments that came from eCW earlier are removed only for the dates (and IV columns) the pull covered.
  * Manually entered records (no ecwId) are never touched.
  */
-export async function applySync(store, { prescriptions = [], appointments = [] }) {
+export async function applySync(store, { prescriptions = [], appointments = [], covered }) {
   const result = { rxUpserted: 0, apptUpserted: 0, apptRemoved: 0, skipped: 0 };
 
   const existingRx = (await store.list('rx')).filter((r) => r.ecwId);
@@ -18,7 +18,7 @@ export async function applySync(store, { prescriptions = [], appointments = [] }
     if (!p.ecwId || errors.length) { result.skipped++; continue; }
     const id = `ecw-${p.ecwId}`;
     const prev = existingRx.find((r) => r.id === id);
-    await store.put('rx', { ...rx, remarks: prev?.remarks ?? '', id, ecwId: String(p.ecwId), source: 'ecw', usedUnknown: Boolean(p.usedUnknown), usedAsOf: isIsoDate(p.usedAsOf) ? p.usedAsOf : '', visitCount: Number(p.visitCount) || 0 });
+    await store.put('rx', { ...rx, remarks: prev?.remarks ?? '', id, ecwId: String(p.ecwId), source: 'ecw', usedUnknown: Boolean(p.usedUnknown), usedAsOf: isIsoDate(p.usedAsOf) ? p.usedAsOf : '', visitCount: Number(p.visitCount) || 0, notes: p.notes?.length ? p.notes : prev?.notes ?? [] });
     seenRx.add(id);
     result.rxUpserted++;
   }
@@ -40,7 +40,8 @@ export async function applySync(store, { prescriptions = [], appointments = [] }
     result.apptUpserted++;
   }
   for (const a of existingAppt) {
-    if (coveredDates.has(a.date) && !seenAppt.has(a.id)) { await store.remove('appt', a.id); result.apptRemoved++; }
+    const inPull = covered ? a.date === covered.date && covered.columns.includes(a.column) : coveredDates.has(a.date);
+    if (inPull && !seenAppt.has(a.id)) { await store.remove('appt', a.id); result.apptRemoved++; }
   }
   return result;
 }

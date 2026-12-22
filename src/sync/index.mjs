@@ -1,6 +1,8 @@
-// Runs every morning at 6:00 AM America/Los_Angeles (see template.yaml).
+// Runs every morning at 6:00 AM America/Los_Angeles (see template.yaml), once per IV column:
+// reading all three in one run does not leave room inside Lambda's 15-minute limit.
 import { getStore } from '../shared/store.mjs';
-import { todayPT } from '../shared/logic.mjs';
+import { IV_COLUMNS, todayPT } from '../shared/logic.mjs';
+import { putNote } from '../shared/notes.mjs';
 import { fetchEcwData, EcwNotConfiguredError } from './ecw.mjs';
 import { applySync } from './apply.mjs';
 
@@ -13,28 +15,32 @@ async function loadCredentials() {
   return JSON.parse(out.SecretString || '{}');
 }
 
-export async function runSync({ store, fetch = fetchEcwData, credentials } = {}) {
+export async function runSync({ store, fetch = fetchEcwData, credentials, column, saveNote = putNote } = {}) {
+  const id = column ? `lastSync-${column}` : 'lastSync';
   store ??= await getStore();
   const startedAt = new Date().toISOString();
   try {
     credentials ??= await loadCredentials();
-    const data = await fetch({ credentials, today: todayPT() });
+    const data = await fetch({ credentials, today: todayPT(), only: column, saveNote });
     const result = { ...await applySync(store, data), unreadPatients: data.unreadPatients ?? 0, problems: data.problems ?? {} };
-    await store.put('meta', { id: 'lastSync', at: startedAt, ok: true, result });
+    await store.put('meta', { id, at: startedAt, ok: true, result });
     return { ok: true, result };
   } catch (err) {
     const notConfigured = err instanceof EcwNotConfiguredError;
     // Never store or log record contents here - only the error message.
     await store.put('meta', {
-      id: 'lastSync', at: startedAt, ok: false, notConfigured,
+      id, at: startedAt, ok: false, notConfigured,
       error: notConfigured || err.safe ? err.message : 'The eCW sync failed. See the sync function logs.',
     });
     throw err;
   }
 }
 
-export const handler = async () => {
-  const out = await runSync();
+export const handler = async (event = {}) => {
+  const column = IV_COLUMNS.includes(Number(event.column)) ? Number(event.column) : undefined;
+  // Sign in one after another rather than all at the same instant.
+  if (column > 1) await new Promise((r) => setTimeout(r, (column - 1) * 20_000));
+  const out = await runSync({ column });
   console.log(JSON.stringify({ msg: 'sync complete', ...out }));
   return out;
 };

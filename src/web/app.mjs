@@ -1,6 +1,7 @@
 // Request routing. Input/outputs use the Lambda Function URL (payload v2) shapes.
 import { getStore, newId } from '../shared/store.mjs';
-import { describeAppt, isIsoDate, parseAppt, parseRx, todayPT } from '../shared/logic.mjs';
+import { combineSyncs, describeAppt, isIsoDate, parseAppt, parseRx, todayPT } from '../shared/logic.mjs';
+import { getNote } from '../shared/notes.mjs';
 import { CSS, JS } from './assets.mjs';
 import * as auth from './auth.mjs';
 import * as views from './views.mjs';
@@ -82,11 +83,26 @@ export async function handle(event) {
   const store = await getStore();
   const today = todayPT();
   const page = async (title, active, body, status = 200) =>
-    html(views.layout({ title, active, user, lastSync: await store.get('meta', 'lastSync'), body }), status);
+    html(views.layout({ title, active, user, lastSync: combineSyncs(await store.list('meta')), body }), status);
 
   // ---- prescriptions ----
   if (method === 'GET' && path === '/') {
     return page('Prescriptions', 'rx', views.rxListPage({ prescriptions: await store.list('rx'), today }));
+  }
+  if (method === 'GET' && path === '/rx/note') {
+    // PDF copy of the eCW note a prescription was read from. Only keys stored on the record are served.
+    const rx = await store.get('rx', query.id || '');
+    const note = rx?.notes?.[Number(query.n) || 0];
+    const pdf = note && await getNote(note.key);
+    if (!pdf) return page('Not found', 'rx', '<p>There is no saved copy of that eCW note.</p>', 404);
+    audit(user, 'note.view', rx.id);
+    return {
+      statusCode: 200, isBase64Encoded: true, body: pdf.toString('base64'),
+      headers: {
+        'content-type': 'application/pdf', 'content-disposition': `inline; filename="ecw-note-${note.date}.pdf"`,
+        'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'strict-transport-security': 'max-age=31536000',
+      },
+    };
   }
   if (method === 'GET' && path === '/rx/new') return page('Add prescription', 'rx', views.rxFormPage({ isNew: true }));
   if (method === 'GET' && path === '/rx/edit') {

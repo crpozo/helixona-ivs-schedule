@@ -130,6 +130,19 @@ test('screen steps read the day and the prescriptions from the stand-in eCW page
     assert.deepEqual(out.problems, { 'read-but-no-prescription': 1, 'todays-iv:never-given-before': 2 });
     assert.deepEqual(out.appointments.map((a) => a.rxRead), [null, true, true, true, true, true]);
 
+    // One column only, keeping PDF copies of the notes used.
+    await page.goto(pathToFileURL(fixture).href);
+    const pdfs = new Map();
+    const one = await readAll(page, today, { answerTimeoutMs: 50, only: 1, saveNote: async (k, b) => { pdfs.set(k, b); } });
+    assert.deepEqual(one.covered, { date: today, columns: [1] });
+    assert.ok(one.appointments.length === 3 && one.appointments.every((a) => a.column === 1));
+    const ann = one.prescriptions.find((p) => p.ivName === 'Mito Boost');
+    assert.deepEqual(ann.notes.map((n) => n.date), ['2026-12-14', '2026-11-30']); // dates note, then number note
+    for (const n of ann.notes) assert.equal(Buffer.from(pdfs.get(n.key)).subarray(0, 5).toString(), '%PDF-');
+    if (process.env.KEEP_PDF) (await import('node:fs')).writeFileSync(process.env.KEEP_PDF, pdfs.get(ann.notes[1].key));
+    assert.equal(one.problems['pdf-not-saved'], undefined);
+    assert.deepEqual(await page.evaluate(() => window.forbidden), []);
+
     // Out of time: the day's schedule is still complete, and patients are reported as unread.
     await page.goto(pathToFileURL(fixture).href);
     const late = await readAll(page, today, { answerTimeoutMs: 50, budgetMs: -1 });

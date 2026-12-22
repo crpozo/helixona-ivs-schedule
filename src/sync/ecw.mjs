@@ -21,7 +21,7 @@ export class EcwError extends Error {
   constructor(msg) { super(msg); this.name = 'EcwError'; this.safe = true; }
 }
 
-export async function fetchEcwData({ credentials, today, screens = defaultScreens, launch }) {
+export async function fetchEcwData({ credentials, today, only, saveNote, screens = defaultScreens, launch }) {
   if (!screens.SCREENS_MAPPED) {
     throw new EcwNotConfiguredError('Reading the eCW screens has not been built yet.');
   }
@@ -36,7 +36,7 @@ export async function fetchEcwData({ credentials, today, screens = defaultScreen
     const page = await context.newPage();
     page.on('dialog', (d) => d.dismiss().catch(() => {}));
     await screens.login(page, credentials);
-    return await screens.readAll(page, today);
+    return await screens.readAll(page, today, { only, saveNote });
   } finally {
     await browser.close(); // always sign the browser session off, even after an error
   }

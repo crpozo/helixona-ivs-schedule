@@ -7,6 +7,7 @@ import path from 'node:path';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ivs-'));
 process.env.DATA_FILE = path.join(dir, 'db.json');
 process.env.AUTH_DISABLED = '1';
+process.env.NOTES_DIR = dir;
 
 const { handle } = await import('../src/web/app.mjs');
 const { getStore, fileStore } = await import('../src/shared/store.mjs');
@@ -185,4 +186,33 @@ test('sync records a clear status while eCW is not connected', async () => {
   const meta = await store.get('meta', 'lastSync');
   assert.equal(meta.ok, false);
   assert.equal(meta.notConfigured, true);
+});
+
+test('per-column sync only replaces its own column, and saved eCW notes open as PDF', async () => {
+  const store = fileStore(path.join(dir, 'cols.json'));
+  const a = (ecwId, column) => ({ ecwId, date: '2026-03-02', time: '10:00', column, patientName: 'Pat', ivName: 'Mito Boost' });
+  await applySync(store, { appointments: [a('A', 1), a('B', 2)] });
+  await applySync(store, { appointments: [], covered: { date: '2026-03-02', columns: [1] } });
+  assert.deepEqual((await store.list('appt')).map((x) => x.ecwId), ['B']);
+
+  const { putNote } = await import('../src/shared/notes.mjs');
+  await putNote('notes/x/2026-03-02.pdf', Buffer.from('%PDF-1.4 test'));
+  const site = await getStore();
+  await site.put('rx', { id: 'ecw-x', patientName: 'Pat', ivName: 'Mito Boost', prescribedDate: '2026-01-01', expDate: '2026-05-01', prescriber: '', notes: [{ key: 'notes/x/2026-03-02.pdf', date: '2026-03-02' }] });
+  assert.match((await req('GET', '/')).body, /rx\/note\?id=ecw-x&amp;n=0/);
+  const r = await req('GET', '/rx/note?id=ecw-x&n=0');
+  assert.equal(r.headers['content-type'], 'application/pdf');
+  assert.match(Buffer.from(r.body, 'base64').toString(), /^%PDF/);
+  assert.equal((await req('GET', '/rx/note?id=ecw-x&n=5')).statusCode, 404);
+  assert.equal((await req('GET', '/rx/note?id=nope')).statusCode, 404);
+});
+
+test('the page status combines the three column runs', async () => {
+  const { combineSyncs } = await import('../src/shared/logic.mjs');
+  const m = (id, at, ok = true, unreadPatients = 0) => ({ id, at, ok, result: { unreadPatients }, error: ok ? undefined : 'x' });
+  assert.equal(combineSyncs([]), null);
+  const c = combineSyncs([m('lastSync', '1'), m('lastSync-1', '3', true, 1), m('lastSync-2', '2', true, 2), m('lastSync-3', '4')]);
+  assert.deepEqual([c.at, c.ok, c.result.unreadPatients], ['2', true, 3]);
+  assert.match(combineSyncs([m('lastSync-1', '3'), m('lastSync-2', '3', false)]).error, /IV 2/);
+  assert.equal(combineSyncs([m('lastSync', '9'), m('lastSync-1', '3')]).at, '9');
 });

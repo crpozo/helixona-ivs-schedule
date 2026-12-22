@@ -9,7 +9,9 @@
 //     calendar appointments, "View Orders" - opening that window makes eCW save by itself);
 //   - never log URLs (eCW puts patient details in some of them) or anything read from a screen.
 import { addDays, isNonInfusion } from '../shared/logic.mjs';
+import { fmtDate } from '../shared/logic.mjs';
 import { EcwError } from './ecw.mjs';
+import { copyVisibleNote, pdfMaker } from './note-pdf.mjs';
 import {
   isAdministeredStatus, isCancelledStatus, isGivenStatus, isIvResource, nameMatch, parseIvNote, stableId, time12To24, usDateToIso,
 } from './ecw-parse.mjs';
@@ -180,7 +182,7 @@ const MAX_NOTES_OTHER_IV = 2;
 const RECENT_DAYS = 180;
 
 /** Opens the patient's encounter list from a row of Office Visits and reads their IV prescriptions. */
-async function readPatientPrescriptions(page, rowIndex, patientName, today, todaysIvs, at, problem) {
+async function readPatientPrescriptions(page, rowIndex, patientName, today, todaysIvs, at, problem, savePdf) {
   at('hub');
   const row = page.locator('#this-tableOV tbody tr').nth(rowIndex);
   await row.locator('td').nth(OV.visitType).click(); // a plain cell: selects the row without opening anything
@@ -223,11 +225,12 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
     await steady(page, '#encounterPreviewContent', 600);
     const note = parseIvNote(await content.innerText());
     const match = note ? nameMatch(patientName, note.patient) : 'same';
+    const html = note && savePdf ? await content.evaluate(copyVisibleNote).catch(() => '') : '';
     if (match !== 'same') { at(`wrong-patient:${match}`); throw new Error('note is not for this patient'); }
     await page.locator('#encounterPreviewApp button.close').first().click();
     await content.waitFor({ state: 'hidden' }).catch(() => {});
     await box.click(); // untick, so the next "View" opens only the next visit
-    return note;
+    return note && { ...note, html };
   };
 
   at('notes');
@@ -241,18 +244,28 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
     // that has one, and remember that note's date. Nothing is calculated.
     let rx = null;
     let number = null;
+    const sources = []; // the notes this prescription was read from
     for (const visit of visits.slice(0, isToday(key) ? MAX_NOTES_TODAYS_IV : MAX_NOTES_OTHER_IV)) {
       const note = await viewNote(visit.dom);
       if (!note) continue;
-      rx ??= { ...note, type: visit.type, date: visit.date };
+      if (!rx) { rx = { ...note, type: visit.type, date: visit.date }; sources.push({ html: note.html, date: visit.date }); }
       if (note.used !== null && note.prescribedDate === rx.prescribedDate) {
         number = { used: note.used, quantity: note.quantity, asOf: visit.date };
+        if (visit.date !== rx.date) sources.push({ html: note.html, date: visit.date });
         break;
       }
     }
     if (!rx) { if (isToday(key)) problem('todays-iv:notes-have-no-rx-dates'); continue; }
+    const ecwId = stableId(rx.accountNumber || patientName, rx.type, rx.prescribedDate);
+    const notes = [];
+    for (const { html, date } of savePdf ? sources : []) {
+      try {
+        if (!html) throw new Error('empty');
+        notes.push({ key: await savePdf(ecwId, html, date), date });
+      } catch { problem('pdf-not-saved'); } // the prescription itself is still good
+    }
     found.push({
-      ecwId: stableId(rx.accountNumber || patientName, rx.type, rx.prescribedDate),
+      ecwId, notes,
       patientName,
       ivName: rx.type, // the visit type, so it matches the name on the schedule
       prescribedDate: rx.prescribedDate, expDate: rx.expDate, prescriber: rx.prescriber,
@@ -269,10 +282,12 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
 /**
  * Today's appointments on IV-1 / IV-2 / IV - 3, plus the current IV prescriptions of every
  * patient on that list. `budgetMs` leaves room to finish inside the job's 15-minute limit.
+ * `only`: one IV column (1-3), so three runs can share the day; by default all of them.
+ * `saveNote(key, pdf)`: where to keep PDF copies of the notes the prescriptions were read from.
  * Each appointment carries `rxRead`: whether that patient's prescriptions could be read, so the
  * site never presents "could not read" as "has no prescription".
  */
-export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTimeoutMs = 20_000 } = {}) {
+export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTimeoutMs = 20_000, only, saveNote } = {}) {
   answerMs = answerTimeoutMs;
   const started = Date.now();
   const appointments = [];
@@ -302,7 +317,15 @@ export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTim
     }
   }
 
-  for (const appt of appointments) {
+  const pdf = saveNote ? await pdfMaker(page.context().browser()) : null;
+  const savePdf = pdf && (async (ecwId, html, date) => {
+    const key = `notes/${ecwId}/${date}.pdf`;
+    await saveNote(key, await pdf.make(html, { visitDate: fmtDate(date), capturedAt: fmtDate(today) }));
+    return key;
+  });
+  const mine = appointments.filter((a) => !only || a.column === only);
+
+  for (const appt of mine) {
     const { patientName } = appt;
     if (isNonInfusion(appt.ivName) || outcome.has(squash(patientName))) continue;
     outcome.set(squash(patientName), false);
@@ -317,7 +340,7 @@ export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTim
       if (at < 0) throw new Error('row moved');
       const todaysIvs = [...new Set(appointments
         .filter((a) => a.patientName === patientName && !isNonInfusion(a.ivName)).map((a) => squash(a.ivName)))];
-      const found = await readPatientPrescriptions(page, at, patientName, today, todaysIvs, (s) => { step = s; }, problem);
+      const found = await readPatientPrescriptions(page, at, patientName, today, todaysIvs, (s) => { step = s; }, problem, savePdf);
       prescriptions.push(...found);
       outcome.set(squash(patientName), true);
       if (!found.length) problem('read-but-no-prescription');
@@ -330,9 +353,10 @@ export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTim
       await openOfficeVisits(page);
     }
   }
-  for (const a of appointments) a.rxRead = outcome.get(squash(a.patientName)) ?? null;
+  await pdf?.close();
+  for (const a of mine) a.rxRead = outcome.get(squash(a.patientName)) ?? null;
   return {
-    prescriptions, appointments, problems,
+    prescriptions, appointments: mine, problems, covered: { date: today, columns: only ? [only] : IV_RESOURCES.map((x) => x.column) },
     unreadPatients: [...outcome.values()].filter((ok) => !ok).length,
   };
 }

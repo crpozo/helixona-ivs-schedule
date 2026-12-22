@@ -46,6 +46,28 @@ Resources:
       SSESpecification: { SSEEnabled: true }
       PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
 
+  # PDF copies of the eCW notes the prescriptions were read from (private; served only by the site).
+  NotesBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration: { BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true }
+      OwnershipControls: { Rules: [{ ObjectOwnership: BucketOwnerEnforced }] }
+      BucketEncryption: { ServerSideEncryptionConfiguration: [{ ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 } }] }
+  NotesBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref NotesBucket
+      PolicyDocument:
+        Statement:
+          - Sid: HttpsOnly
+            Effect: Deny
+            Principal: '*'
+            Action: s3:*
+            Resource: [!GetAtt NotesBucket.Arn, !Sub '${NotesBucket.Arn}/*']
+            Condition: { Bool: { aws:SecureTransport: false } }
+
   # ---- secrets ----------------------------------------------------------------
   SessionSecret:
     Type: AWS::SecretsManager::Secret
@@ -64,6 +86,7 @@ Resources:
       Environment:
         Variables:
           TABLE_NAME: !Ref Table
+          NOTES_BUCKET: !Ref NotesBucket
           SESSION_SECRET_ARN: !Ref SessionSecret
           COGNITO_CLIENT_ID: !Ref LoginClientId
           COGNITO_POOL_ID: !Ref LoginPoolId
@@ -72,6 +95,12 @@ Resources:
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref Table }
         - Statement:
+            - Effect: Allow
+              Action: s3:GetObject
+              Resource: !Sub '${NotesBucket.Arn}/notes/*'
+            - Effect: Allow   # lets a missing copy read as "not found" instead of "denied"
+              Action: s3:ListBucket
+              Resource: !GetAtt NotesBucket.Arn
             - Effect: Allow
               Action: secretsmanager:GetSecretValue
               Resource: !Ref SessionSecret
@@ -94,9 +123,14 @@ Resources:
         Variables:
           TABLE_NAME: !Ref Table
           ECW_SECRET_ARN: !Ref EcwSecretName
+          NOTES_BUCKET: !Ref NotesBucket
+      EventInvokeConfig: { MaximumRetryAttempts: 1 }
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref Table }
         - Statement:
+            - Effect: Allow
+              Action: s3:PutObject
+              Resource: !Sub '${NotesBucket.Arn}/notes/*'
             - Effect: Allow
               Action: secretsmanager:GetSecretValue
               Resource: !Sub 'arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${EcwSecretName}-??????'
@@ -106,6 +140,21 @@ Resources:
           Properties:
             ScheduleExpression: cron(0 6 * * ? *)
             ScheduleExpressionTimezone: America/Los_Angeles   # follows daylight saving automatically
+            Input: '{"column":1}'
+            RetryPolicy: { MaximumRetryAttempts: 1 }
+        MorningIv2:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: cron(0 6 * * ? *)
+            ScheduleExpressionTimezone: America/Los_Angeles   # follows daylight saving automatically
+            Input: '{"column":2}'
+            RetryPolicy: { MaximumRetryAttempts: 1 }
+        MorningIv3:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: cron(0 6 * * ? *)
+            ScheduleExpressionTimezone: America/Los_Angeles   # follows daylight saving automatically
+            Input: '{"column":3}'
             RetryPolicy: { MaximumRetryAttempts: 1 }
 
 Outputs:

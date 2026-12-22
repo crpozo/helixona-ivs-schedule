@@ -130,6 +130,21 @@ export function describeAppt(appt, prescriptions) {
   return { rx, status, warning, dose };
 }
 
+/** One status for the page from the three per-column runs (or a single run of everything). */
+export function combineSyncs(metas) {
+  const all = metas.find((m) => m.id === 'lastSync');
+  const cols = metas.filter((m) => /^lastSync-\d$/.test(m.id));
+  const newest = cols.map((m) => m.at).sort().at(-1);
+  if (!cols.length || (all && all.at > newest)) return all ?? null;
+  const failed = cols.filter((m) => !m.ok);
+  return {
+    at: cols.map((m) => m.at).sort()[0], // the oldest: the page is only as fresh as that
+    ok: !failed.length,
+    error: failed.map((m) => `IV ${m.id.slice(-1)}: ${m.error}`).join(' '),
+    result: { unreadPatients: cols.reduce((n, m) => n + (Number(m.result?.unreadPatients) || 0), 0) },
+  };
+}
+
 // ---- input validation -------------------------------------------------------
 
 const str = (v, max = 200) => String(v ?? '').trim().slice(0, max);

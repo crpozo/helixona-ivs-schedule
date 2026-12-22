@@ -48,6 +48,10 @@ So prescriptions are picked up patient by patient as they appear on the schedule
 listing every patient's IV prescriptions at once. A prescription whose first IV has not been given
 yet is not visible to the job until that first visit's note exists.
 
+The day is read in three runs, one per IV column, all started at 6:00 AM. For each prescription the job
+keeps a PDF copy of the eCW note(s) it was read from in a private, encrypted S3 bucket; signed-in staff
+open it from the site (“eCW note”), and each view is logged.
+
 The job is read-only. It never opens "View Orders" (eCW saves on its own when that window is used),
 never clicks patient-name links, the Room field or calendar appointments, and never logs web
 addresses or anything it reads.
