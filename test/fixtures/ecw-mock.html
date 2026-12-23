@@ -21,6 +21,7 @@
   <button id="Encounter-lookupBtn5">View</button><button id="Encounter-lookupBtn11" data-forbidden="View Orders">View Orders</button></div></div>
 <div id="notice" class="modal-dialog" style="display:none">Gone, Guy is inactive. Please assign to another user. <button>OK</button></div>
 <div id="panelNotice" class="bootbox" style="display:none;position:fixed;inset:0;background:#fff">Social History will not be updated in the right panel. <div class="modal-footer"><button data-forbidden="Don't show again">Don't show this warning again</button><button class="btn-no">Close</button></div></div>
+<div id="tiffNotice" class="bootbox" style="display:none;position:fixed;inset:0;background:#fff">Progress note(s) has TIFF/PDF documents attached. <button>Close</button></div>
 <!-- Telephone / web encounter: editable, so "Save" and every other tab is off limits. -->
 <div id="telWindow" class="modal"><a id="JellyBeanT-Telephone-Encounter-DetailViewLink8" data-forbidden="Messages">Messages</a>
   <a id="JellyBeanT-Telephone-Encounter-DetailViewLink2">Virtual Visit</a><div id="progress_content"><div id="telEncSummary" style="display:none"></div><div id="telEncSummaryPreview" style="display:none"></div></div>
@@ -110,6 +111,8 @@ $('#Encounter-lookupBtn5').onclick = () => {
     $(window.telNote).innerHTML = checked[0].dataset.note; $('#telWindow').classList.add('in'); return;
   }
   $('#encounterPreviewContent').innerHTML = checked[0].dataset.note; $('#encounterPreviewApp').classList.add('in');
+  if (/F\/U/.test(checked[0].innerText)) { $('#encounterPreviewContent').style.display = 'none'; $('#tiffNotice').style.display = 'block'; } // has papers attached
+  $('#tiffNotice button').onclick = () => { $('#tiffNotice').style.display = 'none'; $('#encounterPreviewContent').style.display = ''; };
 };
 $('#panelNotice .btn-no').onclick = () => { $('#panelNotice').style.display = 'none'; };
 // The call with nothing in it is assigned to someone who has left: eCW says so instead of opening the tab.

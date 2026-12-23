@@ -299,6 +299,14 @@ async function withNote(page, dom, use) {
   await page.locator('#enc-modal #Encounter-lookupBtn5').click(); // "View" (never "View Orders")
   await loaded;
   const content = page.locator('#encounterPreviewContent');
+  // A note with scanned papers attached opens under a notice that lists them. "Close" is its only button.
+  const notice = page.locator('.bootbox:visible', { hasText: /TIFF\/PDF documents attached/i });
+  await content.or(notice).first().waitFor();
+  await page.waitForTimeout(300);
+  if (await notice.count()) {
+    await notice.last().getByText('Close', { exact: true }).click({ timeout: 5000 });
+    await notice.first().waitFor({ state: 'hidden', timeout: 5000 });
+  }
   await content.waitFor();
   await steady(page, '#encounterPreviewContent', 600);
   const result = await use(content);
