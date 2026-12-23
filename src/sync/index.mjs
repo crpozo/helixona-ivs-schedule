@@ -6,6 +6,7 @@ import { IV_COLUMNS, norm, todayPT } from '../shared/logic.mjs';
 import { putNote } from '../shared/notes.mjs';
 import { fetchEcwData, EcwNotConfiguredError } from './ecw.mjs';
 import { applySync } from './apply.mjs';
+import { MAX_PROVIDER_NOTES_FIRST } from './ecw-screens.mjs';
 
 async function loadCredentials() {
   if (!process.env.ECW_SECRET_ARN) return null;
@@ -26,13 +27,19 @@ export async function runSync({ store, fetch = fetchEcwData, credentials, column
     // the last week (or fully read since `readSince`, to read everyone again once) is skipped. The morning run always reads everyone on the day's schedule.
     const weekAgo = new Date(Date.now() - 7 * 86400e3).toISOString();
     const appts = await store.list('appt');
-    const history = new Set(appts.filter((a) => a.fullRead).map((a) => norm(a.patientName)));
+    const readItems = await store.list('read');
+    // A full read used to stop at 8 provider notes; whoever reached that is read in full again.
+    const cutShort = new Set(readItems.filter((r) => !r.limit
+      && Object.keys(r.visits ?? {}).filter((k) => !/^(web|tel)$/i.test(k.split('|')[2])).length >= 8).map((r) => r.patient));
+    const history = new Set(appts.filter((a) => a.fullRead).map((a) => norm(a.patientName)).filter((p) => !cutShort.has(p)));
     const known = new Set(daysBack ? appts.filter((a) => a.rxReadAt > (readSince || weekAgo) && (!readSince || history.has(norm(a.patientName)))).map((a) => norm(a.patientName)) : []);
-    const cache = new Map((await store.list('read')).map((r) => [r.patient, r.visits ?? {}]));
+    const cache = new Map(readItems.map((r) => [r.patient, r.visits ?? {}]));
     const data = await fetch({ credentials, today: todayPT(), only: column, saveNote, daysBack, known, history, cache, deadline });
     const result = { ...await applySync(store, data), unreadPatients: data.unreadPatients ?? 0, problems: data.problems ?? {} };
     for (const [patient, { visits, blocked }] of Object.entries(data.reads ?? {})) {
-      await store.put('read', { id: createHash('sha256').update(patient).digest('hex').slice(0, 24), patient, visits: { ...cache.get(patient), ...visits }, blocked });
+      await store.put('read', { id: createHash('sha256').update(patient).digest('hex').slice(0, 24), patient, visits: { ...cache.get(patient), ...visits }, blocked,
+        // Only a full read lifts the mark.
+        ...(data.appointments.some((a) => a.fullRead && norm(a.patientName) === patient) || !cutShort.has(patient) ? { limit: MAX_PROVIDER_NOTES_FIRST } : {}) });
     }
     // Re-reading a past day is a manual repair; it must not pass for this morning's sync.
     if (!daysBack) await store.put('meta', { id, at: startedAt, ok: true, result });

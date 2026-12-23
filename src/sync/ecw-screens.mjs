@@ -211,7 +211,7 @@ const FIRST_READ_DAYS = 365;
 const REREAD_DAYS = 14;
 // Provider visits opened per patient to look for started or renewed prescriptions.
 const MAX_PROVIDER_NOTES = 3;
-const MAX_PROVIDER_NOTES_FIRST = 8;
+export const MAX_PROVIDER_NOTES_FIRST = 30; // someone seen every two weeks has 26 in a year
 // Telephone and web encounters with orders in them. Their "Reason" says so ("IV Script 12.01.26",
 // "IVRx Only"); the others are questions and messages and are not opened.
 const MAX_PHONE_ORDERS = 4;
