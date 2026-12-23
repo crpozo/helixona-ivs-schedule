@@ -87,6 +87,8 @@ export function canonIv(name) {
   if (/\bmini\s*(mb|mito\s*boost)\b/i.test(s)) return 'Mini MB';
   if (/\bcore\s*rest(ore)?\b/i.test(s)) return 'Core Restore';
   if (/\b(dtx|detox)\s*prime\b/i.test(s)) return 'Detox Prime';
+  if (/^cell(ular)?\s*boost$/i.test(s)) return 'Cell Boost';
+  if (/^cog(nitive)?\s*supp(ort)?$/i.test(s)) return 'Cog Supp';
   if (/^chelation( protocol)?$/i.test(s)) return 'Chelation';
   if (/\bess(ential)?\.?\s*amino/i.test(s)) return 'Ess Amino';
   if (/\bmast\s*(c|cell)\b/i.test(s)) return 'MastC';

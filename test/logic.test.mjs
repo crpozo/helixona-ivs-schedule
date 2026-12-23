@@ -84,6 +84,8 @@ test('a renewal in a follow-up note clears the expired flag; an unnamed one is o
 
 test('IV names written differently are the same IV', () => {
   const pairs = { 'Modified Mito Boost Rx': 'Mito Boost', MitoBoost: 'Mito Boost', 'Mini Mito Boost': 'Mini MB', 'Core Rest': 'Core Restore', 'Dtx Prime': 'Detox Prime', 'Foundational Flow Titrate (5g - 25g)': 'Flow 5-25', 'Foundational Flow 25g': 'Flow 25', 'Essential Amino Acid': 'Ess Amino', 'Mast Cell IV': 'MastC', Hydration: 'Hydration', 'Mega C 75 g': 'MegaC 75g' };
+  assert.equal(canonIv('Cellular Boost'), 'Cell Boost');
+  assert.equal(canonIv('Cognitive Support'), 'Cog Supp');
   for (const [a, b] of Object.entries(pairs)) assert.equal(canonIv(a), b);
   assert.ok(sameIv('Flow 15', 'Foundational Flow') && !sameIv('Flow 15', 'Flow 25') && !sameIv('Mini MB', 'Mito Boost'));
   assert.ok(sameIv('Flow 20', 'Flow 5-25') && sameIv('Flow 5-25', 'Flow 5-25') && !sameIv('Flow 50', 'Flow 5-25'));
