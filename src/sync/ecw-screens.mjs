@@ -335,12 +335,23 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
     byIv.get(key).push({ dom, type, date, administered: isAdministeredStatus(status) });
   });
 
+  // A note under another surname (a former one, say) is never used, but it does not cost the patient
+  // the rest of the chart, as long as other notes in it do carry this name (checked at the end).
+  let confirmed = 0;
+  let otherSurname = 0;
+  const usable = (match, accountNumber) => {
+    if (match === 'same') { if (accountNumber) confirmed++; return true; }
+    if (match === 'surname-differs') { otherSurname++; return false; }
+    at(`wrong-patient:${match}`);
+    throw new Error('note is not for this patient');
+  };
+
   const viewNote = (dom) => withNote(page, dom, async (content) => {
     const text = await content.innerText();
     const note = parseIvNote(text);
     const html = note && savePdf ? await content.evaluate(copyVisibleNote).catch(() => '') : '';
     const match = note ? noteMatch(patientName, text) : 'same';
-    if (match !== 'same') { at(`wrong-patient:${match}`); throw new Error('note is not for this patient'); }
+    if (!usable(match, note?.accountNumber)) return null;
     return note && { ...note, html };
   });
 
@@ -432,7 +443,7 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
     if (!got) { problem(blockedNote ? 'phone:inactive-user' : 'phone:no-virtual-visit'); got = { header: {}, orders: [], match: 'same' }; }
     const { header, orders, match } = got;
     at('provider-notes');
-    if (match !== 'same') { at(`wrong-patient:${match}`); throw new Error('note is not for this patient'); }
+    if (!usable(match, header.accountNumber)) continue;
     if (blockedNote) blockedVisits.push({ date: v.date, type: v.cells[ENC.type] });
     else reads[visitKey] = { header: { accountNumber: header.accountNumber ?? '' }, match, orders };
     for (const [i, o] of orders.entries()) {
@@ -463,6 +474,10 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
       });
       problem(`order-from-provider-note:name-from-${o.nameFrom}`);
     }
+  }
+  if (otherSurname) {
+    if (!confirmed) { at('wrong-patient:surname-differs'); throw new Error('note is not for this patient'); }
+    problem('note-under-another-surname');
   }
   return { found: found.map((f) => countVisits(f, found)), complete: !phoneFailed, reads, blockedVisits };
 }

@@ -171,6 +171,17 @@ test('screen steps read the day and the prescriptions from the stand-in eCW page
     assert.equal(skip.prescriptions.length, 0);
     assert.deepEqual([skip.unreadPatients, skip.appointments[0].rxRead, skip.appointments[0].justRead], [0, true, false]);
 
+    // One of Bob's notes is under another surname: it is not used, the others are. If all of them are, nothing is.
+    for (const [which, expected] of [[/11\/24/, 0], [/./, 1]]) {
+      await page.goto(pathToFileURL(fixture).href);
+      await page.evaluate((re) => { for (const v of patients['Beta, Bob']) if (new RegExp(re).test(v[0])) v[5] = v[5].replaceAll('Bob Beta', 'Bob Other'); }, which.source);
+      const other = await readAll(page, today, { answerTimeoutMs: 50, only: 2 });
+      assert.equal(other.unreadPatients, expected);
+      const mega = other.prescriptions.find((p) => p.ivName === 'MegaC 75g');
+      if (expected) assert.equal(other.prescriptions.length, 0);
+      else { assert.equal(mega.expDate, '2027-03-20'); assert.equal(mega.usedUnknown, true); assert.ok(other.problems['note-under-another-surname']); }
+    }
+
     // Out of time: the day's schedule is still complete, and patients are reported as unread.
     await page.goto(pathToFileURL(fixture).href);
     const late = await readAll(page, today, { answerTimeoutMs: 50, budgetMs: -1 });
