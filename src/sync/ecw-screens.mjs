@@ -10,7 +10,7 @@
 //   - never log URLs (eCW puts patient details in some of them) or anything read from a screen.
 import { addDays, canonIv, isNonInfusion, norm, sameIv } from '../shared/logic.mjs';
 import { fmtDate } from '../shared/logic.mjs';
-import { EcwError } from './ecw.mjs';
+import { EcwError, scrubbed } from './ecw.mjs';
 import { copyVisibleNote, orderHtml, pdfMaker } from './note-pdf.mjs';
 import {
   isAdministeredStatus, isCancelledStatus, isGivenStatus, isIvResource, isIvReason, isPhoneVisit, isProviderVisit, noteMatch, noteHeader, parseIvNote, parseIvOrders, stableId, time12To24, usDateToIso,
@@ -560,9 +560,11 @@ export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTim
       prescriptions = [...prescriptions.filter((p) => p.patientName !== patientName), ...found];
       outcome.set(squash(patientName), true);
       if (!found.length) problem('read-but-no-prescription');
-    } catch {
+    } catch (err) {
       if (stopped) return;
-      problem(step); // the error itself is not logged: its text could contain what was on screen
+      problem(step);
+      // Only where in the code it failed: the error's text could contain what was on screen.
+      if (!err?.safe) console.log(JSON.stringify({ unread: step, where: scrubbed(err).message }));
     }
     if (!(await closePatientWindows(page))) {
       await page.reload({ waitUntil: 'domcontentloaded' });
