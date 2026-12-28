@@ -89,6 +89,18 @@ test('note writer: Medicare and Anthem get their own form, and an older visit is
     assert.equal((await write(plan)).form, 'IV Infusion - AVC/ANC');
     assert.match((await state(page)).charts.past.form, new RegExp(`Start Date/Time: ${addDays(today, -1).slice(5, 7)}/${addDays(today, -1).slice(8)}/\\d{4} 08:00 AM`));
   });
+  // Cellular Boost: its own choice in the form, no NAD, and the bag the nurse chose.
+  await withEcw(async (page, write) => {
+    const appt = { id: 'a', date: today, time: '08:00', column: 2, patientName: 'Test, Pat,(Patty Demo...)', ivName: 'Cell Boost', status: 'scheduled' };
+    const rx = { id: 'r', patientName: appt.patientName, ivName: 'Cell Boost', prescribedDate: addDays(today, -30), expDate: addDays(today, 90), quantity: 60, used: 1, prescriber: 'Sample, Sam', diagnoses: [{ code: 'E88.40', name: '' }] };
+    const { problems, plan } = buildNote({ appt, log: { ...log, nadMg: '', bag: 'Sterile Water 250 mL' }, prescriptions: [rx] });
+    assert.deepEqual(problems, []);
+    await write(plan);
+    const text = (await state(page)).charts.pat.form;
+    assert.match(text, /Primary Infusion - Cellular Boost\n/);
+    assert.match(text, /\nSterile Water 250mL \| NDC/);
+    assert.doesNotMatch(text, /Concurrent Infusion|BR\+\/NAD|Sterile Water 500mL/);
+  });
   // A trial fills and checks everything and saves nothing.
   await withEcw(async (page, write) => {
     const out = await write(planFor('Test, Pat,(Patty Demo...)', '08:00'), { dryRun: true });

@@ -42,7 +42,9 @@ Total infusion time: exactly 90 minutes counts as "Less than 90 minutes".
 | Ordering provider, ICD codes | The IV prescription in eCW |
 | Primary infusion, site, start, NAD, glutathione amount and start | Treatment Log |
 | Administered by | Treatment Log (the name must exist in the eCW form) |
-| Ascorbic or not, which pushes, materials | Recipe book: **needed** (the form words the recipe, but the pushes and materials are ticked one by one) |
+| Ascorbic or not, the form's choice, what is always in the bag | `RECIPES` (Mito Boost from the videos; Cell Boost from the clinic's own prescriptions). Other IVs: recipe book **needed** |
+| The bag itself (sterile water, saline, ...) | The recipe when it names it (Mito Boost: sterile water 500 mL); else Treatment Log, "IV bag" |
+| Which pushes, and each one's material | Treatment Log: a push with a time was given |
 | Time of each push, primary stop when glutathione follows | Treatment Log, "Note details" |
 | HR, RR, temperature, oxygen | Treatment Log, "Note details" (blood pressure is in the row) |
 | Port flush, Rocephin, Zofran, Toradol, Benadryl, mast cell medicines | Treatment Log, "Note details": a time means it was given |

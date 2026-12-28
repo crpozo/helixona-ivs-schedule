@@ -31,6 +31,13 @@ test('eCW note: the Treatment Log becomes what the IV form asks for', () => {
   assert.deepEqual([more.plan.rocephin, more.plan.extras, more.plan.portFlushed, more.plan.glutathione, more.plan.site],
     [{ dose: '2 Grams', time: '07:50' }, [{ dose: '4mg', nth: 0, time: '09:00' }, { dose: '4mg', nth: 1, time: '09:30' }, { dose: '25mg', nth: 0, time: '09:20' }], true, null, 'R AC']);
   assert.ok(more.plan.materials.includes('Ondansetron Injection, USP 2mg/mL') && !more.plan.materials.includes('Glutathione 200mg/mL Injectable'));
+  // Cellular Boost: the same bag without NAD. Its recipe does not name the bag, so the nurse's choice is needed and used.
+  const cell = (changes) => note({ nadMg: '', ...changes }, { ...appt, ivName: 'Cell Boost' }, [{ ...rx, ivName: 'Cellular Boost' }]);
+  assert.deepEqual(cell({}).problems, ['The IV bag is missing (Note details).']);
+  assert.deepEqual(cell({ nadMg: '250', bag: 'Sterile Water 500 mL' }).problems, ['NAD is recorded, but this IV has none in eCW.']);
+  const sent = cell({ bag: 'Normal Saline 500 mL' });
+  assert.deepEqual([sent.problems, sent.plan.primary, sent.plan.nad, sent.plan.materials[0], sent.plan.materials.includes('BR+/NAD 50mg/mL')], [[], 'Cellular Boost', '', '0.9% Sodium Chloride 500mL', false]);
+  assert.equal(note({ bag: 'Sterile Water 1000 mL' }).plan.materials[0], 'Sterile Water 1000mL'); // and it overrides the recipe's own
   // The IV corrected in the log decides, and eCW's own visit type is kept to find the visit.
   const changed = note({}, { ...appt, ivName: 'Mito Boost', ecwIvName: 'Cell Boost' });
   assert.deepEqual([changed.problems, changed.plan.visitType], [[], 'Cell Boost']);
@@ -61,7 +68,7 @@ test('eCW note: nothing is sent when something is missing or does not fit the fo
   assert.match(why({}, appt, [{ ...rx, expDate: '2031-02-01' }])[0], /^No valid prescription: Rx expired/);
   assert.deepEqual(why({}, appt, [{ ...rx, diagnoses: [] }]), ['The prescription has no diagnoses on file. Add the assessments in eCW by hand.']);
   // Other IVs and cash visits wait for the recipe book.
-  assert.match(why({}, { ...appt, ivName: 'Flow 25' }, [{ ...rx, ivName: 'Flow 25' }]).join(' '), /Only Mito Boost can be sent to eCW for now/);
+  assert.match(why({}, { ...appt, ivName: 'Flow 25' }, [{ ...rx, ivName: 'Flow 25' }]).join(' '), /Only Mito Boost, Cell Boost can be sent to eCW for now/);
   assert.match(why({}, { ...appt, ivName: 'CASH Mast' }).join(' '), /Cash visits use other eCW forms/);
 });
 

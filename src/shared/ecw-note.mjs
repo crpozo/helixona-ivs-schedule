@@ -6,15 +6,20 @@
 // or does not fit the eCW form, no note is written and `problems` says why, in words for the nurse.
 import { canonIv, norm, trafficLight } from './logic.mjs';
 
-// One entry per IV that may be sent, from the clinic's training videos. The rest wait for the recipe book.
+// One entry per IV that may be sent. The rest wait for the recipe book.
 // `bag` is always in the bag; a push, NAD or glutathione adds its own material only when it was given.
+// `solution` is the bag itself when the recipe names it; otherwise the nurse says which one was used.
+const MITO_BAG = ['Ascorbic Acid 500mg/mL', 'Plenamine 15% Amino Acid', 'Calcium Gluconate 100mg/mL', 'Taurine 50mg/mL Injectable', 'Dexpanthenol 250mg/mL Injectable', 'B-Complex'];
 export const RECIPES = {
-  'Mito Boost': {
-    treatment: 'IV Infusion of Ascorbic Acid', ascorbic: true, option: 'Mito Boost', nad: true,
-    solution: 'Sterile Water 500mL',
-    bag: ['Ascorbic Acid 500mg/mL', 'Plenamine 15% Amino Acid', 'Calcium Gluconate 100mg/mL', 'Taurine 50mg/mL Injectable', 'Dexpanthenol 250mg/mL Injectable', 'B-Complex'],
-  },
+  // From the clinic's training videos.
+  'Mito Boost': { treatment: 'IV Infusion of Ascorbic Acid', ascorbic: true, option: 'Mito Boost', nad: true, solution: 'Sterile Water 500mL', bag: MITO_BAG },
+  // As the clinic's own Cellular Boost prescriptions word it: sterile water with the same contents as
+  // Mito Boost, and no NAD. They do not say how much water.
+  'Cell Boost': { treatment: 'IV Infusion of Ascorbic Acid', ascorbic: true, option: 'Cellular Boost', nad: false, solution: '', bag: MITO_BAG },
 };
+// The log's bag -> the material's name in the eCW form.
+const BAGS = { 'Sterile Water 250 mL': 'Sterile Water 250mL', 'Sterile Water 500 mL': 'Sterile Water 500mL', 'Sterile Water 1000 mL': 'Sterile Water 1000mL',
+  'Lactated Ringers 250 mL': 'Lactated Ringers 250mL', 'Normal Saline 250 mL': '0.9% Sodium Chloride 250mL', 'Normal Saline 500 mL': '0.9% Sodium Chloride 500mL' };
 
 // Log field -> the push's name in the eCW form and the material it uses.
 export const PUSHES = {
@@ -135,8 +140,11 @@ export function buildNote({ appt, log = {}, prescriptions = [] }) {
   if (Object.keys(log).some((k) => /^mast/.test(k) && v(k))) problems.push('Mast cell medicines cannot be sent yet. Write this note in eCW by hand.');
 
   const nurse = need('ivInitials', 'Who started the IV (Initials)');
+  // The bag the nurse chose, else the one the recipe names.
+  const solution = BAGS[v('bag')] ?? recipe?.solution ?? '';
+  if (recipe && !solution) problems.push('The IV bag is missing (Note details).');
 
-  const materials = recipe ? [...new Set([recipe.solution, ...recipe.bag, ...pushes.map((p) => p.material), ...extras.map((e) => e.material),
+  const materials = recipe ? [...new Set([solution, ...recipe.bag, ...pushes.map((p) => p.material), ...extras.map((e) => e.material),
     ...(nad ? ['BR+/NAD 50mg/mL'] : []), ...(glutathione ? ['Glutathione 200mg/mL Injectable'] : [])].filter(Boolean))] : [];
 
   return {

@@ -26,6 +26,8 @@ const NOTE_FIELDS = [
   { key: 'rr', panel: 'Vitals', label: 'Respirations (/min)', ...between(4, 60) },
   { key: 'temp', panel: 'Vitals', label: 'Temperature (F)', ...between(90, 110) },
   { key: 'o2', panel: 'Vitals', label: 'Oxygen (%)', ...between(50, 100) },
+  // The bag the IV was mixed in. A recipe that names its bag (Mito Boost: sterile water 500 mL) does not need it.
+  { key: 'bag', panel: 'IV', label: 'IV bag', ...only('Sterile Water 250 mL', 'Sterile Water 500 mL', 'Sterile Water 1000 mL', 'Lactated Ringers 250 mL', 'Normal Saline 250 mL', 'Normal Saline 500 mL') },
   { key: 'portFlushed', panel: 'IV', label: 'Port flushed?', ...only('Yes', 'No') },
   { key: 'ivStop', panel: 'IV', label: 'Primary infusion ended', ...at },
   { key: 'glutStop', panel: 'IV', label: 'Glut ended', ...at },
