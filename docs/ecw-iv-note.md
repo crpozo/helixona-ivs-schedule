@@ -33,10 +33,10 @@ Total infusion time: exactly 90 minutes counts as "Less than 90 minutes".
 | Primary infusion, site, start, NAD, glutathione amount and start | Treatment Log |
 | Administered by | Treatment Log (the name must exist in the eCW form) |
 | Ascorbic or not, which pushes, materials | Recipe book: **needed** (the form words the recipe, but the pushes and materials are ticked one by one) |
-| Time of each push, primary stop when glutathione follows | **Not in the log** |
-| HR, RR, temperature, oxygen | **Not in the log** (blood pressure only) |
-| Port flush, Rocephin, Zofran, Toradol, Benadryl | **Not in the log** |
-| Verified by | **Not in the log** |
+| Time of each push, primary stop when glutathione follows | Treatment Log, "Note details" |
+| HR, RR, temperature, oxygen | Treatment Log, "Note details" (blood pressure is in the row) |
+| Port flush, Rocephin, Zofran, Toradol, Benadryl, mast cell medicines | Treatment Log, "Note details": a time means it was given |
+| Verified by | Treatment Log, "Note details" |
 
 Never fill in a value nobody recorded: the note says what was actually given, and when.
 The async Lambda retry must be off for writing, or a failed run would write twice.
@@ -59,3 +59,5 @@ The async Lambda retry must be off for writing, or a failed run would write twic
 - Vitals: the visit's row is `tr[id^=vital]` whose date ends in `*`; click the cell, then
   `input[data-fieldlabel^="*BP"]` (`*HR`, `*RR`, `*Temp`, `*Oxygen`).
 - Cash visits have their own forms ("Cash - ..."): not in the videos.
+- The form offers these sites only: R/L AC, RFA, LFA, R/L Wrist, R/L Hand. The log also has upper arm, Port and PICC.
+  NAD: 25, 50, 100, 150, 200, 250, 500 mg.

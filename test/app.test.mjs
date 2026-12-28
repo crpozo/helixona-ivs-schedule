@@ -280,3 +280,29 @@ test('treatment log: rows come from the schedule, each box saves by itself, noth
   assert.match(r.body, /No longer on the schedule[\s\S]*data-row="l1"/);
   assert.equal((await save('l1', 'notes', 'still editable')).statusCode, 200);
 });
+
+test('treatment log: the rest of the eCW note is kept under each row and checked', async () => {
+  const store = await getStore();
+  const date = '2031-06-07';
+  await store.put('appt', { id: 'n1', date, column: 1, time: '08:00', patientName: 'Note One', ivName: 'Mito Boost', status: 'scheduled' });
+  await store.put('appt', { id: 'n2', date, column: 1, time: '09:00', patientName: 'Note Two', ivName: 'MastC', status: 'scheduled' });
+  const save = (field, value) => req('POST', '/log/save', { id: 'n1', field, value });
+  const good = { hr: '75', rr: '18', temp: '98.9', o2: '99', portFlushed: 'Yes', ivStop: '10:00', glutStop: '10:20', pushMethylB12: '08:02', pushMagSulfate: '08:10', rocephinDose: '1 gram', zofran2: '09:00', oxygenStart: '08:30', mastToradolStop: '09:15', verifyInitials: 'New Nurse, RN' };
+  for (const [k, v] of Object.entries(good)) assert.equal((await save(k, v)).statusCode, 200, k);
+  for (const [k, v] of [['hr', '750'], ['temp', '37'], ['o2', 'ok'], ['rr', '1/2'], ['portFlushed', 'maybe'], ['rocephinDose', '3 grams'], ['pushMethylB12', '8:2']]) {
+    const r = await save(k, v);
+    assert.equal(r.statusCode, 400, k);
+  }
+  assert.equal(JSON.parse((await save('hr', '750')).body).error, 'Heart rate (/min): Enter a number from 20 to 250.');
+  const { n1 } = JSON.parse((await req('GET', `/log/values?date=${date}`)).body).rows;
+  for (const [k, v] of Object.entries(good)) assert.equal(n1[k], v);
+  assert.equal((await save('hr', '')).statusCode, 200); // a mistake can be taken out
+  const { body } = await req('GET', `/log?date=${date}`);
+  const keys = (html) => [...html.matchAll(/data-log="(\w+)"/g)].map((m) => m[1]);
+  const [first, second] = body.split('data-row="').slice(1);
+  assert.equal(new Set(keys(first)).size, keys(first).length); // no box twice in a row
+  assert.deepEqual(keys(first), keys(second));
+  assert.match(first, /<tr class="more no-print" id="more-n1" data-of="n1" hidden>/); // folded until asked for
+  assert.match(second, /<details class="g-glut" open>/); // a mast cell IV shows its medicines
+  assert.match(second, /data-log="verifyInitials"[^>]*><option value=""><\/option>[^]*?<option>New Nurse, RN<\/option>/); // offered in the other rows
+});

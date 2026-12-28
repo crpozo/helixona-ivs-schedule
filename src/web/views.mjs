@@ -267,23 +267,42 @@ function visitTypeCell(row, date, prescriptions) {
 <option selected>${esc(value)}</option>${row.ivName && row.ivName !== value && !own.includes(row.ivName) ? option(row.ivName) : ''}${own.length ? `<optgroup label="Valid prescriptions">${own.map(option).join('')}</optgroup>` : ''}<option value="__other">Other…</option></select></td>`;
 }
 
-function logCell(row, f, first, staff) {
-  const label = f.group ? `${f.group}: ${f.label}` : f.label;
+/** The box for one value: a dropdown, a time with "Now", or a text box. */
+function logInput(row, f, label, staff) {
   const value = row.log[f.key] ?? '';
   const attrs = `data-log="${f.key}" data-saved="${esc(value)}" aria-label="${esc(`${label}, ${row.patientName}`)}" autocomplete="off"`;
   const list = f.options === 'staff' ? staff : f.options;
-  const input = list
-    ? `<select ${attrs}><option value=""></option>${[...new Set([...list, value].filter(Boolean))].map((o) => `<option${o === value ? ' selected' : ''}>${esc(o)}</option>`).join('')}<option value="__other">Other…</option></select>`
+  return list
+    ? `<select ${attrs}><option value=""></option>${[...new Set([...list, value].filter(Boolean))].map((o) => `<option${o === value ? ' selected' : ''}>${esc(o)}</option>`).join('')}${f.strict ? '' : '<option value="__other">Other…</option>'}</select>`
     : f.type === 'time'
     ? `<input type="time" value="${esc(value)}" ${attrs}><button type="button" class="now no-print" data-now tabindex="-1">Now</button>`
     : ['pushNotes', 'notes'].includes(f.key)
       ? `<textarea rows="1" ${attrs}>${esc(value)}</textarea>`
-      : `<input type="text" value="${esc(value)}" ${f.bp ? 'data-bp placeholder="120/80"' : ''} ${attrs}>`;
+      : `<input type="text" value="${esc(value)}" ${f.mode === 'decimal' ? 'inputmode="decimal"' : ''}${f.bp ? 'data-bp placeholder="120/80"' : ''} ${attrs}>`;
+}
+
+function logCell(row, f, first, staff) {
+  const label = f.group ? `${f.group}: ${f.label}` : f.label;
+  const input = logInput(row, f, label, staff);
   return `<td class="${GROUP_CLASS[f.group] ?? ''}${first ? ' start' : ''} f-${f.key}" data-label="${esc(label)}">${input}</td>`;
 }
 
+const PANEL_CLASS = { Vitals: 'g-vit', IV: 'g-iv', 'Pushes: time given': 'g-push', 'Extra medicines': 'g-nad', 'Mast cell IV': 'g-glut', Note: 'g-pull' };
+
+/** What the eCW note asks for beyond the sheet's columns, folded under the patient's row. */
+function noteDetails(row, columns, staff) {
+  const panels = Map.groupBy(LOG_FIELDS.filter((f) => f.panel), (f) => f.panel);
+  const html = [...panels].map(([name, fields]) => {
+    const boxes = `<div class="flds">${fields.map((f) => `<div class="fld"><span>${esc(f.label)}</span>${logInput(row, f, `${name}: ${f.label}`, staff)}</div>`).join('')}</div>`;
+    if (name !== 'Mast cell IV') return `<section class="${PANEL_CLASS[name]}"><h4>${esc(name)}</h4>${boxes}</section>`;
+    const open = /\bmast/i.test(row.log.visitType) || fields.some((f) => row.log[f.key]);
+    return `<details class="${PANEL_CLASS[name]}"${open ? ' open' : ''}><summary>${esc(name)} medicines</summary>${boxes}</details>`;
+  }).join('');
+  return `<tr class="more no-print" id="more-${esc(row.id)}" data-of="${esc(row.id)}" hidden><td colspan="${columns}"><div class="panel">${html}</div></td></tr>`;
+}
+
 export function logPage({ date, today, rows, prescriptions = [], staff = [], errors, draft }) {
-  const rest = LOG_FIELDS.filter((f) => !f.iv);
+  const rest = LOG_FIELDS.filter((f) => !f.iv && !f.panel);
   const groups = [];
   for (const f of rest) {
     if (f.group && groups.at(-1)?.name === f.group) groups.at(-1).span++;
@@ -297,8 +316,8 @@ export function logPage({ date, today, rows, prescriptions = [], staff = [], err
     const head = section === column ? '' : `${column === null ? '' : '</tbody>'}<tbody${r.offSchedule ? '' : ' class="iv"'}><tr class="sec"><th colspan="${5 + rest.length}">${section}</th></tr>`;
     column = section;
     return `${head}<tr data-row="${esc(r.id)}"${lights[i].level ? ` class="is-${lights[i].level}"` : ''}>
-<td class="n">${i + 1}</td><td class="patient">${displayName(r.patientName)}</td><td class="num" data-label="Appt time">${fmtTime(r.time)}</td>
-${visitTypeCell(r, date, prescriptions)}<td class="valid" data-label="Valid IV?">${lights[i].html}</td>${rest.map((f) => logCell(r, f, starts.has(f.key), staff)).join('')}</tr>`;
+<td class="n">${i + 1}</td><td class="patient">${displayName(r.patientName)}<button type="button" class="more-btn no-print" data-more aria-expanded="false" aria-controls="more-${esc(r.id)}">Note details<span></span></button></td><td class="num" data-label="Appt time">${fmtTime(r.time)}</td>
+${visitTypeCell(r, date, prescriptions)}<td class="valid" data-label="Valid IV?">${lights[i].html}</td>${rest.map((f) => logCell(r, f, starts.has(f.key), staff)).join('')}</tr>${noteDetails(r, 5 + rest.length, staff)}`;
   }).join('\n');
   return `<div class="bar no-print">
   <h2>${esc(fmtLongDate(date))}${date === today ? ' <span class="muted small">Today</span>' : ''}</h2>

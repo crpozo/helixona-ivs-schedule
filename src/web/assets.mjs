@@ -134,10 +134,23 @@ table.log td input:focus,table.log td textarea:focus,table.log td select:focus{b
 table.log td.f-vitals input{min-width:90px}table.log td.f-ivLocation select{min-width:115px}table.log td.f-ivInitials select,table.log td.f-pullInitials select{min-width:140px}
 table.log ::placeholder{color:#b9b3a4}
 table.log td.f-pushNotes textarea{min-width:160px}table.log td.f-notes textarea{min-width:220px}
-table.log td:has(input[type=time]){position:relative;min-width:122px}
+table.log :is(td,.fld):has(>input[type=time]){position:relative;min-width:122px}
 table.log .log-date{display:none}table.log thead th wbr{display:none}
 table.log .now{position:absolute;right:6px;top:50%;transform:translateY(-50%);padding:1px 8px;font-size:12px;background:var(--card2)}
-table.log td:has(input[type=time]:not([data-saved=""])) .now,table.log input[type=time]:focus+.now{display:none}
+table.log input[type=time]:not([data-saved=""])+.now,table.log input[type=time]:focus+.now{display:none}
+table.log .more-btn{display:block;margin-top:3px;padding:1px 9px;font-size:12px;font-weight:400;background:var(--card)}
+table.log .more-btn::after{content:" ▾"}table.log .more-btn[aria-expanded=true]::after{content:" ▴"}
+table.log tr[hidden]{display:none}
+table.log tr.more>td,table.log tr.more:hover>td{padding:0;background:var(--card2)}
+table.log .panel{position:sticky;left:0;box-sizing:border-box;width:min(100%,calc(100vw - 58px));padding:14px;display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start}
+table.log .panel>*{background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden;flex:0 1 auto}
+table.log .panel h4,table.log .panel summary{margin:0;padding:6px 12px;font-size:13px;font-weight:600;color:#1c1a15}
+table.log .panel .g-vit>:first-child{background:var(--vit)}table.log .panel .g-iv>:first-child{background:var(--iv)}table.log .panel .g-push>:first-child{background:var(--push)}
+table.log .panel .g-nad>:first-child{background:var(--nad)}table.log .panel .g-glut>:first-child{background:var(--glut)}table.log .panel .g-pull>:first-child{background:var(--pull)}
+table.log .flds{display:flex;flex-wrap:wrap;gap:10px 12px;padding:10px 12px 12px}
+table.log .fld{width:150px}table.log .fld>span{display:block;font-size:12.5px;color:var(--muted);margin-bottom:2px}
+table.log .panel .fld :is(input,select){border-color:var(--edge);background:var(--field);height:36px;padding:5px 8px;field-sizing:fixed}
+table.log .fld .now{top:auto;bottom:6px;transform:none}
 table.log .unsaved{border-color:var(--bad)!important;background:var(--badbg)!important}
 #log-status.bad{color:var(--bad);font-weight:600}
 @media screen and (max-width:860px){
@@ -152,6 +165,11 @@ table.log .unsaved{border-color:var(--bad)!important;background:var(--badbg)!imp
  table.log td{display:block;border:0;padding:0}
  table.log .start{border-left:0}
  table.log td.n{display:none}
+ table.log tr[hidden]{display:none}
+ table.log tr.more{display:block;padding:0;margin-top:-6px}table.log tr.more[hidden]{display:none}
+ table.log .more-btn{padding:8px 14px;font-size:14px;margin-top:8px}
+ table.log .panel{position:static;width:auto;padding:10px;gap:10px}table.log .panel>*{flex:1 1 100%}
+ table.log .flds{display:grid;grid-template-columns:1fr 1fr;gap:10px}table.log .fld{width:auto;min-width:0!important}table.log .panel .fld :is(input,select){height:44px}
  table.log td.patient{grid-column:1/-1;position:static;font-size:17px;white-space:normal}
  table.log td.f-vitals,table.log td.f-pushNotes,table.log td.f-notes,table.log td.valid{grid-column:1/-1}
  table.log td[data-label]::before{content:attr(data-label);display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
@@ -303,28 +321,46 @@ document.addEventListener('change', function (e) {
     row.querySelector('td.valid').innerHTML = l.html;
     row.className = l.level ? 'is-' + l.level : '';
   }
+  function rowOf(box) { var tr = box.closest('tr'); return tr.getAttribute('data-row') || tr.getAttribute('data-of'); }
+  // The extra boxes for the note, under each row: opened with its button, which says how many are filled in.
+  function openMore(tr, open) {
+    tr.hidden = !open;
+    tr.previousElementSibling.querySelector('[data-more]').setAttribute('aria-expanded', String(open));
+  }
+  function reveal(box) {
+    var more = box.closest('tr.more'), fold = box.closest('details');
+    if (more) openMore(more, true);
+    if (fold) fold.open = true;
+  }
+  function count() {
+    table.querySelectorAll('tr.more').forEach(function (tr) {
+      var n = Array.prototype.filter.call(tr.querySelectorAll('[data-log]'), function (b) { return b.value; }).length;
+      tr.previousElementSibling.querySelector('[data-more] span').textContent = n ? ' (' + n + ')' : '';
+    });
+  }
+  count();
   function save(box) {
     clearTimeout(timers.get(box)); timers.delete(box);
     if (box.saving) { box.again = true; return; }
     var value = box.value.trim();
     if (value === box.getAttribute('data-saved')) { box.classList.remove('unsaved'); return report(); }
     box.saving = true; busy++; report();
-    fetch('/log/save', { method: 'POST', body: new URLSearchParams({ id: box.closest('[data-row]').getAttribute('data-row'), field: box.getAttribute('data-log'), value: value }) })
+    fetch('/log/save', { method: 'POST', body: new URLSearchParams({ id: rowOf(box), field: box.getAttribute('data-log'), value: value }) })
       .then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (d) {
-          if (r.ok) { light(box.closest('[data-row]'), d.light); return null; }
+          if (r.ok) { if (d.light) light(box.closest('[data-row]'), d.light); return null; }
           return r.status === 401 ? 'NOT saved: you were signed out. Sign in again in another tab, then come back here.' : 'NOT saved: ' + (d.error || 'please try again.');
         });
       }, function () { return 'NOT saved: no connection. Trying again…'; })
       .then(function (problem) {
         box.saving = false; busy--;
-        if (problem) { box.classList.add('unsaved'); timers.set(box, setTimeout(function () { save(box); }, 10000)); return report(problem); }
+        if (problem) { box.classList.add('unsaved'); reveal(box); timers.set(box, setTimeout(function () { save(box); }, 10000)); return report(problem); }
         if (!box.undoing) last.push([box, box.getAttribute('data-saved')]);
         box.undoing = false;
         // A name entered with "Other..." is offered in the other rows right away.
         if (value && /Initials$/.test(box.getAttribute('data-log'))) table.querySelectorAll('select[data-log$="Initials"]').forEach(function (b) { var v = b.value; set(b, value); b.value = v; });
         undo.hidden = !last.length;
-        box.setAttribute('data-saved', value); box.classList.remove('unsaved');
+        box.setAttribute('data-saved', value); box.classList.remove('unsaved'); count();
         if (box.again || box.value.trim() !== value) { box.again = false; return save(box); }
         report();
       });
@@ -353,9 +389,11 @@ document.addEventListener('change', function (e) {
     var step = last.pop();
     undo.hidden = !last.length;
     if (!step) return;
-    step[0].undoing = true; set(step[0], step[1]); step[0].focus(); save(step[0]);
+    reveal(step[0]); step[0].undoing = true; set(step[0], step[1]); step[0].focus(); save(step[0]);
   });
   table.addEventListener('click', function (e) {
+    var m = e.target.closest('[data-more]');
+    if (m) { var under = m.closest('tr').nextElementSibling; return openMore(under, under.hidden); }
     var b = e.target.closest('[data-now]');
     if (!b) return;
     var box = b.parentNode.querySelector('[data-log]');
@@ -372,12 +410,13 @@ document.addEventListener('change', function (e) {
         if (row && !iv.saving && iv.value === row.visitType) light(tr, row.light);
       });
       boxes().forEach(function (box) {
-        var row = d.rows[box.closest('[data-row]').getAttribute('data-row')];
+        var row = d.rows[rowOf(box)];
         // Never touch a box someone is typing in or that still has something to save.
         if (!row || box === document.activeElement || box.saving || box.value.trim() !== box.getAttribute('data-saved')) return;
         var v = row[box.getAttribute('data-log')];
         if (v !== box.getAttribute('data-saved')) { set(box, v); box.setAttribute('data-saved', v); }
       });
+      count();
     }).catch(function () {});
   }, 20000);
 })();
