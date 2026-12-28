@@ -4,7 +4,9 @@ import { createHash } from 'node:crypto';
 import { getStore } from '../shared/store.mjs';
 import { IV_COLUMNS, norm, todayPT } from '../shared/logic.mjs';
 import { putNote } from '../shared/notes.mjs';
-import { fetchEcwData, EcwNotConfiguredError } from './ecw.mjs';
+import { fetchEcwData, writeEcwNote, EcwNotConfiguredError } from './ecw.mjs';
+import { buildNote, mayWrite } from '../shared/ecw-note.mjs';
+import { withChosenIv } from '../shared/log.mjs';
 import { applySync } from './apply.mjs';
 import { MAX_PROVIDER_NOTES_FIRST } from './ecw-screens.mjs';
 
@@ -55,7 +57,42 @@ export async function runSync({ store, fetch = fetchEcwData, credentials, column
   }
 }
 
+/**
+ * Sends one visit's IV note to eCW and records on its Treatment Log row how it went.
+ * The site asks for it by setting the row's `ecwNote` to "sending" with a token; only that request
+ * is acted on, and only once, so a retried or repeated event cannot write a second time.
+ * It does not throw: whatever happens ends up on the row, in words for the nurse.
+ */
+export async function runWrite({ id, token } = {}, { store, write = writeEcwNote, credentials, today = todayPT(), now = () => new Date().toISOString() } = {}) {
+  store ??= await getStore();
+  const log = id ? await store.get('log', id) : null;
+  const asked = log?.ecwNote;
+  if (!asked || asked.status !== 'sending' || !token || asked.token !== token) return { ok: false, skipped: true };
+  const set = (fields) => store.patch('log', id, { ecwNote: { by: asked.by, askedAt: asked.askedAt, ...fields } });
+  await set({ status: 'writing', startedAt: now() });
+  const failed = (reason, saved = false) => set({ status: saved ? 'check' : 'failed', reason, at: now() }).then(() => ({ ok: false, saved }));
+  try {
+    const [appt, prescriptions, settings] = await Promise.all([store.get('appt', id), store.list('rx'), store.get('meta', 'ecwNote')]);
+    if (!appt) return await failed('This visit is no longer on the schedule.');
+    const realPatients = settings?.realPatients === true;
+    if (!mayWrite(appt.patientName, { realPatients })) return await failed('Notes are sent only for eCW test patients for now.');
+    const { problems, plan } = buildNote({ appt: withChosenIv(appt, log), log, prescriptions });
+    if (problems.length) return await failed(problems.join(' '));
+    const out = await write({ credentials: credentials ?? await loadCredentials(), today, plan, realPatients, at: (step) => console.log(JSON.stringify({ note: step })) });
+    await set({ status: 'sent', at: now(), form: out.form, cptCodes: out.cptCodes });
+    return { ok: true };
+  } catch (err) {
+    // A stop explains itself in words that can be shown. Anything else (a broken step, the network) cannot.
+    return failed(err?.safe ? err.message : 'The robot could not get into eCW. Nothing was written. Try again in a few minutes.', err?.saved === true);
+  }
+}
+
 export const handler = async (event = {}, context) => {
+  if (event.write) {
+    const out = await runWrite(event.write);
+    console.log(JSON.stringify({ msg: 'note', ...out })); // the outcome only: the row holds the reason
+    return out;
+  }
   const left = context?.getRemainingTimeInMillis?.();
   const deadline = left ? Date.now() + left - 45_000 : undefined; // time to save and close
   // Diagnostic, run by hand: masked samples of how follow-up notes are written. Saves nothing.

@@ -18,6 +18,29 @@ function field(text, label) {
   return m ? m[1].trim() : '';
 }
 
+/**
+ * The diagnoses written with a prescription, as [{ code, name }]:
+ *   "Primary Diagnoses: E88.40 Mitochondrial metabolism disorder, G93.9 Disorder of brain, unspecified"
+ * Names have commas of their own, so each code marks where one starts. A code without a dot only
+ * counts at the start of an item ("..., I10 Hypertension"), or "Vitamin B12 deficiency" would be cut in two.
+ */
+export function parseDiagnoses(text) {
+  const t = String(text || '').replace(/\u00a0/g, ' ');
+  const label = /(?<![\w/])(?:Primary\s+)?Diagnos[ie]s\s*:/i.exec(t);
+  if (!label) return [];
+  let rest = t.slice(label.index + label[0].length);
+  const end = new RegExp(`\\n[ \\t]*\\n|_{10,}|This is IV treatment|(?<![\\w/])(?:${ANY_LABEL}|Other|Standing Orders|Glutathione|Provider)\\s*:|\\n[ \\t]*[A-Z][\\w /#-]{2,40}:`).exec(rest);
+  if (end) rest = rest.slice(0, end.index);
+  const codes = [...rest.matchAll(/\b[A-TV-Z]\d[0-9AB](\.[0-9A-TV-Z]{1,4})?(?![\w.])/g)]
+    .filter((m) => m[1] || /(^|[,;.:)\n])\s*$/.test(rest.slice(0, m.index)));
+  const out = [];
+  codes.forEach((m, i) => {
+    const name = rest.slice(m.index + m[0].length, codes[i + 1]?.index ?? rest.length).replace(/\([^)]{0,30}\)/g, ' ').replace(/\s+/g, ' ').replace(/^[\s,.;:-]+|[\s,.;:-]+$/g, '').slice(0, 120);
+    if (!out.some((d) => d.code === m[0])) out.push({ code: m[0], name });
+  });
+  return out;
+}
+
 /** "7/13/2026", "07/13/2026" or "07-13-2026" (month first) -> "2026-07-13"; '' when not a date. */
 export function usDateToIso(s) {
   const m = /(\d{1,2})[/-](\d{1,2})[/-](\d{4})/.exec(s || '');
@@ -60,6 +83,7 @@ export function parseIvNote(text) {
     quantity: nth ? Number(nth[2]) : Number.isFinite(total) ? total : 0,
     used: nth ? Number(nth[1]) : null,
     accountNumber: field(t, 'Account Number'),
+    diagnoses: parseDiagnoses(t),
   };
 }
 
@@ -165,6 +189,7 @@ export function parseIvOrders(text) {
       prescribedDate,
       expDate: addDays(prescribedDate, weeks * 7),
       quantity: Number(/Total\s+number\s+of\s+IVs\s*:\s*(\d+)/i.exec(block)?.[1]) || 0,
+      diagnoses: parseDiagnoses(block),
       text: `IV Prescription:${block}`.trim(),
     });
   }

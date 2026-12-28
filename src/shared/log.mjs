@@ -17,6 +17,7 @@ const at = { type: 'time', ok: time };
 
 // The rest of what the eCW IV note asks for, by section. It opens under the row ("Note details").
 // For a push or medicine, the time it was given says that it was given; blank means it was not.
+// Who verified the note is not asked: in eCW it must be whoever gave the IV ("Initials").
 // The real times are entered: nothing here is worked out from the start time.
 const PUSHES = { MethylB12: 'Methylcobalamin', BComplex: 'B Complex 100', Dexpanthenol: 'Dexpanthenol', Pyridoxine: 'Pyridoxine', Leucovorin: 'Leucovorin', Levocarnitine: 'Levocarnitine', MagSulfate: 'Magnesium Sulfate', MagChloride: 'Magnesium Chloride', Thiamine: 'Thiamine' };
 const MAST = { Zofran: 'Zofran', Diphenhydramine: 'Diphenhydramine', Quzyttir: 'Quzyttir', Famotidine: 'Famotidine', Midazolam: 'Midazolam', Toradol: 'Toradol' };
@@ -26,7 +27,7 @@ const NOTE_FIELDS = [
   { key: 'temp', panel: 'Vitals', label: 'Temperature (F)', ...between(90, 110) },
   { key: 'o2', panel: 'Vitals', label: 'Oxygen (%)', ...between(50, 100) },
   { key: 'portFlushed', panel: 'IV', label: 'Port flushed?', ...only('Yes', 'No') },
-  { key: 'ivStop', panel: 'IV', label: 'IV ended', ...at },
+  { key: 'ivStop', panel: 'IV', label: 'Primary infusion ended', ...at },
   { key: 'glutStop', panel: 'IV', label: 'Glut ended', ...at },
   ...Object.entries(PUSHES).map(([k, label]) => ({ key: `push${k}`, panel: 'Pushes: time given', label, ...at })),
   { key: 'rocephinDose', panel: 'Extra medicines', label: 'Rocephin dose', ...only('1 gram', '2 grams') },
@@ -40,7 +41,6 @@ const NOTE_FIELDS = [
   ...Object.entries(MAST).flatMap(([k, label]) => [
     { key: `mast${k}Start`, panel: 'Mast cell IV', label: `${label} started`, ...at },
     { key: `mast${k}Stop`, panel: 'Mast cell IV', label: `${label} stopped`, ...at }]),
-  { key: 'verifyInitials', panel: 'Note', label: 'Verified by', options: 'staff', ok: short(60) },
 ];
 
 export const LOG_FIELDS = [

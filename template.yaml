@@ -93,6 +93,7 @@ Resources:
           COGNITO_REGION: !Ref LoginRegion
           ALLOWED_GROUPS: !Ref AllowedGroups
           REMEMBER_DAYS: '365'   # authenticator code once per browser, as on the Helixona dashboard; 0 = every time
+          SYNC_FUNCTION: !Ref SyncFunction   # "Send to eCW" starts it for one note
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref Table }
         - Statement:
@@ -105,6 +106,9 @@ Resources:
             - Effect: Allow
               Action: secretsmanager:GetSecretValue
               Resource: !Ref SessionSecret
+            - Effect: Allow   # "Send to eCW": start the robot for one note, without waiting for it
+              Action: lambda:InvokeFunction
+              Resource: !GetAtt SyncFunction.Arn
             # Reads this site's own app-client secret from the shared login at start-up.
             - Effect: Allow
               Action: [cognito-idp:DescribeUserPoolClient, cognito-idp:AdminListGroupsForUser]

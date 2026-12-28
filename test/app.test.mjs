@@ -287,7 +287,7 @@ test('treatment log: the rest of the eCW note is kept under each row and checked
   await store.put('appt', { id: 'n1', date, column: 1, time: '08:00', patientName: 'Note One', ivName: 'Mito Boost', status: 'scheduled' });
   await store.put('appt', { id: 'n2', date, column: 1, time: '09:00', patientName: 'Note Two', ivName: 'MastC', status: 'scheduled' });
   const save = (field, value) => req('POST', '/log/save', { id: 'n1', field, value });
-  const good = { hr: '75', rr: '18', temp: '98.9', o2: '99', portFlushed: 'Yes', ivStop: '10:00', glutStop: '10:20', pushMethylB12: '08:02', pushMagSulfate: '08:10', rocephinDose: '1 gram', zofran2: '09:00', oxygenStart: '08:30', mastToradolStop: '09:15', verifyInitials: 'New Nurse, RN' };
+  const good = { hr: '75', rr: '18', temp: '98.9', o2: '99', portFlushed: 'Yes', ivStop: '10:00', glutStop: '10:20', pushMethylB12: '08:02', pushMagSulfate: '08:10', rocephinDose: '1 gram', zofran2: '09:00', oxygenStart: '08:30', mastToradolStop: '09:15' };
   for (const [k, v] of Object.entries(good)) assert.equal((await save(k, v)).statusCode, 200, k);
   for (const [k, v] of [['hr', '750'], ['temp', '37'], ['o2', 'ok'], ['rr', '1/2'], ['portFlushed', 'maybe'], ['rocephinDose', '3 grams'], ['pushMethylB12', '8:2']]) {
     const r = await save(k, v);
@@ -304,5 +304,92 @@ test('treatment log: the rest of the eCW note is kept under each row and checked
   assert.deepEqual(keys(first), keys(second));
   assert.match(first, /<tr class="more no-print" id="more-n1" data-of="n1" hidden>/); // folded until asked for
   assert.match(second, /<details class="g-glut" open>/); // a mast cell IV shows its medicines
-  assert.match(second, /data-log="verifyInitials"[^>]*><option value=""><\/option>[^]*?<option>New Nurse, RN<\/option>/); // offered in the other rows
+});
+
+test('treatment log: "Send to eCW" checks the row, starts the robot once and shows how it went', async () => {
+  const { setRobotForTests } = await import('../src/web/app.mjs');
+  const { runWrite } = await import('../src/sync/index.mjs');
+  const store = await getStore();
+  const date = '2031-07-08';
+  const filled = { vitals: '124/75', hr: '75', rr: '18', temp: '98.9', o2: '99', ivLocation: 'L forearm', ivStart: '08:00', ivStop: '10:00', ivInitials: 'Lee Demo RN', nadMg: '250', pushMethylB12: '08:02' };
+  const visit = async (id, patientName, fill = true) => {
+    await store.put('appt', { id, date, column: 1, time: '08:00', patientName, ivName: 'Mito Boost', status: 'scheduled' });
+    await store.put('rx', { id: `rx-${id}`, patientName, ivName: 'Mito Boost', prescribedDate: '2031-05-01', expDate: '2031-10-01', quantity: 20, used: 2, prescriber: 'Sample, Sam', diagnoses: [{ code: 'E88.40', name: 'Mito' }] });
+    if (fill) for (const [field, value] of Object.entries(filled)) await req('POST', '/log/save', { id, field, value });
+  };
+  const send = async (id) => { const r = await req('POST', '/log/send', { id }); return { status: r.statusCode, ...JSON.parse(r.body) }; };
+  const note = async (id) => JSON.parse((await req('GET', `/log/values?date=${date}`)).body).rows[id].note;
+  const started = [];
+  setRobotForTests(async (payload) => { started.push(payload); });
+  const robot = (write, event = started.at(-1).write) => runWrite(event, { store, write, credentials: {}, today: date });
+
+  await visit('s1', 'Test, Sam', false);
+  await visit('s2', 'Real, Rita');
+  // Only eCW's test patients can be sent for now: no button for anyone else, and the site refuses.
+  const rowsOf = async () => Object.fromEntries((await req('GET', `/log?date=${date}`)).body.split('data-row="').slice(1).map((h) => [h.slice(0, h.indexOf('"')), h]));
+  const { s1: sam, s2: rita } = await rowsOf();
+  assert.match(sam, /<button type="button" class="primary" data-send>Send to eCW<\/button>/);
+  new Function((await req('GET', '/app.js')).body); // the page's script must at least parse, or no box saves
+  assert.doesNotMatch(rita, /data-send/);
+  assert.equal((await send('s2')).status, 403);
+  assert.equal((await send('nobody')).status, 404);
+  // What is missing is said at once, and the robot is not started.
+  let r = await send('s1');
+  assert.equal(r.status, 400);
+  assert.ok(r.problems.includes('Heart rate is missing.') && r.problems.includes('NAD mg is missing.'));
+  assert.equal(started.length, 0);
+
+  for (const [field, value] of Object.entries(filled)) await req('POST', '/log/save', { id: 's1', field, value });
+  r = await send('s1');
+  assert.equal(r.status, 200);
+  assert.match(r.note.html, /Sending to eCW/);
+  assert.deepEqual(Object.keys(started[0].write), ['id', 'token']); // nothing about the patient leaves in the request
+  assert.equal((await send('s1')).status, 409); // not twice
+  // The robot acts only on the request the site recorded, and only once.
+  const writes = [];
+  const write = async ({ plan, realPatients }) => { writes.push([plan.patientName, plan.primary, plan.diagnoses.length, realPatients]); return { form: 'IV Infusion - OVC/ONVC', cptCodes: 9 }; };
+  assert.deepEqual(await robot(write, { id: 's1', token: 'made-up' }), { ok: false, skipped: true });
+  assert.deepEqual(await robot(write), { ok: true });
+  assert.deepEqual(await robot(write), { ok: false, skipped: true }); // the same event delivered again
+  assert.deepEqual(writes, [['Test, Sam', 'Mito Boost', 1, false]]);
+  assert.match((await note('s1')).html, /class="ecw-sent">In eCW since .*, sent by .*\. Review it there and lock it\./);
+  assert.equal((await note('s1')).canSend, false);
+  assert.equal((await send('s1')).status, 409);
+  assert.match((await rowsOf()).s1, /data-send hidden/);
+  assert.equal((await store.get('log', 's1')).ecwNote.token, undefined); // spent
+
+  // Stopped before anything was saved: said in red, and it can be sent again.
+  const stop = (message, saved) => async () => { throw Object.assign(new Error(message), { name: 'NoteStop', safe: true, saved }); };
+  await visit('s3', 'Test, Tess');
+  await send('s3');
+  assert.deepEqual(await robot(stop('The eCW form has no "LFA" for IV site.', false)), { ok: false, saved: false });
+  assert.match((await note('s3')).html, /class="reason red">NOT sent\. The eCW form has no &quot;LFA&quot; for IV site\./);
+  assert.equal((await send('s3')).status, 200);
+  // Stopped part-way: a person must look in eCW, and it is not sent again.
+  assert.deepEqual(await robot(stop('The IV form is saved: add the vitals in eCW by hand.', true)), { ok: false, saved: true });
+  assert.match((await note('s3')).html, /class="reason red">The IV form is saved: add the vitals in eCW by hand\./);
+  assert.equal((await send('s3')).status, 409);
+  // What a broken step says is never shown; the row changed since it was asked for is checked again.
+  await visit('s4', 'Test, Tom');
+  await send('s4');
+  assert.deepEqual(await robot(async () => { throw new Error('locator.click: <td>Tom, Test 01/02/1990</td> intercepts'); }), { ok: false, saved: false });
+  assert.match((await note('s4')).html, /NOT sent\. The robot could not get into eCW\. Nothing was written\./);
+  await send('s4');
+  await req('POST', '/log/save', { id: 's4', field: 'hr', value: '' });
+  assert.deepEqual(await robot(write), { ok: false, saved: false });
+  assert.match((await note('s4')).html, /NOT sent\. Heart rate is missing\./);
+  assert.equal(writes.length, 1);
+  // The robot cannot be started: said, and nothing stays "sending".
+  setRobotForTests(async () => { throw new Error('no'); });
+  await req('POST', '/log/save', { id: 's4', field: 'hr', value: '70' });
+  r = await send('s4');
+  assert.equal(r.status, 502);
+  assert.match((await note('s4')).html, /NOT sent\. The robot could not be started/);
+  // A run that never answers can be sent again after 20 minutes, with a warning to look first.
+  setRobotForTests(async () => {});
+  await send('s4');
+  const { noteState } = await import('../src/shared/ecw-note.mjs');
+  const asked = (await store.get('log', 's4')).ecwNote;
+  assert.deepEqual([noteState(asked).kind, noteState(asked, Date.now() + 21 * 60e3).canSend], ['busy', true]);
+  assert.match(noteState(asked, Date.now() + 21 * 60e3).text, /did not answer\. Look at the note in eCW/);
 });

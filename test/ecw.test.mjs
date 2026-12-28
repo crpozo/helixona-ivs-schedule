@@ -75,7 +75,7 @@ Primary Diagnosis: R53.83 Treatment #: 4/10
 Start Time: 09:00`);
   assert.deepEqual(note, {
     ivName: '', prescriber: 'Sam Sample, MD', prescribedDate: '2026-02-23', expDate: '2026-07-13',
-    quantity: 10, used: 4, accountNumber: '1001', patient: 'Ann Alpha',
+    quantity: 10, used: 4, accountNumber: '1001', patient: 'Ann Alpha', diagnoses: [{ code: 'R53.83', name: '' }],
   });
   // "tbd" and no ordering provider (as on Mito Boost notes): number unknown, not zero.
   const tbd = parseIvNote('Account Number: 7 IVRx Start Date: 09-18-2026 IVRx End Date: 02-05-2027 Total Infusion Time: 45 min Treatment #: tbd');

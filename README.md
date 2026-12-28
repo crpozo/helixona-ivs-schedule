@@ -16,7 +16,8 @@ A small website for tracking IV prescriptions and printing each day's IV appoint
 
 `/log` has the columns of the staff's paper/sheet log (vitals, IV start, NAD, pushes, glutathione, final pull,
 notes). Rows come from the day's eCW schedule; each box saves by itself (`log` records, keyed by the visit).
-Nothing typed there is sent to eCW.
+“Note details” under a row holds the rest of what the eCW IV note asks for. What is typed stays here unless
+someone presses “Send to eCW” (below).
 
 ## Status
 
@@ -68,6 +69,14 @@ open it from the site (“eCW note”), and each view is logged.
 The job is read-only. It never opens "View Orders" (eCW saves on its own when that window is used),
 never clicks patient-name links, the Room field or calendar appointments, and never logs web
 addresses or anything it reads.
+
+### Writing the IV note into eCW
+
+The one thing that writes into eCW is “Send to eCW” on a Treatment Log row (Note details). It fills the
+visit's IV infusion form, assessments and vitals from what the nurse recorded, reads the note back, and
+leaves it unlocked for the nurse to review and lock. It is built for Mito Boost and offered only for eCW's
+test charts (“Test, …”) until the clinic approves real patients. If anything the note needs is missing or
+does not fit the eCW form, nothing is written and the row says why. See `docs/ecw-iv-note.md`.
 
 To load patients who are not on today's schedule, run the job for earlier days: payload
 `{"column":1,"daysBack":5}` uses the IV-1 schedule of five days ago and skips anyone read in the last week.

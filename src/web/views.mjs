@@ -4,6 +4,7 @@ import {
 } from '../shared/logic.mjs';
 
 import { LOG_FIELDS, validIvs } from '../shared/log.mjs';
+import { mayWrite, noteState } from '../shared/ecw-note.mjs';
 
 export const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -287,10 +288,16 @@ function logCell(row, f, first, staff) {
   return `<td class="${GROUP_CLASS[f.group] ?? ''}${first ? ' start' : ''} f-${f.key}" data-label="${esc(label)}">${input}</td>`;
 }
 
-const PANEL_CLASS = { Vitals: 'g-vit', IV: 'g-iv', 'Pushes: time given': 'g-push', 'Extra medicines': 'g-nad', 'Mast cell IV': 'g-glut', Note: 'g-pull' };
+const PANEL_CLASS = { Vitals: 'g-vit', IV: 'g-iv', 'Pushes: time given': 'g-push', 'Extra medicines': 'g-nad', 'Mast cell IV': 'g-glut' };
+
+/** Where sending a row's note to eCW stands: its wording, and whether it can be sent (again). */
+export function noteSection(log) {
+  const s = noteState(log?.ecwNote);
+  return { canSend: s.canSend, busy: s.kind === 'busy', html: `<span class="${['failed', 'check'].includes(s.kind) ? 'reason red' : s.kind === 'sent' ? 'ecw-sent' : 'muted'}">${esc(s.text)}</span>` };
+}
 
 /** What the eCW note asks for beyond the sheet's columns, folded under the patient's row. */
-function noteDetails(row, columns, staff) {
+function noteDetails(row, columns, staff, sendable) {
   const panels = Map.groupBy(LOG_FIELDS.filter((f) => f.panel), (f) => f.panel);
   const html = [...panels].map(([name, fields]) => {
     const boxes = `<div class="flds">${fields.map((f) => `<div class="fld"><span>${esc(f.label)}</span>${logInput(row, f, `${name}: ${f.label}`, staff)}</div>`).join('')}</div>`;
@@ -298,10 +305,13 @@ function noteDetails(row, columns, staff) {
     const open = /\bmast/i.test(row.log.visitType) || fields.some((f) => row.log[f.key]);
     return `<details class="${PANEL_CLASS[name]}"${open ? ' open' : ''}><summary>${esc(name)} medicines</summary>${boxes}</details>`;
   }).join('');
-  return `<tr class="more no-print" id="more-${esc(row.id)}" data-of="${esc(row.id)}" hidden><td colspan="${columns}"><div class="panel">${html}</div></td></tr>`;
+  const note = noteSection(row.log);
+  const send = sendable ? `<section class="g-pull ecw" data-ecw><h4>eCW note</h4><div class="flds"><div class="ecw-state" role="status">${note.html}</div>
+<button type="button" class="primary" data-send${note.canSend ? '' : ' hidden'}>Send to eCW</button><ul class="ecw-problems reason red" hidden></ul></div></section>` : '';
+  return `<tr class="more no-print" id="more-${esc(row.id)}" data-of="${esc(row.id)}" hidden><td colspan="${columns}"><div class="panel">${html}${send}</div></td></tr>`;
 }
 
-export function logPage({ date, today, rows, prescriptions = [], staff = [], errors, draft }) {
+export function logPage({ date, today, rows, prescriptions = [], staff = [], noteSettings, errors, draft }) {
   const rest = LOG_FIELDS.filter((f) => !f.iv && !f.panel);
   const groups = [];
   for (const f of rest) {
@@ -317,7 +327,7 @@ export function logPage({ date, today, rows, prescriptions = [], staff = [], err
     column = section;
     return `${head}<tr data-row="${esc(r.id)}"${lights[i].level ? ` class="is-${lights[i].level}"` : ''}>
 <td class="n">${i + 1}</td><td class="patient">${displayName(r.patientName)}<button type="button" class="more-btn no-print" data-more aria-expanded="false" aria-controls="more-${esc(r.id)}">Note details<span></span></button></td><td class="num" data-label="Appt time">${fmtTime(r.time)}</td>
-${visitTypeCell(r, date, prescriptions)}<td class="valid" data-label="Valid IV?">${lights[i].html}</td>${rest.map((f) => logCell(r, f, starts.has(f.key), staff)).join('')}</tr>${noteDetails(r, 5 + rest.length, staff)}`;
+${visitTypeCell(r, date, prescriptions)}<td class="valid" data-label="Valid IV?">${lights[i].html}</td>${rest.map((f) => logCell(r, f, starts.has(f.key), staff)).join('')}</tr>${noteDetails(r, 5 + rest.length, staff, !r.offSchedule && mayWrite(r.patientName, noteSettings ?? {}))}`;
   }).join('\n');
   return `<div class="bar no-print">
   <h2>${esc(fmtLongDate(date))}${date === today ? ' <span class="muted small">Today</span>' : ''}</h2>

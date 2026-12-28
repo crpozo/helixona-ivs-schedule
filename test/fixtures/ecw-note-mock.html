@@ -1,0 +1,214 @@
+<!doctype html>
+<!-- A stand-in for the eCW screens the note writer uses (src/sync/ecw-note.mjs): Office Visits, the
+     progress note, and the Procedures, Assessment and Vitals windows. Built from what the real
+     screens were seen to do (docs/ecw-iv-note.md). All people here are made up. -->
+<meta charset="utf-8">
+<style>
+.modal,.bootbox,#fmt,#denied{display:none}.modal.in,.bootbox.in{display:block}
+#pn{position:fixed;left:100px;top:40px;width:1400px;height:900px;overflow:auto;background:#fff;border:1px solid #000}
+#cols{display:grid;grid-template-columns:62% 38%}
+.bootbox,#fmt,#denied,#dynamicFormAssociateCpt{position:fixed;left:500px;top:300px;background:#ffd;border:1px solid #000;padding:10px;z-index:9}
+</style>
+<a id="jellybean-panelLink4">Menu</a>
+<div id="leftnavApp" style="display:none"><a class="cursor">Menu</a><a class="cursor">Practice</a><a id="OFFICE_VISITS_PRACTICE" style="display:none">Office Visits</a></div>
+<div id="ov" style="display:none">
+  <ul><li id="resourceTab"><a>Resources</a></li></ul>
+  <select id="officeVisitsSel3"><option value="0">All</option><option value="31">IV - 3</option><option value="11">IV-1</option><option value="21">IV-2</option></select>
+  <a id="officeVisitsLink9"><i>&lt;</i></a><input id="officeVisitsIpt3"><button id="officeVisitsBtn6">Filter</button>
+  <div id="officeVisitListWrapper"><table id="this-tableOV"><thead><tr><th>Visit Type</th></tr></thead><tbody></tbody></table></div>
+</div>
+<div id="pnController" style="display:none">
+  <div style="display:none"><span class="patient-identifier-span"></span></div><!-- the sticky bar's copy: hidden until scrolled -->
+  <div><span class="ml5 patient-identifier-span"></span></div>
+  <div id="pnText"></div>
+  <button id="bottomPanelBtn10" data-forbidden="Lock">Lock</button>
+</div>
+<div id="lockedNote" style="display:none">Patient: Test, Lock Account Number: 9 (locked note, plain text)</div>
+<div id="pn" class="modal"><button id="pnModalBtn1">×</button><div id="pnBody"></div></div>
+<div id="fmt">Dynamic Forms - Formatting Issues. Formatting issues in Dynamic Forms lead to data misalignment. <label><input type="checkbox" data-forbidden="Do not show again"> Do not show message again</label><button>Acknowledge</button></div>
+<div id="dynamicFormAssociateCpt" class="modal">ICD - CPT Association: ICD Codes available, CPT Codes available <button>OK</button></div>
+<div id="continue" class="bootbox">You have not selected ICD code for the lab.If you choose to continue without selection, automatic ICD-CPT code mapping will not occur. Do you want to continue ? <button>Yes</button><button data-forbidden="No">No</button></div>
+<div id="odd" class="bootbox">The encounter is being edited by another user. <button>OK</button></div>
+<div id="denied" class="bootstrap-dialog">eClinicalWorks Permission denied <button>OK</button></div>
+<script>
+const $ = (s) => document.querySelector(s);
+window.forbidden = []; window.saves = []; // what was saved, in order
+document.addEventListener('click', (e) => { const f = e.target.closest('[data-forbidden]'); if (f) window.forbidden.push(f.dataset.forbidden); }, true);
+const pad = (x) => String(x).padStart(2, '0');
+const us = (x, sep = '/') => [pad(x.getMonth() + 1), pad(x.getDate()), x.getFullYear()].join(sep);
+const today = new Date(); let shown = new Date(today);
+
+// chart: what the progress note of a visit holds.
+window.charts = {
+  pat: { head: 'TEST, Pat "Patty"', insurance: 'Blue Shield of Demo' },
+  care: { head: 'TEST, Care', insurance: 'Medicare Part B' },
+  cash: { head: 'TEST, Cash', insurance: '' },
+  done: { head: 'TEST, Done', insurance: 'Blue Shield of Demo', form: 'IV Infusion - OVC/ONVC\nTreatment: IV Infusion of Ascorbic Acid' },
+  mix: { head: 'ZETA, Zed', insurance: 'Blue Shield of Demo' },     // eCW opens another chart
+  ann: { head: 'ALPHA, Ann', insurance: 'Blue Shield of Demo' },    // a real patient
+  lock: { head: 'TEST, Lock', locked: true },
+  deny: { head: 'TEST, Deny', insurance: 'Blue Shield of Demo', denied: true },
+  twin: { head: 'TEST, Twin', insurance: 'Blue Shield of Demo' },
+  past: { head: 'TEST, Past', insurance: 'Anthem Blue Cross' },
+};
+for (const c of Object.values(charts)) Object.assign(c, { vitals: {}, dx: [], cpt: [], form: c.form ?? '' });
+// By day (0 today, 1 yesterday) and resource: [visit type, time, name on the schedule, chart]
+const visits = { 0: { 21: [['Mito Boost', '08:00 AM', 'Test, Pat,(Patty Demo...)', 'pat'], ['Mito Boost', '09:00 AM', 'Test, Cash', 'cash'], ['Mito Boost', '10:00 AM', 'Test, Done', 'done'],
+  ['Mito Boost', '11:00 AM', 'Test, Mix', 'mix'], ['Mito Boost', '01:00 PM', 'Alpha, Ann', 'ann'], ['Mito Boost', '02:00 PM', 'Test, Lock', 'lock'], ['Mito Boost', '03:00 PM', 'Test, Deny', 'deny'],
+  ['Flow 25', '04:00 PM', 'Test, Twin', 'ann'], ['Mito Boost', '04:00 PM', 'Test, Twin', 'twin'], ['Mito Boost', '05:00 PM', 'Test, Care', 'care']] }, 1: { 11: [['Cell Boost', '07:30 AM', 'Test, Past', 'past']] } };
+let chart = null, visit = null, section = '';
+
+$('#jellybean-panelLink4').onclick = () => { $('#leftnavApp').style.display = 'block'; };
+[...document.querySelectorAll('#leftnavApp a.cursor')][1].onclick = () => { $('#OFFICE_VISITS_PRACTICE').style.display = 'inline'; };
+$('#OFFICE_VISITS_PRACTICE').onclick = () => { $('#ov').style.display = 'block'; $('#officeVisitsIpt3').value = us(shown); };
+$('#officeVisitsLink9 i').onclick = () => { shown.setDate(shown.getDate() - 1); $('#officeVisitsIpt3').value = us(shown); $('#this-tableOV tbody').innerHTML = ''; };
+$('#officeVisitsBtn6').onclick = () => {
+  const back = Math.round((new Date(us(today)) - new Date(us(shown))) / 864e5);
+  const rows = visits[back]?.[$('#officeVisitsSel3').value] || [];
+  $('#this-tableOV tbody').innerHTML = rows.length ? '' : '<tr><td colspan="19">No records</td></tr>';
+  for (const [type, time, name, key] of rows) {
+    const tr = document.createElement('tr'); const c = Array(19).fill('');
+    c[6] = type; c[7] = time; c[8] = `<span class="spanName">${name}</span>`; c[14] = 'PEN'; c[17] = '<input data-forbidden="room field">';
+    tr.innerHTML = c.map((x, i) => `<td${i < 6 ? ' style="display:none"' : ''}>${x}</td>`).join('');
+    tr.querySelector('.spanName').onclick = () => { chart = charts[key]; visit = { time }; setTimeout(showNote, 30); };
+    $('#this-tableOV tbody').append(tr);
+  }
+};
+
+function showNote() {
+  $('#ov').style.display = 'none';
+  if (chart.locked) { $('#lockedNote').style.display = 'block'; return; }
+  for (const s of document.querySelectorAll('.patient-identifier-span')) s.textContent = `${chart.head}   🎂  Jan 2, 1990 (41 yo F)   📁  Acc No. 9`;
+  const v = chart.vitals, line = (x) => `<div>${x}</div>`;
+  $('#pnText').innerHTML = ['Patient Info:', 'Address:', '1 Demo St', 'Appointment:', 'Date:', us(shown), 'Time:', visit.time, 'Provider:', 'Sam Sampel, MD', 'Billing:',
+    ...(chart.insurance ? ['Primary Insurance:', chart.insurance, 'Payer ID:', 'X1'] : []), 'Case Manager Hx:', 'Objective:', '<a>Vitals:</a>',
+    ...(v['*BP'] ? [`BP: <b>${v['*BP']}</b> mm Hg, HR: <b>${v['*HR']}</b> /min, RR: <b>${v['*RR']}</b> /min, Temp: <b>${v['*Temp']}</b> F, Oxygen sat %: <b>${v['*Oxygen']}</b> %.`] : []),
+    'Past Results:', 'Assessment:', '<a>Assessment:</a>', ...chart.dx.map(([code, name], i) => `${name} - ${code}${i ? '' : ' (Primary)'}`), 'Plan:', 'Treatment:', '<a>Procedures:</a>',
+    ...chart.form.split('\n').filter(Boolean), 'Immunizations:', 'Billing Information:', 'Visit Code:', 'Procedure Codes:', ...chart.cpt].map(line).join('');
+  for (const a of document.querySelectorAll('#pnText a')) a.onclick = () => openSection(a.textContent.replace(':', ''));
+  $('#pnController').style.display = 'block';
+}
+
+// ---- the window a section opens in ----
+const SITES = ['R AC', 'L AC', 'RFA', 'LFA', 'R Wrist', 'L Wrist', 'R Hand', 'L Hand'];
+const TOTALS = ['1.5 to 2.5 Hours', '2.5 to 3.5 Hours', '3.5 to 4.5 Hours', '4.5 to 5.5 Hours', '5.5 to 6.5 Hours'];
+const PUSHES = ['Methylcobalamin', 'B Complex 100', 'Dexpanthenol', 'Pyridoxine', 'Leucovorin', 'Levocarnitine', 'Magnesium Sulfate', 'Magnesium Chloride', 'Thiamine'];
+const MATERIALS = ['Sterile Water 250mL', 'Sterile Water 500mL', '0.9% Sodium Chloride 500mL', 'Ascorbic Acid 500mg/mL', 'Plenamine 15% Amino Acid', 'Calcium Gluconate 100mg/mL', 'Taurine 50mg/mL Injectable',
+  'Dexpanthenol 250mg/mL Injectable', 'B-Complex', 'Levocarnitine 200mg/mL', 'Leucovorin Calcium 200mg/vial', 'Pyridoxine 100mg/mL', 'Methylcobalamin (B-12) 5mg/mL Injectable',
+  'Magnesium Sulfate Injection, USP 500mg/mL', 'Dihenhydramine HCl, USP 50mg/mL', 'Ketorolac Tromethamine Injection, USP 30mg/mL', 'Ondansetron Injection, USP 2mg/mL', 'Thiamine HCl', 'BR+/NAD 50mg/mL', 'Glutathione 200mg/mL Injectable'];
+window.STAFF = ['Lee Demo, RN', 'Kit Sample, NP'];
+let n = 0;
+const radio = (label, group) => `<label><input type="radio" id="common_SingleSelect${++n}" name="${group ?? `g${n}`}"> ${label}</label>`;
+const check = (label) => `<label><input type="checkbox" id="common_MultiSelect${++n}"> ${label}</label>`;
+const dt = () => `<input type="date"><input type="text" id="TimePicker${++n}_common" placeholder="00:00 AM/PM">`;
+const dd = (options, on = '') => `<span id="DropdownLookupWrapper"><div class="display-drop-down" data-options='${JSON.stringify(options)}' data-on="${on}"><div class="input-group"><input type="text" class="multiselectInput"><div class="input-group-btn"><button type="button" class="btn btnDD">v</button></div><ul class="list-multiSelect-search"></ul></div></div></span>`;
+const row = (kind, html, extra = '') => `<div data-r="${kind}" ${extra}>${html}</div>`;
+const formHtml = () => { n = 0; return [
+  row('pick', `<b>Treatment:</b> ${radio('IV Infusion of Ascorbic Acid', 't')} ${radio('IV Infusion (non-Ascorbic Acid)', 't')}`),
+  row('list', `<b>Ordering Provider:</b> ${dd(['Sam Sample, MD', 'NP/PA'])}`),
+  row('', '<b>IVRx Start Date:</b> <input type="date"> <b>IVRx End Date:</b> <input type="date"> <b>Treatment #:</b> <input type="text">'),
+  row('list', `<span><span>After informed consent was obtained, the</span></span> ${dd(SITES)} <span>was cleaned with an alcohol prep pad and was the site of the IV access.</span>`, 'data-before="After informed consent was obtained, the" data-after="was cleaned with an alcohol prep pad and was the site of the IV access."'),
+  row('pick', check('Port flushed?')),
+  row('head', 'Rocephin Infusion', 'class="section-header"'),
+  row('gate', `<b>IV Push of less than 16 minutes |</b> ${radio('Rocephin')} : In a sterile fashion, Rocephin was reconstituted.`),
+  row('pick', `<b>Dosage:</b> ${radio('1 Gram', 'dose')} ${radio('2 Grams', 'dose')}`), row('time', `<b>Push Time:</b> ${dt()}`),
+  row('head', 'Primary Infusion - Ascorbic Acid', 'class="section-header"'),
+  row('list', `<b>Primary Infusion -</b> ${dd(['Cellular Boost', 'Mega C 25g', 'Mito Boost', 'Mini Mito Boost'], 'nad')}`),
+  row('list', `<b>Concurrent Infusion:</b> In a sterile fashion, ${dd(['25mg', '50mg', '100mg', '150mg', '200mg', '250mg', '500mg'])} of Nicotinamide Adenine Dinucleotide`, 'id="nadLine" style="display:none" data-before="Concurrent Infusion: In a sterile fashion," data-after="of NAD was drawn into a separate sterile syringe"'),
+  row('time', `<b>Start Date/Time:</b> ${dt()}`), row('time', `<b>Stop Date/Time:</b> ${dt()}`),
+  row('pick', `<b>Total Infusion Time:</b> ${['Less than 90 minutes', ...TOTALS].map(check).join(' ')}`),
+  row('head', 'Primary Infusion - Non-Ascorbic Acid', 'class="section-header"'),
+  row('list', `<b>Primary Infusion -</b> ${dd(['Core Restore', 'Mast Cell'])}`), row('time', `<b>Start Date/Time:</b> ${dt()}`), row('time', `<b>Stop Date/Time:</b> ${dt()}`),
+  row('pick', `<b>Total Infusion Time:</b> ${['Less than 90 mins', ...TOTALS].map(check).join(' ')}`),
+  ...PUSHES.flatMap((p) => [row('gate', `<b>IV Push of less than 16 minutes |</b> ${radio(p)} : In a sterile fashion it was drawn in a separate sterile syringe.`), row('time', `<b>Push Time:</b> ${dt()}`)]),
+  row('head', 'Mast Cell IV Infusion', 'class="section-header"'),
+  ...['Zofran', 'Midazolam', 'Toradol'].flatMap((m) => [row('gate', `<b>IV Push/Infusion of less than 16 minutes |</b> ${radio(m)}: In sterile fashion.`), row('time', `<b>Start Date/Time:</b> ${dt()}`), row('time', `<b>Stop Date/Time:</b> ${dt()}`)]),
+  row('head', 'Additional Sequential IV Push', 'class="section-header"'),
+  ...[['Zofran:', '4mg'], ['Zofran:', '4mg'], ['Toradol:', '30mg'], ['Benadryl:', '25mg']].map(([who, dose]) => row('dose', `<b>${who}</b> ${radio(dose)} ${dt()}`)),
+  row('time', `<b>Oxygen Start:</b> ${dt()}`), row('time', `<b>Oxygen Stop:</b> ${dt()}`),
+  row('gate', `<b>Sequential IV Infusion |</b> ${radio('Glutathione')}:`), row('time', `<b>Start Time:</b> ${dt()}`), row('time', `<b>Stop Time:</b> ${dt()}`),
+  row('list', `In a sterile fashion, ${dd(['200mg', '400mg', '600mg', '800mg', '1,000mg'])} of Glutathione (200 mg/mL) was drawn`, 'data-before="In a sterile fashion," data-after="of Glutathione (200 mg/mL) was drawn"'),
+  row('head', 'Materials Used:', 'class="section-header"'), ...MATERIALS.map((m) => row('mat', `${check(m)} <span>| NDC: 0000-0000-00</span>`)),
+  row('pick', `<b>Administered by:</b> ${STAFF.map((s) => radio(s, 'adm')).join(' ')}`), row('pick', `<b>Note verified by:</b> ${STAFF.map((s) => radio(s, 'ver')).join(' ')}`),
+].join(''); };
+
+/** What eCW writes into the note for the form as it stands: only what is ticked, chosen or timed. */
+function sayForm(name) {
+  const lines = [name]; let open = null;
+  for (const r of $('#form').children) {
+    const picked = [...r.querySelectorAll('input:checked')].map((i) => i.parentElement.innerText.trim());
+    const badge = r.querySelector('.badges-text')?.title ?? '', lead = r.querySelector('b')?.innerText ?? '';
+    const times = [...r.querySelectorAll('input[id^=TimePicker]')].map((t) => { const day = t.previousElementSibling.value; return day && t.value ? `${day.slice(5, 7)}/${day.slice(8)}/${day.slice(0, 4)} ${t.value}` : ''; });
+    const k = r.dataset.r;
+    if (k === 'head') open = null;
+    else if (k === 'gate') { open = picked.length > 0; if (open) lines.push(r.innerText.replace(/\s+/g, ' ').trim()); }
+    else if (k === 'pick' && picked.length) lines.push(picked[0] === 'Port flushed?' ? 'Port flushed with 10 mL NS; confirmed patency without resistance.' : `${lead} ${picked.join(', ')}`.trim());
+    else if (k === 'list' && badge) lines.push(`${r.dataset.before ?? lead} ${badge} ${r.dataset.after ?? ''}`.trim());
+    else if (k === 'time' && times[0] && open !== false) lines.push(`${lead} ${times[0]}`);
+    else if (k === 'dose' && picked.length) lines.push(`${lead} ${picked[0]} ${times[0]}`);
+    else if (k === 'mat' && picked.length) lines.push(`${picked[0]} | NDC: 0000-0000-00`);
+  }
+  return lines.join('\n');
+}
+
+const ICD = { 'E88.40': ['Mitochondrial metabolism disorder, unspecified'], 'G93.9': ['Brain disorder', 'Disease of brain', 'Disorder of brain', 'Disorder of brain, unspecified'],
+  'R53.82': ['Chronic fatigue, unspecified'], 'Q00.0': ['One thing', 'Another thing'], 'A42.1': ['Abdominal actinomycosis'] };
+const found = (text) => Object.entries(ICD).filter(([code]) => !text || code.startsWith(text.toUpperCase())).flatMap(([code, names]) => names.map((name) => `<tr><td><span class="ver"></span></td><td><span>${code}</span></td><td>${name}</td></tr>`)).join('');
+const chosenRows = () => chart.dx.map(([code, name]) => `<tr><td><input type="checkbox"></td><td><input type="checkbox" checked></td><td>${code}</td><td>${name}</td></tr><tr><td colspan="4">${name}</td></tr>`).join('');
+const VITALS = ['*BP(mm Hg)', '*HR(/min)', '*RR(/min)', '*Temp(F)', '*Oxygen sat %'];
+const key = (label) => label.match(/^\*\w+/)[0];
+
+function openSection(name) {
+  if (chart.denied) { $('#denied').style.display = 'block'; return; }
+  section = name; stage = 0;
+  if (name === 'Procedures') $('#pnBody').innerHTML = `<b>Form Style:</b> <span>Classic</span> <span id="dyn">Dynamic</span><div id="forms" style="display:none">${['AVC/ANC', 'MVC/MVC', 'OVC/ONVC'].map((f) => `<div>IV Infusion - ${f}</div>`).join('')}</div><div id="form"></div>`;
+  if (name === 'Assessment') $('#pnBody').innerHTML = `<div id="cols"><div><span>Search In Assessments</span> <input class="v2-assessment-search-box" placeholder="Type Code or Description">
+    <table id="found"><tbody><tr><th></th><th>Code</th><th>Diagnosis</th></tr>${found('A')}</tbody></table><div><span>Selected Assessment(s)</span> <button data-forbidden="Delete All Assessments">Delete All Assessments</button></div>
+    <table id="chosen"><tbody><tr><th>P</th><th>PL</th><th>Code</th><th>Diagnosis</th></tr>${chosenRows()}</tbody></table></div>
+    <div><div>Patient Problem List</div><table><tbody><tr><td>G93.9</td><td>Brain disorder</td></tr><tr><td>E88.40</td><td>Mitochondrial metabolism disorder, unspecified</td></tr></tbody></table></div></div>`;
+  if (name === 'Vitals') {
+    const earlier = new Date(shown); earlier.setDate(earlier.getDate() - 12);
+    $('#pnBody').innerHTML = `<table><tbody><tr><th>Date</th>${VITALS.map((v) => `<th>${v}</th>`).join('')}</tr><tr id="vital0"><td>${us(earlier, '-')}</td>${VITALS.map(() => '<td><span>1</span><input data-fieldlabel="other" value="1" style="display:none"></td>').join('')}</tr>
+    <tr id="vital1"><td>${us(shown, '-')}*</td>${VITALS.map((v) => `<td><span>${chart.vitals[key(v)] ?? ''}</span><input data-fieldlabel="${v}" value="${chart.vitals[key(v)] ?? ''}" style="display:none"></td>`).join('')}</tr></tbody></table>`;
+  }
+  setTimeout(() => $('#pn').classList.add('in'), 30);
+}
+let stage = 0;
+$('#pnBody').addEventListener('click', (e) => {
+  const t = e.target;
+  if (t.id === 'dyn') $('#forms').style.display = 'block';
+  else if (t.parentElement?.id === 'forms') { chart.formName = t.textContent; setTimeout(() => { $('#form').innerHTML = formHtml(); }, 40); }
+  else if (t.closest('.btnDD')) { // one <li> holds every choice, as rows named by their title
+    const box = t.closest('.display-drop-down'), list = box.querySelector('ul');
+    list.innerHTML = list.innerHTML ? '' : `<li><div><table><tbody>${JSON.parse(box.dataset.options).map((o) => `<tr title="${o}"><td><span class="dd-normal-lablel"><span>${o}</span></span></td></tr>`).join('')}</tbody></table></div></li>`;
+  } else if (t.closest('tr[title]') && t.closest('.display-drop-down')) {
+    const box = t.closest('.display-drop-down'), value = t.closest('tr[title]').title;
+    box.querySelector('.badge-container')?.remove(); box.querySelector('ul').innerHTML = '';
+    box.querySelector('input').insertAdjacentHTML('beforebegin', `<div class="badge-container"><span class="badges"><span class="pull-left badges-text" title="${value}">${value}</span></span></div>`);
+    if (box.dataset.on === 'nad') $('#nadLine').style.display = /Mito Boost/.test(value) ? '' : 'none';
+  } else if (section === 'Assessment' && t.closest('#found') && t.tagName === 'SPAN') { const tr = t.closest('tr'); chart.dx.push([tr.children[1].innerText, tr.children[2].innerText]); $('#chosen tbody').innerHTML = `<tr><th>P</th><th>PL</th><th>Code</th><th>Diagnosis</th></tr>${chosenRows()}`; }
+  else if (section === 'Vitals' && t.closest('#vital1 td')?.querySelector('input')) { const i = t.closest('td').querySelector('input'); i.style.display = ''; i.focus(); }
+});
+$('#pnBody').addEventListener('input', (e) => { if (e.target.matches('.v2-assessment-search-box')) setTimeout(() => { $('#found tbody').innerHTML = `<tr><th></th><th>Code</th><th>Diagnosis</th></tr>${found(e.target.value)}`; }, 20); });
+$('#pnBody').addEventListener('focusout', (e) => {
+  const t = e.target;
+  if (t.id === window.rejectTime) t.value = ''; // a box that does not take what is typed
+  if (section === 'Vitals' && t.dataset.fieldlabel && t.closest('#vital1')) { t.style.display = 'none'; t.previousElementSibling.textContent = t.value; if (window.dropVitals) t.value = ''; else chart.vitals[key(t.dataset.fieldlabel)] = t.value; }
+});
+function saved(what) { window.saves.push(what); $('#pn').classList.remove('in'); showNote(); }
+$('#pnModalBtn1').onclick = () => {
+  if (section !== 'Procedures' || !$('#form')?.innerHTML) return saved(section);
+  if (stage === 0) { stage = 1; $('#fmt').style.display = 'block'; return; }
+  if (window.oddQuestion) { $('#odd').classList.add('in'); return; }
+  $('#dynamicFormAssociateCpt').classList.add('in');
+};
+$('#fmt button').onclick = () => { $('#fmt').style.display = 'none'; };
+$('#dynamicFormAssociateCpt button').onclick = () => { $('#dynamicFormAssociateCpt').classList.remove('in'); $('#continue').classList.add('in'); };
+$('#continue button').onclick = () => {
+  $('#continue').classList.remove('in');
+  chart.form = sayForm(chart.formName);
+  chart.cpt = ['96365 OON - THER/PROPH/DIAG IV INF, INIT.', 'J3490 OON - Ascorbic Acid (25,000mg).', ...[...$('#form').querySelectorAll('[data-r=gate] input:checked')].map((_, i) => `9637${i} OON - TX/PRO/DX INJ NEW DRUG ADDON.`)];
+  saved('Procedures');
+};
+$('#denied button').onclick = () => { $('#denied').style.display = 'none'; };
+</script>

@@ -1,14 +1,24 @@
-# Writing the IV infusion note in eCW (tried by hand-run test, not built into the site yet)
+# Writing the IV infusion note in eCW
 
 What the clinic's training videos do, what the screens look like to the robot, and what is missing.
-Try only on a "Test," patient until the clinic approves real ones.
+`src/shared/ecw-note.mjs` turns a Treatment Log row into a plan; `src/sync/ecw-note.mjs` types it in.
 
 ## Status (2026-12-28)
 
-Works. With the permissions the clinic added, a temporary job filled the whole note of the videos on a
-test patient's open visit (Procedures, Assessment, Vitals, CPT codes). Read back in a new session, every
-line of vitals, diagnoses, procedure and CPT codes matched the videos' own note. Not locked.
-`MVC/MVC` and `AVC/ANC` open too, but have not been filled in.
+Built for **Mito Boost**, and only for eCW's test charts ("Test, ...") until the clinic says otherwise
+(`meta/ecwNote.realPatients` in the table). From Treatment Log values the robot wrote a whole note on a
+test patient's open visit: form, six assessments, vitals, twenty CPT codes, in about three minutes, and
+read it back. It never locks. `MVC/MVC` and `AVC/ANC` are filled by the same labels but have only been opened, not saved.
+
+Before real patients: the diagnoses of the prescriptions already on file must be read from their stored
+PDFs (new reads keep them), and the prescription form below must be read by the morning sync.
+
+## How it is asked for
+
+"Send to eCW" on a row's Note details -> the site checks the row (`buildNote`) and says what is missing ->
+records `ecwNote: sending` with a token on the row -> starts the sync function with `{ write: { id, token } }`
+-> `runWrite` acts on that token once, and puts the outcome on the row: `sent`, `failed` (nothing in eCW)
+or `check` (part may be in eCW: a person must look; it is not sent again).
 
 ## Steps
 
@@ -60,4 +70,19 @@ The async Lambda retry must be off for writing, or a failed run would write twic
   `input[data-fieldlabel^="*BP"]` (`*HR`, `*RR`, `*Temp`, `*Oxygen`).
 - Cash visits have their own forms ("Cash - ..."): not in the videos.
 - The form offers these sites only: R/L AC, RFA, LFA, R/L Wrist, R/L Hand. The log also has upper arm, Port and PICC.
-  NAD: 25, 50, 100, 150, 200, 250, 500 mg.
+  NAD: 25, 50, 100, 150, 200, 250, 500 mg. Glutathione: 200 to 1,000 mg. Ordering provider: the physician, or "NP/PA".
+- A drop-down is `.display-drop-down`; `button.btnDD` fills `ul.list-multiSelect-search` with **one `li`** holding a table of
+  `tr[title]` rows (the title is the choice). The choice then shows as `.badges-text`. Long lists scroll in a box of eCW's own.
+- `#pnController .patient-identifier-span` is there twice; the first is hidden until the note is scrolled.
+- The form's own wording is the anchor for what has no label: "Ordering Provider:", "After informed consent was obtained",
+  the `.section-header`s, "Concurrent Infusion:", "Oxygen Start:" / "Oxygen Stop:". Time boxes are `input[id^=TimePicker]`.
+- In the saved note a push reads "Push Time: mm/dd/yyyy hh:mm AM"; a standing-order medicine "Zofran: 4mg mm/dd/yyyy hh:mm AM".
+- "Administered by" and "Note verified by" must be the same person (the clinic's rule).
+- Leaving without closing the form saves nothing: that is how a failed attempt is abandoned.
+
+## The prescription
+
+Newer prescriptions are written with the dynamic form "Helixona Treatments Prescriptions": "IV Prescription" (no colon),
+the contents, "Primary Diagnoses: code name, code name", "Frequency/Duration: 2-3 IVs per week x 20 weeks (60 IVs)",
+"Start Date: mm/dd/yyyy". The IV is not named and NAD is not mentioned. **The morning sync does not read this form yet.**
+Every code under "Primary Diagnoses" goes into the note's Assessment (`parseDiagnoses`).

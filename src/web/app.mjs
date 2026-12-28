@@ -2,6 +2,8 @@
 import { getStore, newId } from '../shared/store.mjs';
 import { addDays, givenCount, mergeSameOrders, combineSyncs, describeAppt, isIsoDate, parseAppt, parseRx, todayPT } from '../shared/logic.mjs';
 import { LOG_FIELDS, logRows, parseLogValue, staffNames, withChosenIv } from '../shared/log.mjs';
+import { buildNote, mayWrite, noteState } from '../shared/ecw-note.mjs';
+import { randomUUID } from 'node:crypto';
 import { getNote } from '../shared/notes.mjs';
 import { CSS, JS } from './assets.mjs';
 import * as auth from './auth.mjs';
@@ -46,6 +48,14 @@ const json = (body, statusCode = 200) => ({
 
 // Audit trail: who did what to which record. Never log names or other record contents.
 const audit = (user, action, id) => console.log(JSON.stringify({ audit: true, user: user.email, action, id }));
+
+// Starts the eCW robot for one note (the sync function, called without waiting for it).
+let startRobot = async (payload) => {
+  if (!process.env.SYNC_FUNCTION) throw new Error('The robot is not connected to this site.');
+  const { LambdaClient, InvokeCommand } = await import('@aws-sdk/client-lambda');
+  await new LambdaClient({}).send(new InvokeCommand({ FunctionName: process.env.SYNC_FUNCTION, InvocationType: 'Event', Payload: Buffer.from(JSON.stringify(payload)) }));
+};
+export const setRobotForTests = (start) => { startRobot = start; };
 
 export async function handle(event) {
   const method = event.requestContext?.http?.method || 'GET';
@@ -96,9 +106,9 @@ export async function handle(event) {
     return page('Daily schedule', 'day', views.dayPage({ date, today, appointments, prescriptions, ...extra }), extra ? 400 : 200);
   };
   const logView = async (date, extra) => {
-    const [appts, logs, staff, prescriptions] = await Promise.all([store.list('appt'), store.list('log'), store.get('meta', 'staff'), listRx()]);
+    const [appts, logs, staff, prescriptions, noteSettings] = await Promise.all([store.list('appt'), store.list('log'), store.get('meta', 'staff'), listRx(), store.get('meta', 'ecwNote')]);
     return page('Treatment log', 'log', views.logPage({
-      date, today, rows: logRows(date, appts, logs), prescriptions, staff: staffNames(staff?.names ?? [], logs, addDays(today, -60)), ...extra,
+      date, today, noteSettings, rows: logRows(date, appts, logs), prescriptions, staff: staffNames(staff?.names ?? [], logs, addDays(today, -60)), ...extra,
     }), extra ? 400 : 200);
   };
   const today = todayPT();
@@ -192,7 +202,7 @@ export async function handle(event) {
     const date = isIsoDate(query.date) ? query.date : today;
     const [appts, logs, prescriptions] = await Promise.all([store.list('appt'), store.list('log'), listRx()]);
     const rows = logRows(date, appts, logs);
-    return json({ rows: Object.fromEntries(rows.map((r) => [r.id, { ...Object.fromEntries(LOG_FIELDS.map((f) => [f.key, r.log[f.key] ?? ''])), light: views.validIv(r, prescriptions) }])) });
+    return json({ rows: Object.fromEntries(rows.map((r) => [r.id, { ...Object.fromEntries(LOG_FIELDS.map((f) => [f.key, r.log[f.key] ?? ''])), light: views.validIv(r, prescriptions), note: views.noteSection(r.log) }])) });
   }
   if (method === 'POST' && path === '/log/save') {
     const { id, field, value: raw } = parseForm(event);
@@ -208,6 +218,26 @@ export async function handle(event) {
     audit(user, `log.${field}`, id);
     const appt = field === 'visitType' && await store.get('appt', id);
     return json({ ok: true, value, ...(appt && { light: views.validIv({ appt: withChosenIv(appt, { visitType: value }) }, await listRx()) }) });
+  }
+
+  // Sends the row's IV note to eCW. Checked here first, so what is missing shows at once; the robot checks again.
+  if (method === 'POST' && path === '/log/send') {
+    const { id } = parseForm(event);
+    const [appt, log, settings] = await Promise.all([id ? store.get('appt', id) : null, id ? store.get('log', id) : null, store.get('meta', 'ecwNote')]);
+    if (!appt) return json({ error: 'This visit is no longer on the schedule. Reload the page.' }, 404);
+    if (!mayWrite(appt.patientName, settings ?? {})) return json({ error: 'Notes are sent only for eCW test patients for now.' }, 403);
+    if (!noteState(log?.ecwNote).canSend) return json({ error: 'This note is already being sent or is in eCW.', note: views.noteSection(log) }, 409);
+    const { problems } = buildNote({ appt: withChosenIv(appt, log), log: log ?? {}, prescriptions: await store.list('rx') });
+    if (problems.length) return json({ error: 'Not sent. This is missing:', problems }, 400);
+    const ecwNote = { status: 'sending', token: randomUUID(), by: user.email, askedAt: new Date().toISOString() };
+    await store.patch('log', id, { date: appt.date, column: Number(appt.column), time: appt.time ?? '', patientName: appt.patientName, ivName: appt.ivName ?? '', ecwNote });
+    audit(user, 'log.send', id);
+    try { await startRobot({ write: { id, token: ecwNote.token } }); } catch {
+      const failed = { status: 'failed', by: user.email, at: new Date().toISOString(), reason: 'The robot could not be started. Try again in a few minutes.' };
+      await store.patch('log', id, { ecwNote: failed });
+      return json({ error: failed.reason, note: views.noteSection({ ecwNote: failed }) }, 502);
+    }
+    return json({ ok: true, note: views.noteSection({ ecwNote }) });
   }
 
   return page('Not found', '', '<p>Page not found.</p>', 404);

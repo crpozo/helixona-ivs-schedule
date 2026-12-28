@@ -1,5 +1,5 @@
 // eClinicalWorks connector: signs in to eCW with an automated browser and reads the IV
-// prescriptions and the day's IV appointments.
+// prescriptions and the day's IV appointments. `writeEcwNote`, at the end, is the one thing that writes.
 //
 // Returns:
 //   prescriptions: [{ ecwId, patientName, ivName, prescribedDate, expDate, quantity, used, prescriber }]
@@ -57,5 +57,33 @@ export async function fetchEcwData({ credentials, today, only, saveNote, daysBac
     throw scrubbed(err);
   } finally {
     await browser.close(); // always sign the browser session off, even after an error
+  }
+}
+
+/**
+ * Signs in and writes one visit's IV infusion note (src/sync/ecw-note.mjs): the only call here
+ * that changes anything in eCW. Resolves to what was written. Rejects with a NoteStop, whose
+ * message is safe to show and whose `saved` says whether part of the note may be in eCW, or with
+ * a scrubbed error when eCW could not even be reached.
+ */
+export async function writeEcwNote({ credentials, today, plan, realPatients = false, dryRun = false, at, screens = defaultScreens, write, launch }) {
+  if (!credentials?.url || !credentials?.username || !credentials?.password) {
+    throw new EcwNotConfiguredError('The eCW address and login have not been saved in the eCW secret yet.');
+  }
+  write ??= (await import('./ecw-note.mjs')).writeIvNote;
+  launch ??= (await import('./browser.mjs')).launchBrowser;
+  const browser = await launch();
+  try {
+    // The size the screens were worked out at: the Assessment window is read by where things are.
+    const context = await browser.newContext({ timezoneId: 'America/Los_Angeles', locale: 'en-US', viewport: { width: 1640, height: 1080 } });
+    context.setDefaultTimeout(30_000);
+    const page = await context.newPage();
+    page.on('dialog', (d) => (d.type() === 'beforeunload' ? d.accept() : d.dismiss()).catch(() => {}));
+    await screens.login(page, credentials);
+    return await write(page, today, plan, { realPatients, dryRun, at });
+  } catch (err) {
+    throw scrubbed(err);
+  } finally {
+    await browser.close(); // a form left open is not saved: closing the browser is how a failed attempt is abandoned
   }
 }

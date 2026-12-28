@@ -151,6 +151,8 @@ table.log .flds{display:flex;flex-wrap:wrap;gap:10px 12px;padding:10px 12px 12px
 table.log .fld{width:150px}table.log .fld>span{display:block;font-size:12.5px;color:var(--muted);margin-bottom:2px}
 table.log .panel .fld :is(input,select){border-color:var(--edge);background:var(--field);height:36px;padding:5px 8px;field-sizing:fixed}
 table.log .fld .now{top:auto;bottom:6px;transform:none}
+table.log .ecw .flds{display:block;max-width:420px}table.log .ecw-state{font-size:13.5px;line-height:1.4;margin-bottom:8px}table.log .ecw-sent{color:var(--ok);font-weight:600}
+table.log .ecw-problems{margin:8px 0 0;padding-left:18px;font-size:13.5px;line-height:1.45}table.log .ecw [hidden]{display:none}
 table.log .unsaved{border-color:var(--bad)!important;background:var(--badbg)!important}
 #log-status.bad{color:var(--bad);font-weight:600}
 @media screen and (max-width:860px){
@@ -391,7 +393,33 @@ document.addEventListener('change', function (e) {
     if (!step) return;
     reveal(step[0]); step[0].undoing = true; set(step[0], step[1]); step[0].focus(); save(step[0]);
   });
+  // "Send to eCW": the site says at once what is missing; otherwise the robot starts and its answer shows here by itself.
+  function note(tr, n, problems) {
+    var box = tr.querySelector('[data-ecw]');
+    if (!box) return;
+    if (n) { box.querySelector('.ecw-state').innerHTML = n.html; box.querySelector('[data-send]').hidden = !n.canSend; }
+    var list = box.querySelector('.ecw-problems');
+    list.hidden = !(problems && problems.length);
+    list.textContent = '';
+    (problems || []).forEach(function (p) { var li = document.createElement('li'); li.textContent = p; list.appendChild(li); });
+  }
+  function send(button) {
+    var tr = button.closest('tr.more'), state = tr.querySelector('.ecw-state');
+    if (pending().length || busy) { state.innerHTML = '<span class="reason red">Wait until everything is saved, then send again.</span>'; return; }
+    if (!window.confirm('Send this note to eCW? It is written into the chart. You then review it in eCW and lock it.')) return;
+    button.disabled = true; tr.sending = true;
+    state.innerHTML = '<span class="muted">Checking…</span>';
+    fetch('/log/send', { method: 'POST', body: new URLSearchParams({ id: tr.getAttribute('data-of') }) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, d: d, signedOut: r.status === 401 }; }); }, function () { return { d: { error: 'No connection. Nothing was sent.' } }; })
+      .then(function (r) {
+        button.disabled = false; tr.sending = false;
+        note(tr, r.d.note, r.d.problems);
+        if (!r.ok && !r.d.note) state.innerHTML = '<span class="reason red"></span>', state.firstChild.textContent = r.signedOut ? 'NOT sent: you were signed out. Sign in again in another tab, then come back here.' : (r.d.error || 'NOT sent. Please try again.');
+      });
+  }
   table.addEventListener('click', function (e) {
+    var s = e.target.closest('[data-send]');
+    if (s) return send(s);
     var m = e.target.closest('[data-more]');
     if (m) { var under = m.closest('tr').nextElementSibling; return openMore(under, under.hidden); }
     var b = e.target.closest('[data-now]');
@@ -408,6 +436,9 @@ document.addEventListener('change', function (e) {
       table.querySelectorAll('[data-row]').forEach(function (tr) {
         var row = d.rows[tr.getAttribute('data-row')], iv = tr.querySelector('[data-log=visitType]');
         if (row && !iv.saving && iv.value === row.visitType) light(tr, row.light);
+        // What is missing stays on screen until the nurse sends again.
+        var more = tr.nextElementSibling, missing = more && more.querySelector('.ecw-problems');
+        if (row && row.note && missing && missing.hidden && !more.sending) note(more, row.note);
       });
       boxes().forEach(function (box) {
         var row = d.rows[rowOf(box)];

@@ -390,7 +390,7 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
       ecwId, notes,
       patientName,
       ivName: rx.type, // the visit type, so it matches the name on the schedule
-      prescribedDate: rx.prescribedDate, expDate: rx.expDate, prescriber: rx.prescriber,
+      prescribedDate: rx.prescribedDate, expDate: rx.expDate, prescriber: rx.prescriber, diagnoses: rx.diagnoses ?? [],
       used: number?.used ?? 0, quantity: number?.quantity ?? rx.quantity ?? 0,
       usedUnknown: !number, usedAsOf: number?.asOf ?? '',
       visitDates: visits.filter((v) => v.administered).map((v) => v.date),
@@ -463,13 +463,14 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
       if (known) { // already read from an IV note: the provider's order decides the end date
         known.expDate = o.expDate;
         known.prescriber ||= v.cells[ENC.provider];
+        if (o.diagnoses?.length) known.diagnoses = o.diagnoses;
         known.notes.push(...copies);
         continue;
       }
       const given = [...byIv.values()].flat().filter((x) => x.administered && sameIv(x.type, o.ivName));
       found.push({
         ecwId: id, notes: copies, patientName, ivName: o.ivName, nameFrom: o.nameFrom,
-        prescribedDate: o.prescribedDate, expDate: o.expDate, prescriber: v.cells[ENC.provider],
+        prescribedDate: o.prescribedDate, expDate: o.expDate, prescriber: v.cells[ENC.provider], diagnoses: o.diagnoses ?? [],
         quantity: o.quantity, used: 0, usedUnknown: true, usedAsOf: '', visitDates: given.map((x) => x.date),
       });
       problem(`order-from-provider-note:name-from-${o.nameFrom}`);
@@ -796,3 +797,6 @@ export async function probeFollowUps(page, today, { column = 3, daysBack = 0, pa
   const mask = (l) => l.replace(/\p{L}+/gu, (w) => ((seenBy.get(w.toLowerCase())?.size ?? 0) >= 3 ? w : 'x')).replace(/\p{N}/gu, '9').slice(0, 240);
   return raw.map((notes) => ({ notes: notes.map((n) => ({ ...n, near: n.near.map(mask) })) }));
 }
+
+// For src/sync/ecw-note.mjs, which finds the visit the same way before it writes its note.
+export { openOfficeVisits, showResource, previousDay, readRows, OV, IV_RESOURCES };

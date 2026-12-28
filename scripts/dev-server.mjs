@@ -7,7 +7,7 @@ import http from 'node:http';
 const previewLogin = process.argv.includes('--login');
 process.env.AUTH_DISABLED = previewLogin ? '0' : '1';
 process.env.DATA_FILE ??= '.data/db.json';
-const { handle } = await import('../src/web/app.mjs');
+const { handle, setRobotForTests } = await import('../src/web/app.mjs');
 const { getStore } = await import('../src/shared/store.mjs');
 const { todayPT, addDays } = await import('../src/shared/logic.mjs');
 
@@ -49,8 +49,18 @@ if (process.argv.includes('--seed')) {
   await appt('a3', '09:30', 2, 'Sample Patient B', 'Vitamin C');
   await appt('a4', '13:00', 2, 'Sample Patient D', 'Mast Cell IV');
   await appt('a5', '11:00', 3, 'Sample Patient E', 'Vitamin C');
+  // A pretend eCW test chart: the only kind "Send to eCW" is offered for.
+  await appt('a6', '08:00', 3, 'Test, Sample', 'Mito Boost');
+  await store.put('rx', { id: 's6', patientName: 'Test, Sample', ivName: 'Mito Boost', prescribedDate: addDays(t, -20), expDate: addDays(t, 120), quantity: 20, used: 2, prescriber: 'Dr. Example', remarks: '', source: 'manual',
+    diagnoses: [{ code: 'E88.40', name: 'Mitochondrial metabolism disorder, unspecified' }] });
   console.log('Seeded sample data.');
 }
+
+// "Send to eCW" here only pretends: after a few seconds the note counts as written. Nothing leaves this computer.
+setRobotForTests(async ({ write }) => {
+  const { runWrite } = await import('../src/sync/index.mjs');
+  setTimeout(() => runWrite(write, { credentials: {}, write: async () => ({ form: 'IV Infusion - OVC/ONVC', cptCodes: 15 }) }), 4000);
+});
 
 const port = Number(process.env.PORT) || 3000;
 http.createServer(async (req, res) => {
