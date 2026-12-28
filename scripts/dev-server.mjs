@@ -49,6 +49,15 @@ if (process.argv.includes('--seed')) {
   await appt('a3', '09:30', 2, 'Sample Patient B', 'Vitamin C');
   await appt('a4', '13:00', 2, 'Sample Patient D', 'Mast Cell IV');
   await appt('a5', '11:00', 3, 'Sample Patient E', 'Vitamin C');
+  // A titrate, as eCW's notes come in: one row per dose and the doctor's order, then renewed as a Mega C titrate.
+  const dose = (id, ivName, more) => store.put('rx', { id, patientName: 'Sample Patient F', ivName, prescribedDate: addDays(t, -140), expDate: addDays(t, -4), quantity: 60, used: 0, prescriber: 'Dr. Example', remarks: '',
+    source: 'ecw', ecwId: id, nameFrom: '', usedUnknown: false, usedAsOf: '', usedSince: 0, visitCount: 0, notes: [], ...more });
+  await dose('f5', 'Flow 5', { used: 2, usedAsOf: addDays(t, -130) });
+  await dose('f15', 'Flow 15', { used: 6, usedAsOf: addDays(t, -100) });
+  await dose('f25', 'Flow 25', { used: 17, usedAsOf: addDays(t, -40) });
+  await dose('fo', 'Flow 5-25', { usedUnknown: true, visitCount: 16, nameFrom: 'note' });
+  await dose('fm', 'MegaC', { prescribedDate: addDays(t, -45), expDate: addDays(t, 95), usedUnknown: true, visitCount: 3, nameFrom: 'contents' });
+  await appt('a7', '14:00', 1, 'Sample Patient F', 'Flow 25');
   // A pretend eCW test chart: the only kind "Send to eCW" is offered for.
   await appt('a6', '08:00', 3, 'Test, Sample', 'Mito Boost');
   await store.put('rx', { id: 's6', patientName: 'Test, Sample', ivName: 'Mito Boost', prescribedDate: addDays(t, -20), expDate: addDays(t, 120), quantity: 20, used: 2, prescriber: 'Dr. Example', remarks: '', source: 'manual',

@@ -2,7 +2,7 @@
 // reading all three in one run does not leave room inside Lambda's 15-minute limit.
 import { createHash } from 'node:crypto';
 import { getStore } from '../shared/store.mjs';
-import { IV_COLUMNS, norm, todayPT } from '../shared/logic.mjs';
+import { IV_COLUMNS, mergeSameOrders, norm, todayPT } from '../shared/logic.mjs';
 import { putNote } from '../shared/notes.mjs';
 import { fetchEcwData, writeEcwNote, EcwNotConfiguredError } from './ecw.mjs';
 import { buildNote, mayWrite } from '../shared/ecw-note.mjs';
@@ -76,7 +76,7 @@ export async function runWrite({ id, token } = {}, { store, write = writeEcwNote
     if (!appt) return await failed('This visit is no longer on the schedule.');
     const realPatients = settings?.realPatients === true;
     if (!mayWrite(appt.patientName, { realPatients })) return await failed('Notes are sent only for eCW test patients for now.');
-    const { problems, plan } = buildNote({ appt: withChosenIv(appt, log), log, prescriptions });
+    const { problems, plan } = buildNote({ appt: withChosenIv(appt, log), log, prescriptions: mergeSameOrders(prescriptions) }); // as the site shows them
     if (problems.length) return await failed(problems.join(' '));
     const out = await write({ credentials: credentials ?? await loadCredentials(), today, plan, realPatients, at: (step) => console.log(JSON.stringify({ note: step })) });
     await set({ status: 'sent', at: now(), form: out.form, cptCodes: out.cptCodes });

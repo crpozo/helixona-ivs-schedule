@@ -61,6 +61,14 @@ Each morning the job signs in to eCW (web, V12) with a headless browser and:
 IVs the patient is not scheduled for today and has not had in 180 days are skipped (their
 prescriptions have expired).
 
+**Titrates.** The schedule names each visit by its dose (`Flow 5` … `Flow 25`, `MegaC 25g` … `MegaC 100g`), but
+the doctor writes one prescription for the whole titrate, and eCW's IV notes are filed under each dose. The site
+shows the doses of one titrate (same patient, same start date) as the one prescription they are — `Flow 5-25` or
+`MegaC` — with the whole count, since the treatment number in the notes counts the prescription, not the dose.
+The Mega C titrate starts at 25 g, where the Foundational Flow one ends, so a `Flow 25` visit can be given under
+either. A prescription at or past its end date that a later one has taken over shows as “Renewed”, with the date;
+“Expired” is left for those nobody has renewed. The stored records are not changed by any of this (`mergeSameOrders`).
+
 So prescriptions are picked up patient by patient as they appear on the schedule; eCW has no screen
 listing every patient's IV prescriptions at once. A prescription whose first IV has not been given
 yet is not visible to the job until that first visit's note exists.

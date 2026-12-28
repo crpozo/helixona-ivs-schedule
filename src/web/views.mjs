@@ -1,5 +1,5 @@
 import {
-  givenCount, isNonInfusion, sameIv,
+  canonIv, givenCount, isNonInfusion, sameLine,
   IV_COLUMNS, STATUS_LABEL, addDays, trafficLight, fmtDate, fmtLongDate, fmtTime, norm, rxStatus,
 } from '../shared/logic.mjs';
 
@@ -70,9 +70,15 @@ export function rxListPage({ prescriptions, appointments = [], today }) {
     if (!isNonInfusion(a.ivName) && a.date > (lastVisit.get(who) ?? '')) lastVisit.set(who, a.date);
   }
   const canGet = new Set(prescriptions.filter((r) => ['active', 'expiring'].includes(rxStatus(r, today))).map((r) => norm(r.patientName)));
-  // An expired prescription that a later one for the same IV has replaced needs nothing from anyone.
-  const renewed = (rx) => prescriptions.some((o) => o !== rx && o.nameFrom !== 'none' && norm(o.patientName) === norm(rx.patientName)
-    && o.prescribedDate > rx.prescribedDate && rxStatus(o, today) !== 'expired' && (sameIv(o.ivName, rx.ivName) || sameIv(rx.ivName, o.ivName)));
+  // A prescription at or past its end that a later one has taken over needs nothing from anyone: it shows as
+  // "Renewed", with the date of the one that replaced it, and "Expired" is left for those nobody renewed.
+  const renewal = (rx) => prescriptions.filter((o) => o !== rx && o.nameFrom !== 'none' && norm(o.patientName) === norm(rx.patientName)
+    && o.prescribedDate > rx.prescribedDate && rxStatus(o, today) !== 'expired' && sameLine(o.ivName, rx.ivName))
+    .sort((a, b) => a.prescribedDate.localeCompare(b.prescribedDate))[0];
+  const TITRATE = { 'Flow 5-25': 'titrate, 5 g to 25 g', MegaC: 'titrate, 25 g to 100 g' };
+  // Said in small print beside the IV's name: that it is a titrate (and the doses given so far), and when the name is the robot's reading.
+  const hints = (rx) => [TITRATE[canonIv(rx.ivName)] && `${TITRATE[canonIv(rx.ivName)]}${rx.doses?.length ? `; given so far: ${rx.doses.join(', ')} g` : ''}`,
+    rx.nameFrom === 'contents' && 'name blank in the order; taken from its contents'].filter(Boolean);
   // Starts with what needs attention: soonest to expire first, then the already expired, latest first.
   const gone = (rx) => ((rx.expDate || '') < today ? 1 : 0);
   const rows = [...prescriptions].sort((a, b) =>
@@ -83,21 +89,23 @@ export function rxListPage({ prescriptions, appointments = [], today }) {
 
   const counts = {};
   const trs = rows.map((rx) => {
-    const status = rxStatus(rx, today);
+    const own = rxStatus(rx, today);
+    const next = ['expired', 'expiring'].includes(own) ? renewal(rx) : null;
+    const status = next ? 'renewed' : own;
     counts[status] = (counts[status] || 0) + 1;
     const qty = Number(rx.quantity) || 0;
     const search = esc(norm(`${rx.patientName} ${rx.ivName} ${rx.prescriber} ${STATUS_LABEL[status]}`));
     // One sort value per column, in the order of the headers.
     const given = givenCount(rx);
     const sort = [norm(rx.patientName), norm(rx.ivName), rx.prescribedDate, rx.expDate, String(given).padStart(5, '0'), norm(rx.prescriber), STATUS_LABEL[status], norm(rx.remarks), rx.notes?.map((n) => n.date).sort().at(-1) ?? ''];
-    return `<tr data-search="${search}" data-status="${status}"${status === 'expired' && !renewed(rx) ? ' data-open' : ''}${canGet.has(norm(rx.patientName)) ? ' data-valid' : ''} data-visit="${lastVisit.get(norm(rx.patientName)) ?? ''}" data-exp="${esc(rx.expDate)}" data-sort="${esc(JSON.stringify(sort.map((v) => v ?? '')))}">
+    return `<tr data-search="${search}" data-status="${status}"${canGet.has(norm(rx.patientName)) ? ' data-valid' : ''} data-visit="${lastVisit.get(norm(rx.patientName)) ?? ''}" data-exp="${esc(rx.expDate)}" data-sort="${esc(JSON.stringify(sort.map((v) => v ?? '')))}">
 <td class="patient">${displayName(rx.patientName)}</td>
-<td data-label="IV Rx"><span>${esc(rx.ivName)}${rx.nameFrom === 'contents' ? ' <span class="muted small">name blank in the order; taken from its contents</span>' : ''}</span></td>
+<td data-label="IV Rx"><span>${esc(rx.ivName)}${hints(rx).length ? ` <span class="muted small">${hints(rx).join(' · ')}</span>` : ''}</span></td>
 <td data-label="Prescribed" class="num">${fmtDate(rx.prescribedDate)}</td>
 <td data-label="Expires" class="num exp ${status === 'expired' ? 'expired' : ''}">${fmtDate(rx.expDate)}</td>
 <td data-label="IVs given" class="num" title="${rx.usedAsOf ? `Treatment number in the eCW note of ${fmtDate(rx.usedAsOf)}, plus the visits given after it` : rx.usedUnknown ? 'Visits given in eCW under this prescription' : ''}">${qty ? `${given} of ${qty}` : `${given} given`}</td>
 <td data-label="Prescribed by">${esc(rx.prescriber)}</td>
-<td class="status">${tag(status)}</td>
+<td class="status">${next ? `<span class="tag renewed">Renewed ${fmtDate(next.prescribedDate)}</span>` : tag(status)}</td>
 <td data-label="Remarks">${esc(rx.remarks)}</td>
 <td class="num no-print links">${noteLinks(rx)}</td>
 <td class="num no-print links"><a href="/rx/edit?id=${encodeURIComponent(rx.id)}">Edit</a></td>
@@ -115,7 +123,7 @@ export function rxListPage({ prescriptions, appointments = [], today }) {
   <a class="btn primary no-print" href="/rx/new">Add prescription</a>
 </div>
 <div class="filters no-print">
-  <div><label for="f-status">Status</label><select id="f-status"><option value="">All</option>${Object.entries(STATUS_LABEL).filter(([k]) => counts[k]).map(([k, v]) => `<option value="${k}">${esc(v)}</option>${k === 'expired' ? '<option value="open">Expired, not renewed</option>' : ''}`).join('')}</select></div>
+  <div><label for="f-status">Status</label><select id="f-status"><option value="">All</option>${Object.entries(STATUS_LABEL).filter(([k]) => counts[k]).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select></div>
   <div><label for="f-pat">Patients</label><select id="f-pat"><option value="">All patients</option><optgroup label="Active patients">${[7, 14, 30].map((d) => `<option value="${addDays(today, -d)}">IV visit in the last ${d} days</option>`).join('')}</optgroup><optgroup label="Prescription"><option value="valid">Has an active Rx</option><option value="novalid">No active Rx</option></optgroup></select></div>
   <div><label for="f-exp">Expiration date</label><select id="f-exp">
     <option value="">Any date</option>
@@ -180,7 +188,7 @@ function apptCard(appt, prescriptions) {
 <div>${lightDot(d.level)} <span class="time">${fmtTime(appt.time)}</span> ${given ? '<span class="tag active">Given</span>' : ''}</div>
 <div class="name">${displayName(appt.patientName)}</div>
 <div>${esc(appt.ivName)}${appt.ecwIvName ? ` <span class="muted small">(eCW: ${esc(appt.ecwIvName)})</span>` : ''}${info ? ' <span class="muted small">· information only, not an IV</span>' : ''}${d.dose ? ` · ${esc(d.dose)}` : ''}</div>
-${d.rx ? `<div class="small muted">Rx ${fmtDate(d.rx.prescribedDate)} – ${fmtDate(d.rx.expDate)}${d.rx.prescriber ? ` · ${esc(d.rx.prescriber)}` : ''}</div>` : ''}
+${d.rx ? `<div class="small muted">Rx ${canonIv(d.rx.ivName) === canonIv(appt.ivName) ? '' : `${esc(d.rx.ivName)} `}${fmtDate(d.rx.prescribedDate)} – ${fmtDate(d.rx.expDate)}${d.rx.prescriber ? ` · ${esc(d.rx.prescriber)}` : ''}</div>` : ''}
 ${lightReason(d)}
 ${appt.notes ? `<div class="small">${esc(appt.notes)}</div>` : ''}
 <div class="acts no-print">

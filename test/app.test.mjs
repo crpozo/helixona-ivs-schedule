@@ -393,3 +393,46 @@ test('treatment log: "Send to eCW" checks the row, starts the robot once and sho
   assert.deepEqual([noteState(asked).kind, noteState(asked, Date.now() + 21 * 60e3).canSend], ['busy', true]);
   assert.match(noteState(asked, Date.now() + 21 * 60e3).text, /did not answer\. Look at the note in eCW/);
 });
+
+test('prescriptions page: a titrate is one row, and a prescription that was renewed says so instead of "Expired"', async () => {
+  const { addDays, fmtDate } = await import('../src/shared/logic.mjs');
+  const store = await getStore();
+  const day = (n) => addDays(today, n);
+  const rx = (id, ivName, more = {}) => store.put('rx', { id, patientName: 'Tess Titrate', ivName, prescribedDate: day(-140), expDate: day(-4), quantity: 60, used: 0, usedUnknown: false, usedAsOf: '', usedSince: 0, visitCount: 0,
+    prescriber: 'Sam Sample, MD', remarks: '', source: 'ecw', ecwId: id, nameFrom: '', notes: [], ...more });
+  await rx('t5', 'Flow 5', { used: 2, usedAsOf: day(-130) });
+  await rx('t25', 'Flow 25', { used: 17, usedAsOf: day(-40) });
+  await rx('torder', 'Flow 5-25', { usedUnknown: true, visitCount: 16, nameFrom: 'note' });
+  await rx('tmega', 'MegaC', { prescribedDate: day(-45), expDate: day(95), usedUnknown: true, visitCount: 3, nameFrom: 'contents' }); // written since, as a Mega C titrate
+  await rx('lapsed', 'Mito Boost', { patientName: 'Lena Lapsed', used: 5, usedAsOf: day(-30) });
+  const rowsOf = async (who) => (await req('GET', '/')).body.split('<tr data-search="').slice(1).filter((r) => r.startsWith(who));
+  let tess = await rowsOf('tess titrate');
+  assert.equal(tess.length, 2); // not four
+  const [flow, mega] = tess[0].includes('Flow 5-25') ? tess : [tess[1], tess[0]];
+  assert.match(flow, /<span>Flow 5-25 <span class="muted small">titrate, 5 g to 25 g; given so far: 5, 25 g<\/span>/);
+  assert.match(flow, new RegExp(`data-status="renewed"[^]*17 of 60[^]*<span class="tag renewed">Renewed ${fmtDate(day(-45)).replaceAll('/', '\\/')}</span>`));
+  assert.doesNotMatch(flow, /class="num exp expired"/); // the end date is not in red
+  assert.match(flow, /rx\/edit\?id=torder/);            // the doctor's order is the record kept
+  assert.match(mega, /data-status="active"[^]*<span>MegaC <span class="muted small">titrate, 25 g to 100 g · name blank in the order; taken from its contents<\/span>[^]*3 of 60/);
+  // Nobody renewed this one: it stays "Expired", in red, and the status filter tells the two apart.
+  const [lapsed] = await rowsOf('lena lapsed');
+  assert.match(lapsed, /data-status="expired"[^]*class="num exp expired"[^]*<span class="tag expired">Expired<\/span>/);
+  const page = (await req('GET', '/')).body;
+  assert.match(page, /<option value="expired">Expired<\/option><option value="renewed">Renewed<\/option>/);
+  assert.doesNotMatch(page, /Expired, not renewed/);
+
+  // A Flow 25 visit is given under the Mega C titrate, and counted there.
+  await store.put('appt', { id: 'tv', date: today, time: '09:00', column: 1, patientName: 'Tess Titrate', ivName: 'Flow 25', status: 'scheduled' });
+  const card = async () => (await req('GET', `/day?date=${today}`)).body.split('<div class="appt').find((c) => c.includes('Tess Titrate'));
+  assert.match(await card(), /is-green[^]*Flow 25 · IV 4 of 60[^]*Rx MegaC /);
+  await req('POST', '/appt/given', { id: 'tv' });
+  assert.equal((await store.get('rx', 'tmega')).used, 1);
+  assert.match((await rowsOf('tess titrate')).find((r) => r.includes('MegaC')), /4 of 60/);
+  // A lower dose, while the Flow titrate was current, goes on the one prescription: the kept record carries the count.
+  await store.put('appt', { id: 'tw', date: day(-10), time: '09:00', column: 1, patientName: 'Tess Titrate', ivName: 'Flow 10', status: 'scheduled' });
+  await req('POST', '/appt/given', { id: 'tw' });
+  assert.deepEqual([(await store.get('appt', 'tw')).countedRxId, (await store.get('rx', 'torder')).used, (await store.get('rx', 't25')).used], ['torder', 2, 17]);
+  assert.match((await rowsOf('tess titrate')).find((r) => r.includes('Flow 5-25')), /18 of 60/);
+  await req('POST', '/appt/ungiven', { id: 'tw' });
+  assert.match((await rowsOf('tess titrate')).find((r) => r.includes('Flow 5-25')), /17 of 60/);
+});

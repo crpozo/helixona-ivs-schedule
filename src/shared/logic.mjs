@@ -72,6 +72,7 @@ export const STATUS_LABEL = {
   active: 'Active',
   expiring: 'Expiring soon',
   expired: 'Expired',
+  renewed: 'Renewed', // past or nearly past its end date, but a later prescription has taken over
   completed: 'All doses given',
   pending: 'Not started',
 };
@@ -103,18 +104,81 @@ export function canonIv(name) {
   return s;
 }
 
-/** Same IV? An order written without a dose ("Flow") covers every dose of that IV. */
+/**
+ * Is a visit of this IV given under a prescription for that one? An order written without a dose
+ * ("Flow") covers every dose, and a titrate covers each dose in its range. The Mega C titrate starts
+ * at 25 g, where the Foundational Flow titrate ends, so a "Flow 25" visit can be given under either.
+ */
 export function sameIv(scheduled, prescribed) {
   const [a, b] = [norm(canonIv(scheduled)), norm(canonIv(prescribed))];
   const [, from, to] = /^flow (\d+)-(\d+)$/.exec(b) ?? [];
   const dose = Number(/^flow (\d+)$/.exec(a)?.[1]);
   if (from && dose) return dose >= Number(from) && dose <= Number(to);
-  return a === b || (['flow', 'megac'].includes(b) && a.startsWith(`${b} `));
+  return a === b || (['flow', 'megac'].includes(b) && a.startsWith(`${b} `)) || (a === 'flow 25' && b === 'megac');
+}
+
+/**
+ * The titrate a vitamin C prescription belongs to: "Flow 5-25" for the Foundational Flow doses up to
+ * 25 g, "MegaC" for 25 g to 100 g. The schedule names each visit by its dose ("Flow 10", "MegaC 75g"),
+ * but the doctor writes one prescription for the whole titrate. '' for other IVs (Flow 50 has its own).
+ */
+export function titrateOf(name) {
+  const s = norm(canonIv(name));
+  const flow = /^flow (\d+)(?:-(\d+))?$/.exec(s);
+  if (flow) return Number(flow[2] ?? flow[1]) <= 25 ? 'Flow 5-25' : '';
+  return /^megac( \d+g)?$/.test(s) ? 'MegaC' : '';
+}
+
+/**
+ * Could one of these prescriptions be the renewal of the other? The same IV, or both vitamin C
+ * titrates: a patient who has reached 25 g is often continued on the Mega C titrate.
+ */
+export const sameLine = (x, y) => Boolean(titrateOf(x) && titrateOf(y)) || sameIv(x, y) || sameIv(y, x);
+
+/**
+ * One prescription for a whole titrate. eCW's IV notes are filed under each visit's dose, so a titrate
+ * is read as "Flow 5", "Flow 10", "Flow 15"... with the same dates, beside the doctor's own order.
+ * Those are one prescription: the doctor's order when it was read (its end date decides), else the
+ * note with the latest treatment number. The treatment number counts the whole prescription, so the
+ * highest count among them is the count. `doses` lists the doses seen; `id` is the record that is kept.
+ */
+function foldTitrates(prescriptions) {
+  const groups = new Map();
+  const order = [];
+  for (const rx of prescriptions) {
+    const name = rx.source === 'ecw' && rx.nameFrom !== 'none' && rx.prescribedDate ? titrateOf(rx.ivName) : '';
+    const key = name && [norm(rx.patientName), name, rx.prescribedDate].join('|');
+    if (!key) { order.push(rx); continue; }
+    if (!groups.has(key)) { groups.set(key, { name, rows: [] }); order.push(key); }
+    groups.get(key).rows.push(rx);
+  }
+  return order.map((x) => {
+    if (typeof x !== 'string') return x;
+    const { name, rows } = groups.get(x);
+    if (rows.length === 1) return rows[0];
+    const own = rows.find((r) => canonIv(r.ivName) === name);
+    const latest = rows.filter((r) => r.usedAsOf).sort((a, b) => b.usedAsOf.localeCompare(a.usedAsOf))[0];
+    const base = own ?? latest ?? rows[0];
+    const given = Math.max(...rows.map(givenCount));
+    const notes = [];
+    for (const n of [base, ...rows].flatMap((r) => r.notes ?? [])) if (!notes.some((m) => m.key === n.key)) notes.push(n); // the kept record's own first
+    return {
+      ...base, ivName: name, notes,
+      doses: [...new Set(rows.map((r) => Number(/^flow (\d+)$|^megac (\d+)g$/i.exec(canonIv(r.ivName))?.slice(1).find(Boolean))).filter(Boolean))].sort((a, b) => a - b),
+      quantity: Math.max(...rows.map((r) => Number(r.quantity) || 0)),
+      // So that givenCount() of the result is `given`, said the way the record it came from says it.
+      ...(latest ? { used: given, usedUnknown: false, usedAsOf: latest.usedAsOf, usedSince: 0 } : { used: 0, usedUnknown: true, usedAsOf: '', visitCount: given }),
+      prescriber: base.prescriber || rows.find((r) => r.prescriber)?.prescriber || '',
+      diagnoses: rows.map((r) => r.diagnoses ?? []).sort((a, b) => b.length - a.length)[0],
+      remarks: [...new Set(rows.map((r) => r.remarks).filter(Boolean))].join(' · '),
+    };
+  });
 }
 
 /**
  * The same order read twice (from an IV note and from the provider's note) is shown once,
- * keeping the copy that knows the treatment number and the PDFs of both.
+ * keeping the copy that knows the treatment number and the PDFs of both. Then the doses of one
+ * titrate are shown as the one prescription they are (foldTitrates).
  */
 export function mergeSameOrders(prescriptions) {
   const byOrder = new Map();
@@ -128,7 +192,7 @@ export function mergeSameOrders(prescriptions) {
     for (const n of drop.notes ?? []) if (!notes.some((m) => m.key === n.key)) notes.push(n);
     byOrder.set(key, { ...keep, notes, remarks: keep.remarks || drop.remarks || '' });
   }
-  return [...byOrder.values()];
+  return foldTitrates([...byOrder.values()]);
 }
 
 /**

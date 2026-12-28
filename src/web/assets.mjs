@@ -43,7 +43,7 @@ td.num{white-space:nowrap}
 .tag.active{background:var(--okbg);color:var(--ok)}
 .tag.expiring{background:var(--warnbg);color:var(--warn)}
 .tag.expired,.tag.none{background:var(--badbg);color:var(--bad)}
-.tag.completed,.tag.pending{background:var(--idle);color:var(--muted)}
+.tag.completed,.tag.pending,.tag.renewed{background:var(--idle);color:var(--muted)}
 td.exp.expired{color:var(--bad);font-weight:600}
 .btn,button{font:inherit;border:1px solid var(--line-gold);background:transparent;color:var(--brand);padding:7px 14px;border-radius:4px;cursor:pointer;text-decoration:none;display:inline-block}
 .btn:hover,button:hover{background:var(--card2);color:var(--brand-hi)}
@@ -265,7 +265,7 @@ document.addEventListener('submit', function (e) {
   function apply() {
     var q = $('filter').value.trim().toLowerCase(), shown = 0;
     var range = state.exp === 'custom' ? [state.from, state.to] : state.exp ? state.exp.split('|') : ['', ''];
-    var is = function (tr, status) { return !status || (status === 'open' ? tr.hasAttribute('data-open') : tr.getAttribute('data-status') === status); };
+    var is = function (tr, status) { return !status || (tr.getAttribute('data-status') === status); };
     var options = Array.prototype.slice.call($('f-status').options, 1), counts = options.map(function () { return 0; });
     original.forEach(function (tr) {
       var exp = tr.getAttribute('data-exp');

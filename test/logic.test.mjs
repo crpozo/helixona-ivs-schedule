@@ -112,3 +112,44 @@ test('traffic light: red and yellow always say why', async () => {
   assert.deepEqual(light({ used: 0, usedUnknown: true, visitCount: 59 }), ['yellow', 'Last IV of this Rx']);
   assert.deepEqual(light(null, { ivName: 'Lab Draw' }), ['', '']);
 });
+
+test('a titrate is one prescription: its doses are folded together, and a Flow 25 visit can be given under the Mega C titrate', async () => {
+  const { givenCount, sameLine, titrateOf, trafficLight } = await import('../src/shared/logic.mjs');
+  assert.deepEqual(['Flow 5', 'Foundational Flow 25g', 'Flow 5-25', 'Flow 50', 'MegaC', 'Mega C 75 g', 'Mito Boost'].map(titrateOf), ['Flow 5-25', 'Flow 5-25', 'Flow 5-25', '', 'MegaC', 'MegaC', '']);
+  // The Mega C titrate starts at 25 g: a Flow 25 visit counts under it, the lower doses do not.
+  assert.ok(sameIv('Flow 25', 'MegaC') && !sameIv('Flow 20', 'MegaC') && !sameIv('MegaC 25g', 'Flow 5-25') && !sameIv('Flow 50', 'MegaC'));
+  assert.ok(sameLine('Flow 5-25', 'MegaC') && sameLine('Flow 10', 'Flow 25') && sameLine('MegaC 50g', 'MegaC') && !sameLine('Flow 5-25', 'Mito Boost') && sameLine('Core Rest', 'Core Restore'));
+
+  const row = (id, ivName, more = {}) => ({ id, patientName: 'Tess Titrate', ivName, prescribedDate: '2030-08-06', expDate: '2030-12-24', quantity: 60, used: 0, usedUnknown: false, usedAsOf: '', usedSince: 0, visitCount: 0, source: 'ecw', nameFrom: '', notes: [{ key: `k-${id}`, date: '2030-08-06' }], ...more });
+  const rows = [
+    row('f5', 'Flow 5', { used: 2, usedAsOf: '2030-08-18' }), row('f10', 'Flow 10', { used: 3, usedAsOf: '2030-08-25' }),
+    row('f25', 'Flow 25', { used: 17, usedAsOf: '2030-11-13', usedSince: 1, remarks: 'call before' }),
+    row('order', 'Flow 5-25', { usedUnknown: true, visitCount: 16, nameFrom: 'note', expDate: '2030-12-25', prescriber: 'Sam Sample, MD', diagnoses: [{ code: 'E88.40', name: '' }] }),
+    row('later', 'Flow 25', { prescribedDate: '2030-12-26', expDate: '2031-05-15', used: 1, usedAsOf: '2030-12-27' }), // another prescription: other start date
+    row('f50', 'Flow 50'), row('mb', 'Mito Boost'),
+    row('hand', 'Flow 20', { source: 'manual' }),                        // entered by staff: left as entered
+    row('unnamed', 'IV not named in note', { nameFrom: 'none' }),
+    { ...row('other', 'Flow 15', { used: 4, usedAsOf: '2030-09-01' }), patientName: 'Someone Else' }, // alone: stays "Flow 15"
+    row('m50', 'MegaC 50g', { prescribedDate: '2030-01-05', expDate: '2030-05-25', used: 6, usedAsOf: '2030-03-01' }), row('m75', 'MegaC 75g', { prescribedDate: '2030-01-05', expDate: '2030-05-25', used: 9, usedAsOf: '2030-04-01' }),
+  ];
+  const out = mergeSameOrders(rows);
+  assert.deepEqual(out.map((r) => [r.id, r.ivName]), [['order', 'Flow 5-25'], ['later', 'Flow 25'], ['f50', 'Flow 50'], ['mb', 'Mito Boost'], ['hand', 'Flow 20'], ['unnamed', 'IV not named in note'], ['other', 'Flow 15'], ['m75', 'MegaC']]);
+  const [flow, , , , , , , mega] = out;
+  // The doctor's order is the record kept and its end date decides; the count is the latest treatment number plus the visits since.
+  assert.deepEqual([flow.expDate, givenCount(flow), flow.usedAsOf, flow.doses, flow.prescriber, flow.remarks, flow.diagnoses.length, flow.notes.map((n) => n.key)],
+    ['2030-12-25', 18, '2030-11-13', [5, 10, 25], 'Sam Sample, MD', 'call before', 1, ['k-order', 'k-f5', 'k-f10', 'k-f25']]);
+  // No order was read: the note with the latest number stands for the prescription.
+  assert.deepEqual([mega.id, givenCount(mega), mega.usedAsOf, mega.doses], ['m75', 9, '2030-04-01', [50, 75]]);
+  // Nothing typed anywhere: the visits counted.
+  const counted = mergeSameOrders([row('a', 'Flow 5', { usedUnknown: true, visitCount: 2 }), row('b', 'Flow 10', { usedUnknown: true, visitCount: 5 })])[0];
+  assert.deepEqual([counted.ivName, givenCount(counted), counted.usedUnknown], ['Flow 5-25', 5, true]);
+
+  // Every dose of the titrate is checked against the one prescription, with the whole count.
+  const visit = (ivName, date) => ({ id: 'v', patientName: 'Tess Titrate', ivName, date, status: 'scheduled' });
+  assert.deepEqual([trafficLight(visit('Flow 10', '2030-11-20'), out).level, trafficLight(visit('Flow 10', '2030-11-20'), out).dose], ['green', 'IV 19 of 60']);
+  // Past its end date, with a Mega C titrate written since: the Flow 25 visit is given under that one. A Flow 20 visit is not.
+  const renewed = [...out, row('mega', 'MegaC', { prescribedDate: '2030-11-11', expDate: '2031-03-31', usedUnknown: true, visitCount: 3, nameFrom: 'contents' })];
+  const after = trafficLight(visit('Flow 25', '2031-01-10'), renewed.filter((r) => r.id !== 'later'));
+  assert.deepEqual([after.level, after.rx.id, after.dose], ['green', 'mega', 'IV 4 of 60']);
+  assert.equal(trafficLight(visit('Flow 20', '2031-01-10'), renewed.filter((r) => r.id !== 'later')).level, 'red');
+});

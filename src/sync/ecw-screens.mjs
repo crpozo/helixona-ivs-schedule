@@ -8,7 +8,7 @@
 //   - read only: never type into or click anything that edits (Room field, patient-name links,
 //     calendar appointments, "View Orders" - opening that window makes eCW save by itself);
 //   - never log URLs (eCW puts patient details in some of them) or anything read from a screen.
-import { addDays, canonIv, isNonInfusion, norm, sameIv } from '../shared/logic.mjs';
+import { addDays, canonIv, isNonInfusion, norm, sameIv, sameLine } from '../shared/logic.mjs';
 import { fmtDate } from '../shared/logic.mjs';
 import { EcwError, scrubbed } from './ecw.mjs';
 import { isTestChart } from '../shared/ecw-note.mjs';
@@ -492,7 +492,7 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
  * encounters: all of them, and those after the visit whose note has the latest treatment number.
  */
 function countVisits({ visitDates, ...rx }, all) {
-  const renewal = all.filter((o) => o.nameFrom !== 'none' && norm(canonIv(o.ivName)) === norm(canonIv(rx.ivName)) && o.prescribedDate > rx.prescribedDate)
+  const renewal = all.filter((o) => o.nameFrom !== 'none' && sameLine(o.ivName, rx.ivName) && o.prescribedDate > rx.prescribedDate)
     .map((o) => addDays(o.prescribedDate, -1)).sort()[0];
   const end = [rx.expDate, renewal].filter(Boolean).sort()[0] ?? '9999';
   const under = visitDates.filter((d) => d >= rx.prescribedDate && d <= end);

@@ -183,8 +183,10 @@ export async function handle(event) {
       await store.remove('appt', id);
     } else if (path === '/appt/given' && appt.status !== 'given') {
       // Count this IV against the prescription it was given under.
+      // `rx` may stand for several records shown as one (a titrate): the count goes up by one on the record that is kept.
       const { rx } = describeAppt(withChosenIv(appt, await store.get('log', id)), await listRx());
-      if (rx) await store.put('rx', { ...rx, used: (Number(rx.used) || 0) + 1 });
+      const kept = rx && await store.get('rx', rx.id);
+      if (kept) await store.put('rx', { ...kept, used: (Number(kept.used) || 0) + givenCount(rx) + 1 - givenCount(kept) });
       await store.put('appt', { ...appt, status: 'given', countedRxId: rx?.id });
     } else if (path === '/appt/ungiven' && appt.status === 'given') {
       const rx = appt.countedRxId ? await store.get('rx', appt.countedRxId) : null;
@@ -227,7 +229,7 @@ export async function handle(event) {
     if (!appt) return json({ error: 'This visit is no longer on the schedule. Reload the page.' }, 404);
     if (!mayWrite(appt.patientName, settings ?? {})) return json({ error: 'Notes are sent only for eCW test patients for now.' }, 403);
     if (!noteState(log?.ecwNote).canSend) return json({ error: 'This note is already being sent or is in eCW.', note: views.noteSection(log) }, 409);
-    const { problems } = buildNote({ appt: withChosenIv(appt, log), log: log ?? {}, prescriptions: await store.list('rx') });
+    const { problems } = buildNote({ appt: withChosenIv(appt, log), log: log ?? {}, prescriptions: await listRx() });
     if (problems.length) return json({ error: 'Not sent. This is missing:', problems }, 400);
     const ecwNote = { status: 'sending', token: randomUUID(), by: user.email, askedAt: new Date().toISOString() };
     await store.patch('log', id, { date: appt.date, column: Number(appt.column), time: appt.time ?? '', patientName: appt.patientName, ivName: appt.ivName ?? '', ecwNote });
