@@ -54,6 +54,9 @@ Each morning the job signs in to eCW (web, V12) with a headless browser and:
    `IV Prescription:` blocks. These start or renew a prescription; the end date is the start date plus
    `Duration: N weeks`. If the block leaves the IV's name blank, it is named only when the block
    has the full contents of a known IV (and shown as such); otherwise it is listed as “IV not named in note”.
+   Prescriptions written with the newer eCW form “Helixona Treatments Prescriptions” are read too: it never
+   writes the IV's name, so the IV is told from the fixed text each of its choices writes (`docs/ecw-iv-note.md`).
+   The diagnoses written with a prescription are kept: they are what the IV note's assessment needs.
 
 IVs the patient is not scheduled for today and has not had in 180 days are skipped (their
 prescriptions have expired).

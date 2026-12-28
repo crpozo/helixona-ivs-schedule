@@ -11,6 +11,7 @@
 import { addDays, canonIv, isNonInfusion, norm, sameIv } from '../shared/logic.mjs';
 import { fmtDate } from '../shared/logic.mjs';
 import { EcwError, scrubbed } from './ecw.mjs';
+import { isTestChart } from '../shared/ecw-note.mjs';
 import { copyVisibleNote, orderHtml, pdfMaker } from './note-pdf.mjs';
 import {
   isAdministeredStatus, isCancelledStatus, isGivenStatus, isIvResource, isIvReason, isPhoneVisit, isProviderVisit, noteMatch, noteHeader, parseIvNote, parseIvOrders, stableId, time12To24, usDateToIso,
@@ -401,12 +402,15 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
   // keep showing the old dates for a while. Past, non-pending visits only, newest first.
   at('provider-notes');
   const since = addDays(today, deep ? -FIRST_READ_DAYS : -RECENT_DAYS);
+  // eCW's own test charts are used for training: their visits are never closed out, and a prescription
+  // is written in whatever visit is at hand. So there every past visit that is not an IV is read.
+  const testChart = isTestChart(patientName);
   const pastVisits = rows.map((cells, dom) => ({ cells, dom, date: cells.length === 20 ? usDateToIso(cells[ENC.date]) : '' }))
     .filter((v) => v.date && v.date <= today && v.date >= since
-      && !isIvResource(v.cells[ENC.resource]) && !isCancelledStatus(v.cells[ENC.status]) && !/^PEN$/i.test(v.cells[ENC.status]));
+      && !isIvResource(v.cells[ENC.resource]) && !isCancelledStatus(v.cells[ENC.status]) && (testChart || !/^PEN$/i.test(v.cells[ENC.status])));
   const phone = pastVisits.filter((v) => isPhoneVisit(v.cells[ENC.type]) && isIvReason(v.cells.slice(ENC.resource + 1).join(' '))).map((v) => ({ ...v, phone: true }));
   const toOpen = [
-    ...pastVisits.filter((v) => isProviderVisit(v.cells[ENC.type])).slice(0, deep ? MAX_PROVIDER_NOTES_FIRST : MAX_PROVIDER_NOTES),
+    ...pastVisits.filter((v) => isProviderVisit(v.cells[ENC.type]) || (testChart && !isPhoneVisit(v.cells[ENC.type]))).slice(0, deep ? MAX_PROVIDER_NOTES_FIRST : MAX_PROVIDER_NOTES),
     ...phone.slice(0, deep ? MAX_PHONE_ORDERS_FIRST : MAX_PHONE_ORDERS),
   ].sort((a, b) => a.dom - b.dom); // newest first
   // Orders in notes that are weeks old do not change, so those are opened only once.

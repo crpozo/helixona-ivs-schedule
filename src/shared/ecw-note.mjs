@@ -62,8 +62,11 @@ export function formFor(insurance) {
   return `IV Infusion - ${medicare ? 'MVC/MVC' : anthem ? 'AVC/ANC' : 'OVC/ONVC'}`;
 }
 
-/** Until the clinic says otherwise, notes are written only in eCW's test charts ("Test, ..."). */
-export const mayWrite = (patientName, { realPatients = false } = {}) => realPatients === true || /^test\s*,/i.test(String(patientName || '').trim());
+/** eCW's own test charts are the patients named "Test, ...". */
+export const isTestChart = (patientName) => /^test\s*,/i.test(String(patientName || '').trim());
+
+/** Until the clinic says otherwise, notes are written only in eCW's test charts. */
+export const mayWrite = (patientName, { realPatients = false } = {}) => realPatients === true || isTestChart(patientName);
 
 /**
  * The note for one row of the Treatment Log: { problems, plan }. `appt` is the visit with the IV

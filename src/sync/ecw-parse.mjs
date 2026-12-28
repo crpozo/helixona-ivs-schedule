@@ -162,6 +162,78 @@ export function ivFromContents(block) {
   return '';
 }
 
+// eCW's form "Helixona Treatments Prescriptions" does not write the IV's name into the note: each
+// choice writes its own fixed text instead. These are those texts (read from the form itself on
+// 2026-12-28), with the name the schedule uses. Cell Boost and Mito Boost differ by a few words only.
+const FORM_TEXTS = [
+  ['Cell Boost', 'IV Infusion of 25g Ascorbic Acid 500mg/mL with Calcium Gluconate 100mg/mL, Plenamine 15%, Taurine 50mg/mL, B-Complex 100, Dexpanthenol 250mg/mL. Pushes of B12 5mg/mL Pyridoxine 100mg/mL, Leucovorin 10mg/mL, Magnesium Sulfate 500mg/mL, sodium chloride 0.9%, and L-Carnitine.'],
+  ['Chelation', 'IV Infusion of 5g Ascorbic Acid 500mg/mL with Calcium EDTA 1500mg, Sodium Bicarbonate 8.4%, Magnesium Sulfate 500mg/mL, Potassium Chloride 2mEq/mL, Dexpanthenol 250mg/mL, Thiamine HCL 100mg/mL, Pyridoxine 100mg/mL, and B-Complex 100.'],
+  ['Detox Prime', 'IV Infusion of 25g Ascorbic Acid 500mg/mL, Calcium Gluconate 100mg/mL, Zinc Chloride 1mg/mL, B-Complex 100, Sodium Bicarbonate 8.4%, and Magnesium Sulfate 500mg/mL. Pushes of B12 5mg/mL, Pyridoxine 100mg/mL and Dexpanthenol 250mg/mL.'],
+  ['Flow 5-25', 'IV Infusion of Ascorbic Acid 500mg/mL as tolerated 5g x2 10g x2 15g x2 20g x2 then 25g | Ascorbic Acid 500mg/mL, with Calcium Gluconate 100mg/mL, Magnesium Sulfate 500mg/mL. Pushes of B12 5mg/mL, B Complex 100, and Dexpanthenol 250mg/mL.'],
+  ['Flow 50', 'IV Infusion of 50g Ascorbic Acid 500mg/mL with Calcium Gluconate 100mg/mL, and Magnesium Sulfate 500mg/mL. Pushes of B12 5mg/mL, B Complex 100 and Dexpanthenol 250mg/mg.'],
+  ['MegaC', 'IV Infusion of Ascorbic Acid 500mg/mL as tolerated 25g, 50g, 75g, and 100g. With Calcium Gluconate 100mg/mL, Potassium Chloride 2mEq/mL, and Magnesium Sulfate 500mg/mL. With push of B12 5mg/mL.'],
+  ['Migraine', 'IV Infusion of 3g Ascorbic Acid 500mg/mL with B-Complex 100, and Magnesium Sulfate 500mg/mL. Pushes of B-12 5'],
+  ['Mini MB', 'IV Infusion of 5g Ascorbic Acid 500mg/mL with Calcium Gluconate 100mg/mL, Plenamine 15%, Taurine 50mg/mL, B-Complex 100, Dexpanthenol 150mg/mL, Potassium Chloride 2meq/mL. Pushes of B12 5mg/mL, Pyridoxine 100mg/mL, Leucovorin 10mg/mL, Magnesium Sulfate 500mg/mL, L-Carnitine 500mg/mL.'],
+  ['Mini Cust', 'IV Infusion of 5g Ascorbic Acid 500mg/mL with Plenamine 15%, Taurine 50mg/mL, B-Complex 100, Dexpanthenol 150mg/mL, Potassium Chloride 2meq/mL. Pushes of B12 5mg/mL, Pyridoxine 100mg/mL, Leucovorin 10mg/mL, Magnesium Sulfate 500mg/mL, L-Carnitine 500mg/mL.'],
+  ['Mito Boost', 'IV Infusion of 25g Ascorbic Acid 500mg/mL with Calcium Gluconate 100mg/mL, Plenamine 15%, Taurine 50mg/mL, B-Complex 100, Dexpanthenol 250mg/mL. Pushes of B12 5mg/mL, Pyridoxine 100mg/mL, Leucovorin 10mg/mL, Magnesium Sulfate 500mg/mL, L-Carnitine 500mg/mL.'],
+  ['Cog Supp', 'IV infusion of Normal Saline 0.9%, with Zinc Chloride 1mg/mL, Dexpanthenol 250mg/mL, B-Complex 100, Taurine 50mg/mL, Glycine 50mg/mL, and Magnesium Sulfate 500mg/mL. A push of B12 5mg/mL, and Pyridoxine 100mg/mL.'],
+  ['Core Restore', 'IV infusion of Normal Saline 0.9% with Nicotinamide Adenine Dinucleotide (NAD) 250mg, Calcium Gluconate 100mg/mL Plenamine 15%, Taurine 50mg/mL, B-Complex 100, Dexpanthenol 250mg/mL. Pushes of B12 5mg/mL, Pyridoxine 100mg/mL, Leucovorin, Magnesium Sulfate 500mg/mL, Carnitine 500mg/mL.'],
+  ['EBOO Boost', 'IV infusion of Normal Saline 0.9% with Calcium Gluconate 100mg/mL, Plenamine 15%, Taurine 50mg/mL, B-Complex 100, Dexpanthenol 250mg/mL. Pushes of B12 5mg/mL, Pyridoxine 100mg/mL, Leucovorin, Magnesium Sulfate 500mg/mL, Carnitine 500mg/mL.'],
+  ['Ess Amino', 'IV infusion of Normal Saline 0.9% with Plenamine (Amino Acid) 15%, Potassium Chloride 2mEq/mL, Dexpanthenol 250mg/mL, Calcium Gluconate 100mg/mL, Zinc Chloride 1mg/mL, B-Complex 100, and Magnesium Sulfate 500mg/mL. Pushes of Pyridoxine 100mg/mL and B12 5mg/mL.'],
+  ['MastC', 'IV infusion of Normal Saline 0.9%, and Diphenhydramine (Benadryl) 50mg/mL. With sequential pushes of Ondansetron (Zofran) 2mg/mL, Famotidine 20mg/2mL, Midazolam (Versed) 1mg/mL, and Ketorolac (Toradol) 30mg/mL.'],
+];
+const words = (s) => new Set(String(s).toLowerCase().match(/[a-z0-9]+(?:[./][a-z0-9]+)*%?/g) ?? []);
+const FORM_WORDS = FORM_TEXTS.map(([name, text]) => [name, words(text)]);
+
+/**
+ * Which IV a text written by that form is: the one whose text it is, give or take a retouched word.
+ * '' when no text is close, or two are about as close (never a guess between near twins).
+ */
+export function ivFromFormText(contents) {
+  const mine = words(contents);
+  if (mine.size < 6) return '';
+  const scored = FORM_WORDS.map(([name, theirs]) => {
+    const shared = [...mine].filter((w) => theirs.has(w)).length;
+    return [name, shared / (mine.size + theirs.size - shared)];
+  }).sort((a, b) => b[1] - a[1]);
+  return scored[0][1] >= 0.85 && scored[0][1] - scored[1][1] >= 0.04 ? scored[0][0] : '';
+}
+
+/**
+ * Orders written with that form. One "IV Prescription" can hold two: one with ascorbic acid and one
+ * without, each with its own frequency and start date.
+ *   IV Prescription
+ *   Ascorbic Acid - IV Infusion - IV Infusion of 25g Ascorbic Acid 500mg/mL with ...
+ *   Primary Diagnoses: E88.40 Mitochondrial metabolism disorder, G93.9 ...
+ *   Standing Orders: ...
+ *   Frequency/Duration: 2-3 IVs per week x 20 weeks (60 IVs)
+ *   Start Date: 10/13/2026
+ *   Non-Ascorbic Acid - IV Infusion: IV infusion of Normal Saline 0.9% with ...
+ */
+function parseFormOrders(text) {
+  const orders = [];
+  const START = /^[ \t]*(?:Non-)?Ascorbic Acid - IV Infusion[ \t]*[-:]/im;
+  for (const section of text.split(/^[ \t]*IV Prescription[ \t]*$/im).slice(1)) {
+    const body = section.split(/^[ \t]*(?:Erchonia Laser|BioCharger Protocols|Care Plan Details|IV Prescription[ \t]*:)/im)[0];
+    for (const part of body.split(new RegExp(`(?=${START.source})`, 'im')).filter((p) => START.test(p.split('\n')[0]))) {
+      const prescribedDate = usDateToIso(/^[ \t]*Start Date[ \t]*:[ \t]*([\d/-]+)/im.exec(part)?.[1]);
+      const [, weeks, quantity] = /Frequency\/Duration[ \t]*:[^\n]*?x[ \t]*(\d{1,3})[ \t]*w(?:ee)?ks?[ \t]*\((\d{1,3})/i.exec(part) ?? [];
+      if (!prescribedDate || !weeks) continue;
+      // The IV's own text runs up to the next label ("Concurrent Infusion:", "Primary Diagnoses:", ...).
+      const contents = part.replace(START, '').split(/\n[ \t]*[A-Z][A-Za-z /]{2,40}:/)[0];
+      const name = ivFromFormText(contents);
+      const diagnoses = parseDiagnoses(part);
+      orders.push({
+        ivName: name || 'IV not named in note', nameFrom: name ? 'contents' : 'none',
+        prescribedDate, expDate: addDays(prescribedDate, Number(weeks) * 7), quantity: Number(quantity),
+        diagnoses: diagnoses.length ? diagnoses : parseDiagnoses(body),
+        text: `IV Prescription\n${part}`.trim(),
+      });
+    }
+  }
+  return orders;
+}
+
 /**
  * IV orders written in a provider's follow-up note. This is where a prescription is started or
  * renewed, often before any IV note mentions it. Each is a block like:
@@ -173,7 +245,8 @@ export function ivFromContents(block) {
  * `nameFrom`: 'note', 'contents' (blank name, but the contents are those of a known IV) or 'none'.
  */
 export function parseIvOrders(text) {
-  const blocks = String(text || '').replace(/\u00a0/g, ' ').split(/IV Prescription[ \t]*:/i).slice(1);
+  const whole = String(text || '').replace(/\u00a0/g, ' ');
+  const blocks = whole.split(/IV Prescription[ \t]*:/i).slice(1);
   const orders = [];
   for (const raw of blocks) {
     const block = raw.split(/\n\s*_{10,}/)[0];
@@ -192,6 +265,10 @@ export function parseIvOrders(text) {
       diagnoses: parseDiagnoses(block),
       text: `IV Prescription:${block}`.trim(),
     });
+  }
+  // The newer form, unless the same order (same IV, same start) is already there, written the older way.
+  for (const o of parseFormOrders(whole)) {
+    if (!orders.some((x) => x.prescribedDate === o.prescribedDate && x.ivName === o.ivName && o.nameFrom !== 'none')) orders.push(o);
   }
   return orders;
 }

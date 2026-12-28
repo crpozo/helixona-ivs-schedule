@@ -62,7 +62,7 @@ test('screen capture masks every name, number and typed value', { skip: !chromiu
 // ---- eCW screen steps ---------------------------------------------------------
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { isIvResource, parseIvNote, parseIvOrders, noteMatch, samePatient, time12To24, usDateToIso } from '../src/sync/ecw-parse.mjs';
+import { isIvResource, ivFromFormText, parseIvNote, parseIvOrders, noteMatch, samePatient, time12To24, usDateToIso } from '../src/sync/ecw-parse.mjs';
 import { readAll } from '../src/sync/ecw-screens.mjs';
 import { todayPT } from '../src/shared/logic.mjs';
 
@@ -237,4 +237,67 @@ test('the chart header says whose note it is, not the word "Patient:" in the tex
   assert.equal(noteMatch('Alpha, Ann', note('Alpha, Zoe')), 'first-name-differs');
   assert.equal(noteMatch('Alpha, Ann A', 'Patient: Ann Alpha DOB: 01/02/1990'), 'same');
   assert.equal(noteMatch('Alpha, Ann A', 'Patient: Bob Beta DOB: 01/02/1990'), 'different');
+});
+
+test('orders written with the form "Helixona Treatments Prescriptions" are read, and named from the form\'s own text', () => {
+  const MITO = 'IV Infusion of 25g Ascorbic Acid 500mg/mL with Calcium Gluconate 100mg/mL, Plenamine 15%, Taurine 50mg/mL, B-Complex 100, Dexpanthenol 250mg/mL. Pushes of B12 5mg/mL, Pyridoxine 100mg/mL, Leucovorin 10mg/mL, Magnesium Sulfate 500mg/mL, L-Carnitine 500mg/mL.';
+  const CELL = 'IV Infusion of 25g Ascorbic Acid 500mg/mL with Calcium Gluconate 100mg/mL, Plenamine 15%, Taurine 50mg/mL, B-Complex 100, Dexpanthenol 250mg/mL. Pushes of B12 5mg/mL Pyridoxine 100mg/mL, Leucovorin 10mg/mL, Magnesium Sulfate 500mg/mL, sodium chloride 0.9%, and L-Carnitine.';
+  const MAST = 'IV infusion of Normal Saline 0.9%, and Diphenhydramine (Benadryl) 50mg/mL. With sequential pushes of Ondansetron (Zofran) 2mg/mL, Famotidine 20mg/2mL, Midazolam (Versed) 1mg/mL, and Ketorolac (Toradol) 30mg/mL.';
+  // As the note shows it: the IV is not named, and Mito Boost and Cell Boost differ by a few words.
+  const note = `Patient: Ann Alpha\nPlan:\n\tProcedures: \n    Helixona Treatments Prescriptions\nIV Prescription\nAscorbic Acid - IV Infusion - ${MITO}
+Concurrent Infusion: Nicotinamide Adenine Dinucleotide (NAD) titration (50mg x2, 100mg x2, 200mg x2 up to 250mg)
+Sequential Infusion: Patient may titrate as tolerated up to 1000mg (200mg, 400mg, 600mg, 800mg up to 1000mg)
+Primary Diagnoses: E88.40 Mitochondrial metabolism disorder, G93.9 Disorder of brain, unspecified , K90.89 Other intestinal malabsorption\n \n \n
+Standing Orders: Hydration NS 0.9% (250mL, 500mL, or 1000mL), Ondansetron 4mg\nFrequency/Duration: 2-3 IVs per week x 20 weeks (60 IVs)\nStart Date: 10/13/2026\nPrecautions/Comments: none
+Non-Ascorbic Acid - IV Infusion: ${MAST}\nRocephin: Rocephin 1g\nStanding Orders: Ondansetron 4mg\nFrequency/Duration: 1 IV per week x 20 weeks (20)\nStart Date: 11/02/2026\n \n
+Erchonia Laser\nLow-level laser therapy is prescribed.\nFrequency: 1x week\nDuration: 8 weeks\n`;
+  const dx = [{ code: 'E88.40', name: 'Mitochondrial metabolism disorder' }, { code: 'G93.9', name: 'Disorder of brain, unspecified' }, { code: 'K90.89', name: 'Other intestinal malabsorption' }];
+  assert.deepEqual(parseIvOrders(note).map(({ text, ...o }) => o), [
+    { ivName: 'Mito Boost', nameFrom: 'contents', prescribedDate: '2026-10-13', expDate: '2027-03-02', quantity: 60, diagnoses: dx },
+    // The second order has no diagnoses of its own: the prescription's are used. The laser's "Duration: 8 weeks" is not an IV.
+    { ivName: 'MastC', nameFrom: 'contents', prescribedDate: '2026-11-02', expDate: '2027-03-22', quantity: 20, diagnoses: dx },
+  ]);
+  assert.match(parseIvOrders(note)[0].text, /^IV Prescription\nAscorbic Acid - IV Infusion - IV Infusion of 25g[^]*Start Date: 10\/13\/2026/);
+  assert.doesNotMatch(parseIvOrders(note)[0].text, /Non-Ascorbic|Erchonia/); // the copy kept is of that order only
+  assert.equal(parseIvOrders(note.replace(MITO, CELL))[0].ivName, 'Cell Boost');
+  // A text the form does not have is not guessed, and neither is one between the two near twins.
+  assert.equal(ivFromFormText(MITO.replace('L-Carnitine 500mg/mL', 'sodium chloride, L-Carnitine 500mg/mL')), '');
+  assert.deepEqual(parseIvOrders(note.replace(MITO, 'IV Infusion of something new with Ascorbic Acid 500mg/mL and more words than six')).map((o) => [o.ivName, o.nameFrom]), [['IV not named in note', 'none'], ['MastC', 'contents']]);
+  assert.equal(ivFromFormText(`${MITO.replace('Pushes of B12', 'Pushes of  B-12')}`), 'Mito Boost'); // a retouched word still reads
+  // No start date or no frequency ticked: there is no order to keep.
+  assert.deepEqual(parseIvOrders(note.replace(/Start Date:[^\n]*/g, 'Start Date:')), []);
+  assert.deepEqual(parseIvOrders(note.replace(/Frequency\/Duration:[^\n]*/g, 'Frequency/Duration:')), []);
+  // Written both ways in one note (as some are): once, from the older block.
+  const both = `IV Prescription: Mito Boost\nIV infusion\nIV Rx Start Date: 10/13/2026\nDuration: 20 weeks\nTotal number of IVs: 60\n${'_'.repeat(40)}\n${note}`;
+  assert.deepEqual(parseIvOrders(both).map((o) => [o.ivName, o.nameFrom, o.prescribedDate]), [['Mito Boost', 'note', '2026-10-13'], ['MastC', 'contents', '2026-11-02']]);
+});
+
+test('screen steps read a prescription written with the newer form; in a test chart, from whatever visit holds it', { skip: !chromium }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const context = await browser.newContext({ timezoneId: 'America/Los_Angeles' });
+    context.setDefaultTimeout(5_000);
+    const page = await context.newPage();
+    await page.goto(pathToFileURL(path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures/ecw-mock.html')).href);
+    await page.evaluate(() => {
+      const CELL = 'IV Infusion of 25g Ascorbic Acid 500mg/mL with Calcium Gluconate 100mg/mL, Plenamine 15%, Taurine 50mg/mL, B-Complex 100, Dexpanthenol 250mg/mL. Pushes of B12 5mg/mL Pyridoxine 100mg/mL, Leucovorin 10mg/mL, Magnesium Sulfate 500mg/mL, sodium chloride 0.9%, and L-Carnitine.';
+      const FLOW = 'IV Infusion of Ascorbic Acid 500mg/mL as tolerated 5g x2 10g x2 15g x2 20g x2 then 25g | Ascorbic Acid 500mg/mL, with Calcium Gluconate 100mg/mL, Magnesium Sulfate 500mg/mL. Pushes of B12 5mg/mL, B Complex 100, and Dexpanthenol 250mg/mL.';
+      const form = (pt, acct, what, start) => [`Patient: ${pt} DOB: 01/02/1960 Account Number: ${acct}`, 'Plan:', 'Procedures:', 'Helixona Treatments Prescriptions', 'IV Prescription', `Ascorbic Acid - IV Infusion - ${what}`,
+        'Primary Diagnoses: E88.40 Mitochondrial metabolism disorder, G93.9 Disorder of brain, unspecified', 'Standing Orders: Ondansetron 4mg', 'Frequency/Duration: 2-3 IVs per week x 20 weeks (60 IVs)', `Start Date: ${start}`,
+        'Erchonia Laser', 'Frequency: 1x week', 'Duration: 8 weeks'].map((l) => `<div>${l}</div>`).join('');
+      // A test chart: nothing is ever closed out (PEN), and the prescription sits in a visit of no particular kind.
+      patients['Test, Tia'] = [['12/28/2099', '10:00 AM', 'Cell Boost', 'PEN', 'IV - 3', ''], ['10/13/2026', '09:00 AM', 'ErcCompEmp', 'PEN', '', form('Tia Test', '2001', CELL, '10/13/2026')]];
+      // A patient: read from the follow-up visit as always; a pending visit of another kind is not opened.
+      patients['Omega, Olga'] = [['12/28/2099', '11:00 AM', 'Flow 25', 'PEN', 'IV - 3', ''], ['12/10/2026', '09:00 AM', 'F/U', 'CHK', '', form('Olga Omega', '2002', FLOW, '12/09/2026')],
+        ['11/05/2026', '09:00 AM', 'ErcCompPt', 'PEN', '', form('Olga Omega', '2002', CELL, '11/05/2026')]];
+      visits[31] = [['Cell Boost', '10:00 AM', 'Test, Tia', 'PEN'], ['Flow 25', '11:00 AM', 'Omega, Olga', 'PEN']];
+    });
+    const out = await readAll(page, todayPT(), { answerTimeoutMs: 50, only: 3 });
+    assert.deepEqual(out.prescriptions.map((p) => [p.patientName, p.ivName, p.nameFrom, p.prescribedDate, p.expDate, p.quantity, p.diagnoses.map((d) => d.code).join(' ')]), [
+      ['Test, Tia', 'Cell Boost', 'contents', '2026-10-13', '2027-03-02', 60, 'E88.40 G93.9'],
+      ['Omega, Olga', 'Flow 5-25', 'contents', '2026-12-09', '2027-04-28', 60, 'E88.40 G93.9'],
+    ]);
+    assert.deepEqual([out.unreadPatients, out.appointments.map((a) => a.rxRead)], [0, [true, true]]);
+    assert.deepEqual(await page.evaluate(() => window.forbidden), []);
+  } finally { await browser.close(); }
 });

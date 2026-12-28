@@ -82,7 +82,29 @@ The async Lambda retry must be off for writing, or a failed run would write twic
 
 ## The prescription
 
-Newer prescriptions are written with the dynamic form "Helixona Treatments Prescriptions": "IV Prescription" (no colon),
-the contents, "Primary Diagnoses: code name, code name", "Frequency/Duration: 2-3 IVs per week x 20 weeks (60 IVs)",
-"Start Date: mm/dd/yyyy". The IV is not named and NAD is not mentioned. **The morning sync does not read this form yet.**
-Every code under "Primary Diagnoses" goes into the note's Assessment (`parseDiagnoses`).
+Newer prescriptions are written with the dynamic form "Helixona Treatments Prescriptions" (in real use since
+December 2026, so far in telephone encounters). In the note it reads:
+
+    IV Prescription                      (no colon; the older blocks start "IV Prescription:")
+    Ascorbic Acid - IV Infusion - <the IV's fixed text>
+    Concurrent Infusion: ...             (NAD, on Mito Boost)
+    Sequential Infusion: ...
+    Primary Diagnoses: code name, code name
+    Standing Orders: ...
+    Frequency/Duration: 2-3 IVs per week x 20 weeks (60 IVs)
+    Start Date: mm/dd/yyyy
+    Non-Ascorbic Acid - IV Infusion: <fixed text>      (a second order, with its own frequency and start date)
+
+The form never writes the IV's name: each of its fifteen choices writes a fixed text. `FORM_TEXTS` in
+`src/sync/ecw-parse.mjs` holds those texts as read from the form (open it on a test chart, choose, press
+Preview: `#SectionPreviewContent` shows what would be written, and nothing is saved). Cellular Boost and Mito Boost
+differ by a few words only. If the clinic rewords a choice a little it still reads; reworded a lot, the order shows
+as "IV not named in note" until the text is added here. An order with no start date or no frequency ticked is not kept.
+
+The morning sync reads these wherever it already looks (follow-up visits, telephone and web encounters about an IV).
+In eCW's own test charts every past visit that is not an IV is read, since there nothing is closed out and the
+prescription sits in whatever visit was at hand. Every code under "Primary Diagnoses" goes into the note's
+Assessment (`parseDiagnoses`).
+
+When a note already has a saved dynamic form, eCW loads it by itself a few seconds after "Dynamic" is pressed and
+replaces whatever was opened meanwhile: wait for it before choosing another form.
