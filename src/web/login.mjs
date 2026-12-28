@@ -19,6 +19,7 @@ const FILES = {
   '/apple-touch-icon.png': ['apple-touch-icon.png', 'image/png'],
   '/favicon.ico': ['favicon-32.png', 'image/png'],
   '/fonts/playfair-display-400.woff2': ['playfair-display-latin-400-normal.woff2', 'font/woff2'],
+  '/fonts/inter.woff2': ['inter-latin-wght-normal.woff2', 'font/woff2'], // the site's text font (not used by the sign-in screen)
 };
 const fileCache = new Map();
 export function loginAsset(path) {
