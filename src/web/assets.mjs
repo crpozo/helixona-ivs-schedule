@@ -28,6 +28,15 @@ main{max-width:1280px;margin:0 auto;padding:28px 28px 60px}
 h2{font-family:var(--heading);font-weight:400;font-size:32px;line-height:1.2;letter-spacing:-.005em;color:var(--strong);margin:0}
 .bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:20px}
 .bar .grow{flex:1}
+/* Changing day: the day on screen dims and cannot be typed in while the next one is on its way. */
+.days [data-days-note]:empty{display:none}.days [data-days-note]{margin-right:6px}
+main.changing>:not(.bar){opacity:.4;pointer-events:none;transition:opacity .15s .08s}
+.loading-strip{position:fixed;left:0;top:0;z-index:60;width:100%;height:3px;overflow:hidden;background:var(--gold-hi);opacity:0;animation:strip-in .15s .1s forwards}
+.loading-strip::before{content:"";position:absolute;left:0;top:0;bottom:0;width:35%;background:var(--brand);animation:strip 1s ease-in-out infinite}
+@keyframes strip-in{to{opacity:1}}
+@keyframes strip{from{transform:translateX(-100%)}to{transform:translateX(300%)}}
+@media (prefers-reduced-motion:reduce){.loading-strip::before{animation:none;width:100%}}
+@media print{.loading-strip{display:none}}
 #filter{flex:0 1 330px;min-width:200px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .scroll{overflow-x:auto}
@@ -84,6 +93,19 @@ footer{margin-top:28px;font-size:14px;color:var(--muted)}
 .print-only{display:none}
 @media (max-width:860px){.cols{grid-template-columns:1fr}header.top{padding:12px 16px}main{padding:20px 16px 48px}h2{font-size:25px}}
 td.links a{display:block}
+/* A saved eCW note, shown as the PDF file it is: its name opens it in a new tab, the arrow downloads it. */
+.sprite{position:absolute;width:0;height:0}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.file{display:inline-flex;align-items:stretch;vertical-align:middle;border:1px solid var(--line);border-radius:6px;background:var(--card);font-size:13.5px;line-height:1.2;white-space:nowrap;overflow:hidden;font-variant-numeric:tabular-nums}
+.file a{display:flex;align-items:center;text-decoration:none;color:var(--ink)}
+.file .open{gap:7px;padding:4px 10px 4px 7px}
+.file .pdf{flex:none;display:block}
+.file .get{padding:0 10px;border-left:1px solid var(--line);color:var(--brand);font-size:15px;font-weight:600}
+.file a:hover{background:var(--card2);color:var(--brand-hi)}
+.file a:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+td.files{white-space:normal}
+td.files .file{display:flex;width:max-content;margin:3px 0}
+.appt .acts{align-items:center;flex-wrap:wrap;row-gap:8px}.appt .acts>a,.appt .acts button.link{white-space:nowrap}
 tr[hidden],[hidden]{display:none!important}
 .filters{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:flex-end;margin:0 0 18px}
 .filters .m-sort{display:none}
@@ -116,6 +138,10 @@ th[aria-sort=descending] button.sort::after{content:"▼";opacity:1}
  table.stack td.status{flex:0 0 auto;order:-1}
  table.stack td.links{flex:1 1 auto;gap:10px;padding:10px 10px 0 0;justify-content:flex-start;flex-wrap:wrap}
  table.stack td.links a{flex:1 1 auto;text-align:center;text-decoration:none;border:1px solid var(--line-gold);border-radius:6px;padding:11px 14px}
+ table.stack td.files{flex:1 0 100%;flex-wrap:wrap;gap:8px;justify-content:flex-start;padding:10px 0 0}
+ table.stack td.files .file{margin:0}
+ .file .open{padding:9px 12px 9px 9px}.file .get{padding:0 14px}
+ .appt .acts .file a{border:0;border-radius:0}.appt .acts .file .open{padding:9px 12px 9px 9px}.appt .acts .file .get{padding:0 14px;border-left:1px solid var(--line)}
  .appt .acts{flex-wrap:wrap;gap:10px}
  .appt .acts a,.appt .acts button.link{display:inline-block;text-decoration:none;border:1px solid var(--line-gold);border-radius:6px;padding:9px 13px}
 }
@@ -302,12 +328,15 @@ document.addEventListener('submit', function (e) {
   apply();
 })();
 document.addEventListener('change', function (e) {
-  if (e.target.hasAttribute('data-autosubmit')) e.target.form.submit();
+  if (!e.target.hasAttribute('data-autosubmit')) return;
+  if (days && e.target.closest('[data-days]')) return days.pick(e.target.value);
+  e.target.form.submit();
 });
 // ---- treatment log: every box saves by itself; what others type shows up by itself ----
-(function () {
+// Started again for each day shown (see "changing day"): returns how to stop it, or null where there is no log.
+function startLog() {
   var table = document.querySelector('table.log');
-  if (!table) return;
+  if (!table) return null;
   var status = document.getElementById('log-status');
   var timers = new Map(), busy = 0;
   function say(text, bad) { status.textContent = text; status.className = 'small no-print ' + (bad ? 'bad' : 'muted'); }
@@ -369,6 +398,7 @@ document.addEventListener('change', function (e) {
         if (value && /Initials$/.test(box.getAttribute('data-log'))) table.querySelectorAll('select[data-log$="Initials"]').forEach(function (b) { var v = b.value; set(b, value); b.value = v; });
         undo.hidden = !last.length;
         box.setAttribute('data-saved', value); box.classList.remove('unsaved'); count();
+        if (days) days.forget(); // a copy of this day fetched ahead no longer says what is in it
         if (box.again || box.value.trim() !== value) { box.again = false; return save(box); }
         report();
       });
@@ -434,9 +464,9 @@ document.addEventListener('change', function (e) {
     box.value = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Los_Angeles', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
     save(box);
   });
-  window.addEventListener('beforeunload', function (e) { if (pending().length) { e.preventDefault(); e.returnValue = ''; } });
-  setInterval(function () {
-    if (document.hidden) return;
+  function guard(e) { if (pending().length) { e.preventDefault(); e.returnValue = ''; } }
+  window.addEventListener('beforeunload', guard);
+  function refresh() {
     fetch('/log/values?date=' + table.getAttribute('data-date')).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
       if (!d) return;
       table.querySelectorAll('[data-row]').forEach(function (tr) {
@@ -455,6 +485,154 @@ document.addEventListener('change', function (e) {
       });
       count();
     }).catch(function () {});
-  }, 20000);
+  }
+  var poll = setInterval(function () { if (!document.hidden) refresh(); }, 20000);
+  return {
+    refresh: refresh,
+    stop: function () { clearInterval(poll); timers.forEach(function (t) { clearTimeout(t); }); window.removeEventListener('beforeunload', guard); },
+    // Before leaving this day: saves what is not saved yet, and answers whether everything is saved now.
+    settle: function () {
+      pending().forEach(function (b) { if (!b.saving) { b.classList.remove('unsaved'); save(b); } });
+      return new Promise(function (done) {
+        var looks = 0;
+        (function look() {
+          var left = pending();
+          if (!left.length && !busy) return done(true);
+          if (left.some(function (b) { return b.classList.contains('unsaved') && !b.saving; }) || ++looks > 100) return done(false);
+          setTimeout(look, 80);
+        })();
+      });
+    },
+  };
+}
+var logPage = startLog();
+
+// ---- changing day: only the page's contents are replaced, and the days on either side are fetched ahead ----
+// The day buttons themselves stay in the page, so the one in use keeps the focus and a date being typed is not cut short.
+var days = (function () {
+  var main = document.querySelector('main'), nav = main && main.querySelector('[data-days]');
+  if (!nav || !window.fetch || !window.DOMParser || !history.pushState) return null;
+  var path = nav.getAttribute('data-path'), today = nav.getAttribute('data-today'), shown = nav.getAttribute('data-days');
+  var input = nav.querySelector('input[type=date]'), note = nav.querySelector('[data-days-note]');
+  var pages = new Map(), turn = 0, at = shown, timer = 0;
+  var strip = document.createElement('div');
+  strip.className = 'loading-strip no-print'; strip.hidden = true; document.body.appendChild(strip);
+  var long = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+  function url(date) { return path + '?date=' + date; }
+  function add(date, n) { var d = new Date(date + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+  // The page of a day, as text. Kept in memory only, and for a minute at most; maxAge is how old a copy may be for this use.
+  function fetched(date, maxAge) {
+    var have = pages.get(date), now = Date.now();
+    if (have && (!have.at || now - have.at < maxAge)) return have.promise;
+    var entry = { at: 0 };
+    entry.promise = fetch(url(date), { credentials: 'same-origin' }).then(function (r) {
+      if (!r.ok || r.redirected) throw { away: true }; // signed out, or not the page asked for
+      return r.text();
+    }).then(function (text) { entry.at = Date.now(); return text; });
+    entry.promise.catch(function () { if (pages.get(date) === entry) pages.delete(date); });
+    pages.forEach(function (e, d) { if (e.at && now - e.at > 60000) pages.delete(d); });
+    pages.set(date, entry);
+    return entry.promise;
+  }
+  // What says which day this is changes at once, before the day itself has arrived.
+  function face(date) {
+    var h = main.querySelector('.bar h2');
+    if (h) {
+      h.textContent = long.format(new Date(date + 'T00:00:00Z'));
+      if (date === today) { var t = document.createElement('span'); t.className = 'muted small'; t.textContent = 'Today'; h.appendChild(document.createTextNode(' ')); h.appendChild(t); }
+    }
+    if (document.activeElement !== input) input.value = date;
+    nav.querySelector('[data-day]').hidden = date === today;
+  }
+  function busy(on) {
+    main.classList.toggle('changing', on); strip.hidden = !on;
+    if (on) main.setAttribute('aria-busy', 'true'); else main.removeAttribute('aria-busy');
+    Array.prototype.forEach.call(main.children, function (c) { if (c !== nav.parentNode) c.inert = on; });
+  }
+  // Empties live except for keep, then moves in what from holds, on the same side of keep as it was of marker.
+  function refill(live, keep, from, marker) {
+    Array.prototype.slice.call(live.childNodes).forEach(function (n) { if (n !== keep) live.removeChild(n); });
+    var before = true;
+    Array.prototype.slice.call(from.childNodes).forEach(function (n) {
+      if (n === marker) { before = false; return; }
+      live.insertBefore(document.adoptNode(n), before ? keep : null);
+    });
+  }
+  function swap(text, date) {
+    var doc = new DOMParser().parseFromString(text, 'text/html'), fresh = doc.querySelector('main'), nav2 = fresh && fresh.querySelector('[data-days]');
+    var bar = nav.parentNode, bar2 = nav2 && nav2.parentNode;
+    if (!nav2 || nav2.getAttribute('data-days') !== date || bar2.parentNode !== fresh) return false;
+    if (logPage) { logPage.stop(); logPage = null; }
+    refill(main, bar, fresh, bar2);
+    refill(bar, nav, bar2, nav2);
+    bar.className = bar2.className;
+    today = nav2.getAttribute('data-today');
+    nav.setAttribute('data-days', date); nav.setAttribute('data-today', today);
+    ['[data-step="-1"]', '[data-step="1"]', '[data-day]'].forEach(function (q) {
+      var a = nav.querySelector(q), b = nav2.querySelector(q);
+      a.setAttribute('href', b.getAttribute('href'));
+      if (q === '[data-day]') { a.hidden = b.hidden; a.setAttribute('data-day', today); }
+    });
+    if (document.activeElement !== input) input.value = date;
+    input.defaultValue = date;
+    document.title = doc.title;
+    shown = at = date;
+    logPage = startLog();
+    if (logPage) logPage.refresh(); // the copy may be some seconds old: what was typed since shows right away
+    return true;
+  }
+  function stay(push, message) {
+    at = shown; face(shown); busy(false); note.textContent = message || '';
+    if (push === false) history.pushState({ day: shown }, '', url(shown)); // Back was pressed: the address goes back to the day still shown
+  }
+  function go(date, push) {
+    if (!/^\\d{4}-\\d\\d-\\d\\d$/.test(date) || date < '2000' || isNaN(Date.parse(date))) return; // a year half typed
+    var mine = ++turn;
+    note.textContent = '';
+    if (date === shown) return stay();
+    at = date; face(date); busy(true);
+    var page = fetched(date, 30000);
+    page.catch(function () {});
+    (logPage ? logPage.settle() : Promise.resolve(true)).then(function (saved) {
+      if (mine !== turn) return;
+      if (!saved) return stay(push); // the log says which box is not saved; this day stays
+      return page.then(function (text) {
+        if (mine !== turn) return;
+        if (!swap(text, date)) return location.assign(url(date));
+        if (push !== false) history.pushState({ day: date }, '', url(date));
+        busy(false); ahead();
+      }, function (why) {
+        if (mine !== turn) return;
+        if (why && why.away) return location.assign(url(date)); // the plain way shows the sign-in page, or what went wrong
+        stay(push, 'No connection. The day was not changed.');
+      });
+    });
+  }
+  function ahead() {
+    clearTimeout(timer);
+    timer = setTimeout(function () {
+      if (document.hidden || (navigator.connection && navigator.connection.saveData)) return;
+      var from = shown, quiet = function () {};
+      fetched(add(from, 1), 30000).catch(quiet).then(function () { if (from === shown) return fetched(add(from, -1), 30000); }).catch(quiet);
+    }, 300);
+  }
+  function aimed(e) {
+    var a = e.target.closest && e.target.closest('a[data-step], a[data-day]');
+    return a && nav.contains(a) ? (a.hasAttribute('data-step') ? add(at, Number(a.getAttribute('data-step'))) : today) : '';
+  }
+  nav.addEventListener('click', function (e) {
+    var date = aimed(e);
+    if (!date || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; // "open in a new tab" stays the browser's
+    e.preventDefault();
+    go(date);
+  });
+  // A day about to be asked for (the pointer or the focus is on its button) is fetched before the click.
+  function near(e) { var date = aimed(e); if (date && date !== shown) fetched(date, 10000).catch(function () {}); }
+  nav.addEventListener('pointerover', near);
+  nav.addEventListener('focusin', near);
+  nav.addEventListener('submit', function (e) { e.preventDefault(); go(input.value); });
+  window.addEventListener('popstate', function () { go(new URLSearchParams(location.search).get('date') || today, false); });
+  ahead();
+  return { pick: function (date) { if (date) go(date); }, forget: function () { pages.clear(); } };
 })();
 `;

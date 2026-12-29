@@ -19,6 +19,24 @@ notes). Rows come from the day's eCW schedule; each box saves by itself (`log` r
 “Note details” under a row holds the rest of what the eCW IV note asks for. What is typed stays here unless
 someone presses “Send to eCW” (below).
 
+## Speed
+
+Changing day should feel immediate, so:
+
+- **The page is not loaded again.** On the Daily schedule and the Treatment log, ‹ › Today and the date box
+  replace only the day's contents (`assets.mjs`, “changing day”). The date in the heading changes at the click; the
+  day on screen dims and cannot be typed in until the new one is there. The days on either side are fetched ahead
+  (kept in the browser's memory only, used for 30 seconds at most, dropped as soon as a box is saved), so the next
+  click usually asks for nothing. A box still being saved is saved first; if it cannot be, the day stays. Without
+  scripts the buttons are plain links.
+- **Prescriptions and visits are read once.** Every page needs both lists whole, and they change a few times a
+  day. Each has a *stamp* (`type: 'stamp'`) that every write through `store.mjs` replaces; a request reads the
+  stamp and reuses the list it holds while the stamp is the same (`keepLists`). The robot writes through the same
+  store, so its changes show at once. **Anything that writes to the table another way** (the AWS console, a
+  one-off script) is seen by the site within a minute, the backstop age of a kept list.
+- **Pages go compressed** (`web/index.mjs`): the Treatment log of a full day is 440 KB of HTML, 15 KB on the wire.
+- **The website function has a whole processor** (`MemorySize: 1769`); building a page is processor work.
+
 ## Status
 
 | Part | State |

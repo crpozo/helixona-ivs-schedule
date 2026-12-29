@@ -15,9 +15,18 @@ const displayName = (s) => esc(String(s ?? '').replace(/,?\s*\([^)]*(?:\.\.\.|�
 /** Where the PDF copy of one of a prescription's eCW notes opens: named by its key, so it is that note whatever the row's order. */
 const noteHref = (rx, n) => `/rx/note?id=${encodeURIComponent(rx.id)}&amp;k=${encodeURIComponent(n.key)}`;
 
-/** Links to the PDF copies of the eCW notes a prescription was read from. */
-const noteLinks = (rx) => (rx?.notes ?? []).map((n) =>
-  `<a href="${noteHref(rx, n)}" target="_blank" rel="noopener">${{ fu: 'F/U', tel: 'Tel/Web' }[n.kind] ?? 'PDF'} ${fmtDate(n.date)}</a>`).join(' ');
+/**
+ * The PDF copy of an eCW note, shown as the file it is: a PDF mark, which note and of what day, and an arrow
+ * to download it. The name opens it in a new tab.
+ */
+const noteFile = (rx, n) => {
+  const what = `${{ fu: 'F/U note', tel: 'Tel/Web note' }[n.kind] ?? 'IV note'} ${fmtDate(n.date)}`;
+  return `<span class="file"><a class="open" href="${noteHref(rx, n)}" target="_blank" rel="noopener" title="Open this eCW note (PDF) in a new tab"><svg class="pdf" width="18" height="21" aria-hidden="true"><use href="#pdf-file"/></svg><span>${what}<span class="sr"> (PDF, opens in a new tab)</span></span></a>`
+    + `<a class="get no-print" href="${noteHref(rx, n)}&amp;dl=1" download title="Download this PDF" aria-label="Download the PDF of the ${what}">↓</a></span>`;
+};
+
+/** The PDF copies of the eCW notes a prescription was read from. */
+const noteLinks = (rx) => (rx?.notes ?? []).map((n) => noteFile(rx, n)).join('');
 
 const tag = (status) => `<span class="tag ${status}">${esc(STATUS_LABEL[status] ?? 'No Rx')}</span>`;
 
@@ -42,8 +51,9 @@ export function layout({ title, active, user, lastSync, body }) {
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="stylesheet" href="/app.css?v=8"></head>
+<link rel="stylesheet" href="/app.css?v=9"></head>
 <body>
+<svg class="sprite" aria-hidden="true"><symbol id="pdf-file" viewBox="0 0 24 28"><path d="M4.5 1.5h10l6 6v18a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1v-23a1 1 0 0 1 1-1z" fill="#fff" stroke="#8d8570"/><path d="M14.5 1.5v6h6" fill="none" stroke="#8d8570"/><rect x="0" y="13" width="19" height="10" rx="2" fill="#b3261e"/><text x="9.5" y="20.6" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="700" fill="#fff">PDF</text></symbol></svg>
 <header class="top">
   <a class="logo" href="/day"><img src="/brand/helixona-logo.png" alt="Helixona"><span>IV Schedule</span></a>
   <nav>${nav('/day', 'day', 'Daily schedule')}${nav('/log', 'log', 'Treatment log')}${nav('/', 'rx', 'Prescriptions')}</nav>
@@ -54,7 +64,7 @@ ${lastSync && !lastSync.ok ? `<div class="note warn no-print">${syncLine(lastSyn
 ${body}
 <footer>${!lastSync || lastSync.ok ? syncLine(lastSync) : ''}</footer>
 </main>
-<script src="/app.js?v=6"></script>
+<script src="/app.js?v=7"></script>
 </body></html>`;
 }
 
@@ -75,7 +85,9 @@ export function rxListPage({ prescriptions, appointments = [], today }) {
   const canGet = new Set(prescriptions.filter((r) => ['active', 'expiring'].includes(rxStatus(r, today))).map((r) => norm(r.patientName)));
   // A prescription at or past its end that a later one has taken over needs nothing from anyone: it shows as
   // "Renewed", with the date of the one that replaced it, and "Expired" is left for those nobody renewed.
-  const renewal = (rx) => prescriptions.filter((o) => o !== rx && o.nameFrom !== 'none' && norm(o.patientName) === norm(rx.patientName)
+  const ofPatient = new Map();
+  for (const r of prescriptions) ofPatient.set(norm(r.patientName), [...(ofPatient.get(norm(r.patientName)) ?? []), r]);
+  const renewal = (rx) => ofPatient.get(norm(rx.patientName)).filter((o) => o !== rx && o.nameFrom !== 'none'
     && o.prescribedDate > rx.prescribedDate && rxStatus(o, today) !== 'expired' && sameLine(o.ivName, rx.ivName))
     .sort((a, b) => a.prescribedDate.localeCompare(b.prescribedDate))[0];
   const TITRATE = { 'Flow 5-25': 'titrate, 5 g to 25 g', MegaC: 'titrate, 25 g to 100 g' };
@@ -110,7 +122,7 @@ export function rxListPage({ prescriptions, appointments = [], today }) {
 <td data-label="Prescribed by">${esc(rx.prescriber)}</td>
 <td class="status">${next ? `<span class="tag renewed">Renewed ${fmtDate(next.prescribedDate)}</span>` : tag(status)}</td>
 <td data-label="Remarks">${esc(rx.remarks)}</td>
-<td class="num no-print links">${noteLinks(rx)}</td>
+<td class="no-print files">${noteLinks(rx)}</td>
 <td class="num no-print links"><a href="/rx/edit?id=${encodeURIComponent(rx.id)}">Edit</a></td>
 </tr>`;
   }).join('\n');
@@ -195,18 +207,23 @@ ${d.rx ? `<div class="small muted">Rx ${canonIv(d.rx.ivName) === canonIv(appt.iv
 ${lightReason(d)}
 ${appt.notes ? `<div class="small">${esc(appt.notes)}</div>` : ''}
 <div class="acts no-print">
-${d.rx?.notes?.length ? `<a href="${noteHref(d.rx, d.rx.notes[0])}" target="_blank" rel="noopener">eCW ${{ fu: 'F/U order', tel: 'Tel/Web order' }[d.rx.notes[0].kind] ?? 'note'} (PDF)</a>` : ''}
+${d.rx?.notes?.length ? noteFile(d.rx, d.rx.notes[0]) : ''}
 ${info ? '' : `<form class="inline" method="post" action="/appt/${given ? 'ungiven' : 'given'}">${hidden}<button class="link" type="submit">${given ? 'Undo given' : 'Mark as given'}</button></form>`}
 <form class="inline" method="post" action="/appt/delete" data-confirm="Remove this appointment?">${hidden}<button class="link danger" type="submit">Remove</button></form>
 </div>
 </div>`;
 }
 
-const dateNav = (path, date, today) => `<span class="no-print">
-    <a class="btn" href="${path}?date=${addDays(date, -1)}" aria-label="Previous day">‹</a>
+/**
+ * The day buttons. With scripts on, a change of day replaces only the page's contents (assets.mjs, "changing day"):
+ * these buttons stay as they are, so the one in use keeps the focus; without scripts they are plain links.
+ */
+const dateNav = (path, date, today) => `<span class="no-print days" data-days="${esc(date)}" data-today="${esc(today)}" data-path="${path}">
+    <span class="small bad" data-days-note role="status"></span>
+    <a class="btn" href="${path}?date=${addDays(date, -1)}" aria-label="Previous day" data-step="-1">‹</a>
     <form class="inline" method="get" action="${path}"><input type="date" name="date" value="${esc(date)}" data-autosubmit aria-label="Date"></form>
-    <a class="btn" href="${path}?date=${addDays(date, 1)}" aria-label="Next day">›</a>
-    ${date === today ? '' : `<a class="btn" href="${path}">Today</a>`}
+    <a class="btn" href="${path}?date=${addDays(date, 1)}" aria-label="Next day" data-step="1">›</a>
+    <a class="btn" href="${path}" data-day="${esc(today)}"${date === today ? ' hidden' : ''}>Today</a>
     <a class="btn primary" href="#" data-print>Print</a>
   </span>`;
 

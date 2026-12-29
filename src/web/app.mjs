@@ -1,5 +1,5 @@
 // Request routing. Input/outputs use the Lambda Function URL (payload v2) shapes.
-import { getStore, newId } from '../shared/store.mjs';
+import { freeze, getStore, keepLists, newId } from '../shared/store.mjs';
 import { addDays, givenCount, mergeSameOrders, combineSyncs, describeAppt, isIsoDate, parseAppt, parseRx, todayPT } from '../shared/logic.mjs';
 import { LOG_FIELDS, logRows, parseLogValue, staffNames, withChosenIv } from '../shared/log.mjs';
 import { buildNote, mayWrite, noteState } from '../shared/ecw-note.mjs';
@@ -9,6 +9,13 @@ import { CSS, JS } from './assets.mjs';
 import * as auth from './auth.mjs';
 import * as views from './views.mjs';
 import { handleLogin, loginAsset, LOGIN_CSS } from './login.mjs';
+
+// Prescriptions and visits are read for every page: they are kept in memory between requests (keepLists),
+// and the prescriptions as the site shows them, one row per order, are worked out once per list read.
+const kept = new WeakMap();
+const listsOf = (store) => kept.get(store) ?? kept.set(store, keepLists(store)).get(store);
+const shownOf = new WeakMap();
+const asShown = (rx) => shownOf.get(rx) ?? shownOf.set(rx, freeze(mergeSameOrders(rx))).get(rx);
 
 const SECURITY_HEADERS = {
   'cache-control': 'no-store',
@@ -97,27 +104,32 @@ export async function handle(event) {
   }
 
   const store = await getStore();
-  const listRx = async () => mergeSameOrders(await store.list('rx'));
+  const list = listsOf(store);
+  const listRx = async () => asShown(await list('rx'));
   // `extra`: the errors and typed values of an appointment that could not be added.
+  // When eCW was last read, for the foot of every page: asked for along with the page's own records, not after them.
+  let syncs;
+  const lastSyncs = () => (syncs ??= store.list('meta'));
   const dayView = async (date, extra) => {
-    const [listed, prescriptions, logs] = await Promise.all([store.list('appt'), listRx(), store.list('log')]);
+    const [listed, prescriptions, logs] = await Promise.all([list('appt'), listRx(), store.list('log'), lastSyncs()]);
     const logOf = new Map(logs.map((l) => [l.id, l]));
     const appointments = listed.map((a) => withChosenIv(a, logOf.get(a.id)));
     return page('Daily schedule', 'day', views.dayPage({ date, today, appointments, prescriptions, ...extra }), extra ? 400 : 200);
   };
   const logView = async (date, extra) => {
-    const [appts, logs, staff, prescriptions, noteSettings] = await Promise.all([store.list('appt'), store.list('log'), store.get('meta', 'staff'), listRx(), store.get('meta', 'ecwNote')]);
+    const [appts, logs, staff, prescriptions, noteSettings] = await Promise.all([list('appt'), store.list('log'), store.get('meta', 'staff'), listRx(), store.get('meta', 'ecwNote'), lastSyncs()]);
     return page('Treatment log', 'log', views.logPage({
       date, today, noteSettings, rows: logRows(date, appts, logs), prescriptions, staff: staffNames(staff?.names ?? [], logs, addDays(today, -60)), ...extra,
     }), extra ? 400 : 200);
   };
   const today = todayPT();
   const page = async (title, active, body, status = 200) =>
-    html(views.layout({ title, active, user, lastSync: combineSyncs(await store.list('meta')), body }), status);
+    html(views.layout({ title, active, user, lastSync: combineSyncs(await lastSyncs()), body }), status);
 
   // ---- prescriptions ----
   if (method === 'GET' && path === '/') {
-    return page('Prescriptions', 'rx', views.rxListPage({ prescriptions: await listRx(), appointments: await store.list('appt'), today }));
+    const [prescriptions, appointments] = await Promise.all([listRx(), list('appt'), lastSyncs()]);
+    return page('Prescriptions', 'rx', views.rxListPage({ prescriptions, appointments, today }));
   }
   if (method === 'GET' && path === '/rx/note') {
     // PDF copy of the eCW note a prescription was read from. Only keys stored on the record are served.
@@ -131,7 +143,7 @@ export async function handle(event) {
     return {
       statusCode: 200, isBase64Encoded: true, body: pdf.toString('base64'),
       headers: {
-        'content-type': 'application/pdf', 'content-disposition': `inline; filename="ecw-note-${note.date}.pdf"`,
+        'content-type': 'application/pdf', 'content-disposition': `${query.dl ? 'attachment' : 'inline'}; filename="ecw-note-${note.date}.pdf"`,
         'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'strict-transport-security': 'max-age=31536000',
       },
     };
@@ -204,7 +216,7 @@ export async function handle(event) {
   if (method === 'GET' && path === '/log') return logView(isIsoDate(query.date) ? query.date : today);
   if (method === 'GET' && path === '/log/values') {
     const date = isIsoDate(query.date) ? query.date : today;
-    const [appts, logs, prescriptions] = await Promise.all([store.list('appt'), store.list('log'), listRx()]);
+    const [appts, logs, prescriptions] = await Promise.all([list('appt'), store.list('log'), listRx()]);
     const rows = logRows(date, appts, logs);
     return json({ rows: Object.fromEntries(rows.map((r) => [r.id, { ...Object.fromEntries(LOG_FIELDS.map((f) => [f.key, r.log[f.key] ?? ''])), light: views.validIv(r, prescriptions), note: views.noteSection(r.log) }])) });
   }

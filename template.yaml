@@ -82,6 +82,7 @@ Resources:
       CodeUri: build/web/
       Handler: web/index.handler
       Timeout: 15
+      MemorySize: 1769   # a whole processor: building a page is processor work, and at 512 MB it had a third of one
       FunctionUrlConfig: { AuthType: NONE }   # sign-in is enforced by the app (shared Helixona login)
       Environment:
         Variables:

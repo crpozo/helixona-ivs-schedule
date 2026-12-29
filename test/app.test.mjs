@@ -236,8 +236,17 @@ test('per-column sync only replaces its own column, and saved eCW notes open as 
   await dose('t-5', 'Flow 5', '2026-02-03', { rx: { used: 1, usedAsOf: '2026-02-03' } });
   await dose('t-10', 'Flow 10', '2026-02-10', { rx: { used: 3, usedAsOf: '2026-02-10' } });
   const row = /<tr[^>]*>(?:(?!<\/tr>)[\s\S])*Nora Notes(?:(?!<\/tr>)[\s\S])*<\/tr>/.exec((await req('GET', '/')).body)[0];
-  const links = [...row.matchAll(/href="(\/rx\/note\?[^"]+)"/g)].map((m) => m[1].replace(/&amp;/g, '&'));
+  // Each note is shown as a file: its name opens the PDF in a new tab, the arrow beside it downloads the same PDF.
+  const all = [...row.matchAll(/href="(\/rx\/note\?[^"]+)"/g)].map((m) => m[1].replace(/&amp;/g, '&'));
+  const links = all.filter((h) => !h.endsWith('&dl=1'));
+  assert.deepEqual(all.filter((h) => h.endsWith('&dl=1')), links.map((h) => `${h}&dl=1`));
   assert.equal(links.length, 3);
+  assert.match(row, /<span class="file"><a class="open"[^>]*target="_blank"[^>]*><svg class="pdf"[^>]*><use href="#pdf-file"\/><\/svg><span>F\/U note 2\/1\/2026/);
+  assert.match(row, /IV note 2\/3\/2026[\s\S]*IV note 2\/10\/2026/);
+  assert.match((await req('GET', links[0])).headers['content-disposition'], /^inline; filename="ecw-note-\d{4}-\d\d-\d\d\.pdf"$/);
+  const saved = await req('GET', `${links[0]}&dl=1`);
+  assert.match(saved.headers['content-disposition'], /^attachment; filename="ecw-note-/);
+  assert.match(Buffer.from(saved.body, 'base64').toString(), /^%PDF-1.4 note of t-/);
   const opened = [];
   for (const href of links) opened.push(Buffer.from((await req('GET', href)).body, 'base64').toString());
   assert.deepEqual(opened.sort(), ['%PDF-1.4 note of t-10', '%PDF-1.4 note of t-5', '%PDF-1.4 note of t-order']);
