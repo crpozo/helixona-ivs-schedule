@@ -76,15 +76,29 @@ const picked = new Set(); // like eCW, a click toggles the row and the Hub needs
 let selected = null;
 $('#jellybean-panelLink4').onclick = () => { $('#leftnavApp').style.display = 'block'; };
 [...document.querySelectorAll('#leftnavApp a.cursor')][1].onclick = () => { $('#OFFICE_VISITS_PRACTICE').style.display = 'inline'; };
-// The day shown is the page's own; the date box only says it. A date typed in the box is taken at "Filter",
-// unless window.typingIgnored (then the text stays in the box and the day does not change).
+// The day shown is the page's own; the date box only says it and cannot be typed in. As in eCW, a click on it
+// opens a calendar: year and month in two lists, the days as links (not when window.calendarBroken).
 let shown = new Date(d);
 window.previousClicks = 0;
+$('#officeVisitsIpt3').readOnly = true;
+const calendar = document.createElement('div'); calendar.id = 'ui-datepicker-div'; calendar.style.display = 'none'; document.body.append(calendar);
+let calY, calM;
+const drawCalendar = () => {
+  const days = new Date(calY, calM + 1, 0).getDate();
+  calendar.innerHTML = `<select class="ui-datepicker-month">${[...Array(12)].map((_, i) => `<option value="${i}"${i === calM ? ' selected' : ''}>${'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')[i]}</option>`).join('')}</select>`
+    + `<select class="ui-datepicker-year">${[...Array(21)].map((_, i) => `<option value="${2016 + i}"${2016 + i === calY ? ' selected' : ''}>${2016 + i}</option>`).join('')}</select>`
+    + `<table><tr>${[...Array(days)].map((_, i) => `<td data-handler="selectDay" data-month="${calM}" data-year="${calY}"><a href="#">${i + 1}</a></td>`).join('')}</tr></table>`;
+};
+$('#officeVisitsIpt3').onclick = () => { if (window.calendarBroken) return; calY = shown.getFullYear(); calM = shown.getMonth(); drawCalendar(); calendar.style.display = 'block'; };
+calendar.onchange = (e) => { if (e.target.matches('.ui-datepicker-year')) calY = Number(e.target.value); else calM = Number(e.target.value); drawCalendar(); };
+calendar.onclick = (e) => {
+  const a = e.target.closest('td[data-handler="selectDay"] a');
+  if (!a) return;
+  e.preventDefault(); shown = new Date(calY, calM, Number(a.textContent)); $('#officeVisitsIpt3').value = mmddyyyy(shown); calendar.style.display = 'none'; $('#officeVisitsBtn6').onclick();
+};
 $('#OFFICE_VISITS_PRACTICE').onclick = () => { $('#ov').style.display = 'block'; shown = new Date(d); $('#officeVisitsIpt3').value = mmddyyyy(shown); };
 $('#officeVisitsLink9').querySelector('i').onclick = () => { shown.setDate(shown.getDate() - 1); $('#officeVisitsIpt3').value = mmddyyyy(shown); window.previousClicks++; $('#officeVisitsBtn6').onclick(); };
 $('#officeVisitsBtn6').onclick = () => {
-  const typed = $('#officeVisitsIpt3').value.split('/').map(Number);
-  if (!window.typingIgnored && typed.length === 3 && typed.every(Boolean)) shown = new Date(typed[2], typed[0] - 1, typed[1]);
   const rows = mmddyyyy(shown) === mmddyyyy(d) ? visits[$('#officeVisitsSel3').value] || [] : []; selected = null; picked.clear();
   $('#this-tableOV tbody').innerHTML = rows.length ? '' : '<tr><td colspan="19">No records</td></tr>';
   for (const [type, time, name, status] of rows) {

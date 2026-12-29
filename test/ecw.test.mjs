@@ -176,20 +176,25 @@ test('screen steps read the day and the prescriptions from the stand-in eCW page
     assert.equal(skip.prescriptions.length, 0);
     assert.deepEqual([skip.unreadPatients, skip.appointments[0].rxRead, skip.appointments[0].justRead], [0, true, false]);
 
-    // A day far back is reached by typing: the day after it goes in the date box, and eCW's own "previous day"
-    // makes the last step, which proves where eCW was. One click, not forty.
+    // A day far back is reached through the calendar the date box opens (it cannot be typed in): the day after it
+    // is chosen there, and eCW's own "previous day" makes the last step, which proves where eCW was. One click, not forty.
     await page.goto(pathToFileURL(fixture).href);
     const { addDays } = await import('../src/shared/logic.mjs');
     const far = await readAll(page, today, { answerTimeoutMs: 50, only: 1, daysBack: 40 });
     assert.deepEqual([far.covered, far.appointments.length, far.problems, await page.evaluate(() => window.previousClicks)],
       [{ date: addDays(today, -40), columns: [1] }, 0, {}, 1]);
-    // Where the date box does not take typing, the robot notices (the box does not show the day wanted after
-    // eCW's own step), starts over and goes back one day at a time: slower, never a different day.
+    // Across a year's end, and two years back: the year and the month are both chosen.
+    for (const back of [addDays(today, 0).slice(5) < '01-10' ? 20 : 370, 730]) {
+      await page.goto(pathToFileURL(fixture).href);
+      const old = await readAll(page, today, { answerTimeoutMs: 50, only: 1, daysBack: back });
+      assert.deepEqual([old.covered.date, old.problems, await page.evaluate(() => window.previousClicks)], [addDays(today, -back), {}, 1]);
+    }
+    // Where no calendar opens, the robot notices, starts over and goes back one day at a time: slower, never a different day.
     await page.goto(pathToFileURL(fixture).href);
-    await page.evaluate(() => { window.typingIgnored = true; });
+    await page.evaluate(() => { window.calendarBroken = true; });
     const slow = await readAll(page, today, { answerTimeoutMs: 50, only: 1, daysBack: 12 });
-    assert.deepEqual([slow.covered.date, slow.problems, await page.evaluate(() => window.previousClicks)], [addDays(today, -12), { 'day-not-reached-by-typing': 1 }, 12]);
-    // A near day is not worth the typing.
+    assert.deepEqual([slow.covered.date, slow.problems, await page.evaluate(() => window.previousClicks)], [addDays(today, -12), { 'day-not-reached-directly': 1 }, 12]);
+    // A near day is not worth the calendar.
     await page.goto(pathToFileURL(fixture).href);
     const near = await readAll(page, today, { answerTimeoutMs: 50, only: 1, daysBack: 3 });
     assert.deepEqual([near.covered.date, near.problems, await page.evaluate(() => window.previousClicks)], [addDays(today, -3), {}, 3]);
