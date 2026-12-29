@@ -19,6 +19,10 @@ async function loadCredentials() {
   return JSON.parse(out.SecretString || '{}');
 }
 
+// Visits older than this are not kept on the site: a day that far back is read only to find its patients and
+// their prescriptions. What was read of each patient, and when, is kept with the patient (`read` records).
+export const KEEP_VISITS_DAYS = 45;
+
 export async function runSync({ store, fetch = fetchEcwData, credentials, column, daysBack = 0, readSince = '', saveNote = putNote, deadline } = {}) {
   const id = column ? `lastSync-${column}` : 'lastSync';
   store ??= await getStore();
@@ -36,14 +40,23 @@ export async function runSync({ store, fetch = fetchEcwData, credentials, column
     // A full read used to go back one year; whoever was read that far is read in full again, to the present reach.
     const readOf = new Map(readItems.map((r) => [r.patient, r]));
     const reach = (patient) => readOf.get(patient)?.days ?? 365;
-    const history = new Set(appts.filter((a) => a.fullRead).map((a) => norm(a.patientName)).filter((p) => !cutShort.has(p) && reach(p) >= FIRST_READ_DAYS));
-    const known = new Set(daysBack ? appts.filter((a) => a.rxReadAt > (readSince || weekAgo) && (!readSince || history.has(norm(a.patientName)))).map((a) => norm(a.patientName)) : []);
+    const fullyRead = new Set([...appts.filter((a) => a.fullRead).map((a) => norm(a.patientName)), ...readItems.filter((r) => r.fullAt).map((r) => r.patient)]);
+    const history = new Set([...fullyRead].filter((p) => !cutShort.has(p) && reach(p) >= FIRST_READ_DAYS));
+    // When each patient was last read: said by their visits on file, or, where those are too old to be kept, by what was read of them.
+    const lastRead = new Map();
+    const readAt = (patient, at) => { if (at && at > (lastRead.get(patient) ?? '')) lastRead.set(patient, at); };
+    for (const a of appts) readAt(norm(a.patientName), a.rxReadAt);
+    for (const r of readItems) readAt(r.patient, r.readAt);
+    const known = new Set(daysBack ? [...lastRead].filter(([patient, at]) => at > (readSince || weekAgo) && (!readSince || history.has(patient))).map(([patient]) => patient) : []);
     const cache = new Map(readItems.map((r) => [r.patient, r.visits ?? {}]));
     const data = await fetch({ credentials, today: todayPT(), only: column, saveNote, daysBack, known, history, cache, deadline });
-    const result = { ...await applySync(store, data), unreadPatients: data.unreadPatients ?? 0, problems: data.problems ?? {} };
+    const fullNow = new Set(data.appointments.filter((a) => a.fullRead).map((a) => norm(a.patientName)));
+    const tooOld = daysBack > KEEP_VISITS_DAYS;
+    const result = { ...await applySync(store, tooOld ? { ...data, appointments: [], covered: undefined } : data), unreadPatients: data.unreadPatients ?? 0, problems: data.problems ?? {} };
     for (const [patient, { visits, blocked }] of Object.entries(data.reads ?? {})) {
-      const full = data.appointments.some((a) => a.fullRead && norm(a.patientName) === patient);
+      const full = fullNow.has(patient);
       await store.put('read', { id: createHash('sha256').update(patient).digest('hex').slice(0, 24), patient, visits: { ...cache.get(patient), ...visits }, blocked,
+        readAt: startedAt, fullAt: full ? startedAt : readOf.get(patient)?.fullAt,
         // How far back this patient's last full read went: only a full read moves it.
         days: full ? FIRST_READ_DAYS : reach(patient),
         // Only a full read lifts the mark.

@@ -101,6 +101,9 @@ Each morning the job signs in to eCW (web, V12) with a headless browser and:
    day after the wanted one is chosen there, and eCW's own “previous day” makes the last step. If the box then
    shows the day wanted, eCW really was on the day chosen. Otherwise the robot starts over and goes back one day
    at a time.
+   Visits of a day more than 45 back are not kept on the site (`KEEP_VISITS_DAYS`): such a day is read only to
+   find patients who no longer come, and their prescriptions. That a patient was read, and when, is kept with
+   what was read of them, so nobody is read twice.
 
 IVs the patient is not scheduled for today and has not had in 180 days are skipped (their
 prescriptions have expired).

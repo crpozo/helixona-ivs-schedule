@@ -643,3 +643,31 @@ test('prescriptions: "IVs last 30 days" counts the visits checked against each p
   assert.match(state.askHtml, /data-renewal="1">Request renewal<\/button>$/);
   assert.equal((await req('POST', '/rx/quick/archive', { id: 'nope', on: '1' })).statusCode, 404);
 });
+
+test('a day far back is read for its patients only: their prescriptions are kept, its visits are not, and nobody is read twice', async () => {
+  const { KEEP_VISITS_DAYS } = await import('../src/sync/index.mjs');
+  const store = fileStore(path.join(dir, 'far.json'));
+  const asked = [];
+  const fetch = (day) => async ({ known, history, daysBack }) => {
+    asked.push({ daysBack, known: [...known].sort(), history: [...history].sort() });
+    const first = !known.has('gone, gail');
+    return { prescriptions: first ? [{ ecwId: 'g1', patientName: 'Gone, Gail', ivName: 'Mito Boost', prescribedDate: '2025-03-01', expDate: '2025-07-19', quantity: 20, used: 7 }] : [],
+      reads: first ? { 'gone, gail': { visits: { 'k|x|F/U|p': { orders: [] } }, blocked: [] } } : {},
+      appointments: [{ ecwId: `g-${day}`, date: day, time: '09:00', column: 1, patientName: 'Gone, Gail', ivName: 'Mito Boost', fullRead: first, justRead: first, rxRead: true }],
+      covered: { date: day, columns: [1] } };
+  };
+  const since = new Date(Date.now() - 60_000).toISOString();
+  await runSync({ store, credentials: {}, column: 1, daysBack: KEEP_VISITS_DAYS + 200, readSince: since, fetch: fetch('2025-06-02'), saveNote: async () => {} });
+  assert.equal((await store.list('appt')).length, 0);                                  // the visit of long ago is not put on the site
+  assert.deepEqual((await store.list('rx')).map((r) => [r.patientName, r.prescribedDate]), [['Gone, Gail', '2025-03-01']]);
+  const [read] = await store.list('read');
+  assert.deepEqual([read.patient, read.days, read.readAt === read.fullAt, read.readAt > since], ['gone, gail', 730, true, true]);
+  assert.equal(await store.get('meta', 'lastSync-1'), null);                           // and it does not pass for this morning's sync
+  // An earlier day she was also on: she is known by what was read of her, though no visit of hers is on file.
+  await runSync({ store, credentials: {}, column: 1, daysBack: KEEP_VISITS_DAYS + 207, readSince: since, fetch: fetch('2025-05-26'), saveNote: async () => {} });
+  assert.deepEqual(asked[1], { daysBack: KEEP_VISITS_DAYS + 207, known: ['gone, gail'], history: ['gone, gail'] });
+  assert.equal((await store.list('appt')).length, 0);
+  // A recent past day keeps its visits, as before.
+  await runSync({ store, credentials: {}, column: 1, daysBack: KEEP_VISITS_DAYS, readSince: since, fetch: fetch('2026-11-14'), saveNote: async () => {} });
+  assert.deepEqual((await store.list('appt')).map((a) => a.date), ['2026-11-14']);
+});
