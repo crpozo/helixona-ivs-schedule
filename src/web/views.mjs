@@ -77,7 +77,7 @@ export function rxListPage({ prescriptions, appointments = [], today }) {
     .sort((a, b) => a.prescribedDate.localeCompare(b.prescribedDate))[0];
   const TITRATE = { 'Flow 5-25': 'titrate, 5 g to 25 g', MegaC: 'titrate, 25 g to 100 g' };
   // Said in small print beside the IV's name: that it is a titrate (and the doses given so far), and when the name is the robot's reading.
-  const hints = (rx) => [TITRATE[canonIv(rx.ivName)] && `${TITRATE[canonIv(rx.ivName)]}${rx.doses?.length ? `; given so far: ${rx.doses.join(', ')} g` : ''}`,
+  const hints = (rx) => [[TITRATE[canonIv(rx.ivName)], rx.doses?.length && `given so far: ${rx.doses.join(', ')} g`].filter(Boolean).join('; '),
     rx.nameFrom === 'contents' && 'name blank in the order; taken from its contents'].filter(Boolean);
   // Starts with what needs attention: soonest to expire first, then the already expired, latest first.
   const gone = (rx) => ((rx.expDate || '') < today ? 1 : 0);

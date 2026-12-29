@@ -41,7 +41,8 @@ Each morning the job signs in to eCW (web, V12) with a headless browser and:
    scheduled for today and two for their other IVs.
    - The newest note that has prescription dates gives the prescription. Both note formats are
      read: older (`Rx Start Date`, `Rx End Date`, `Total`, "This is IV treatment # n/total") and
-     newer (`IVRx Start Date`, `IVRx End Date`, `Treatment #: n/total`).
+     newer (`IVRx Start Date`, `IVRx End Date`, `Treatment #: n/total`). A third wording gives `IV Rx Start Date`
+     and only the length (`Frequency/Duration: 1-3 x per week, 20 weeks`): the end date is the start plus the weeks.
    - The treatment number is typed by hand in eCW and is often `tbd`, `NEED RX` or missing. The job
      takes it from the newest note of that prescription that has one and keeps that note's date;
      visits given after that date are added to it. If no note has a number, the visits given under
@@ -61,13 +62,14 @@ Each morning the job signs in to eCW (web, V12) with a headless browser and:
 IVs the patient is not scheduled for today and has not had in 180 days are skipped (their
 prescriptions have expired).
 
-**Titrates.** The schedule names each visit by its dose (`Flow 5` … `Flow 25`, `MegaC 25g` … `MegaC 100g`), but
-the doctor writes one prescription for the whole titrate, and eCW's IV notes are filed under each dose. The site
-shows the doses of one titrate (same patient, same start date) as the one prescription they are — `Flow 5-25` or
-`MegaC` — with the whole count, since the treatment number in the notes counts the prescription, not the dose.
-The Mega C titrate starts at 25 g, where the Foundational Flow one ends, so a `Flow 25` visit can be given under
-either. A prescription at or past its end date that a later one has taken over shows as “Renewed”, with the date;
-“Expired” is left for those nobody has renewed. The stored records are not changed by any of this (`mergeSameOrders`).
+**Vitamin C prescriptions.** The schedule names each visit by its dose (`Flow 5` … `Flow 50`, `MegaC 25g` …), but
+the doctor writes one prescription, and eCW's IV notes are filed under each dose. The site shows the doses given
+under one prescription (same patient, same start date) as the one row they are, named as the doctor's order when it
+was read (`Flow 5-25`, `Flow 50`, `MegaC`), with the whole count: the treatment number in the notes runs on from one
+dose to the next. That row covers every visit type given under it. The Mega C titrate starts at 25 g, where the
+Foundational Flow one ends, so a `Flow 25` visit can be given under either. A prescription at or past its end date
+that a later one has taken over shows as “Renewed”, with the date; for renewals vitamin C is one line (a Flow 50
+is renewed as a Flow titrate, a Flow titrate as Mega C). “Expired” is left for those nobody has renewed. The stored records are not changed by any of this (`mergeSameOrders`).
 
 So prescriptions are picked up patient by patient as they appear on the schedule; eCW has no screen
 listing every patient's IV prescriptions at once. A prescription whose first IV has not been given

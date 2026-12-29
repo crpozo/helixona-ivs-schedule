@@ -65,12 +65,16 @@ export function time12To24(s) {
  *   older: "Rx Start Date:", "Rx End Date:", "Total:", "This is IV treatment # 3/10"
  *   newer: "IVRx Start Date:", "IVRx End Date:", "Treatment #: 3/10"
  * The number is typed by hand, so it can be "tbd", "NEED RX" or missing: then `used` is null.
+ * A third wording has "IV Rx Start Date:" and no end date, only the length ("..., 20 weeks"): the end is start + weeks.
  * "Ordering Provider:" is optional.
  */
 export function parseIvNote(text) {
   const t = String(text || '').replace(/\u00a0/g, ' ');
   const prescribedDate = usDateToIso(field(t, 'IVRx Start Date') || field(t, 'Rx Start Date'));
-  const expDate = usDateToIso(field(t, 'IVRx End Date') || field(t, 'Rx End Date'));
+  let expDate = usDateToIso(field(t, 'IVRx End Date') || field(t, 'Rx End Date'));
+  // Some notes give the length instead of an end date: "IV Rx Start Date: 10/23/2026 ... Frequency/Duration: 1-3 x per week, 20 weeks".
+  const weeks = Number(/(?<![\w/])(?:Frequency\/)?Duration\s*:[^\n]*?(?<![\d-])(\d{1,3})\s*w(?:ee)?ks?\b/i.exec(t)?.[1]);
+  if (prescribedDate && !expDate && weeks) expDate = addDays(prescribedDate, weeks * 7);
   if (!prescribedDate || !expDate) return null;
   const nth = /treatment\s*#\s*:?\s*(\d+)\s*\/\s*(\d+)/i.exec(t);
   const total = Number.parseInt(field(t, 'Total'), 10);

@@ -84,6 +84,11 @@ Start Time: 09:00`);
   const older = parseIvNote('IV Prescription: Mito Boost Rx Start Date: 1/9/2026 Rx End Date: 5/29/2026 Total: 10 This is IV treatment # 3/10');
   assert.deepEqual([older.ivName, older.used, older.quantity], ['Mito Boost', 3, 10]);
   assert.equal(parseIvNote('Chief Complaint: follow up'), null); // a visit that has not happened yet
+  // A third wording gives the start date and the length, never the end date: the end is the start plus the weeks.
+  const length = parseIvNote('Account Number: 7\nIV Prescription: Foundational Flow 5-25g Titrate\nIV Rx Start Date: 10/23/2026\nIndications: chronic conditions\nFrequency/Duration: 1-3 x per week, 20 weeks\nThis is IV treatment # 3/60\n- Additional infusion time (96366) is only reported when total infusion duration exceeds 90 minutes');
+  assert.deepEqual([length.prescribedDate, length.expDate, length.used, length.quantity, length.ivName], ['2026-10-23', '2027-03-12', 3, 60, 'Foundational Flow 5-25g Titrate']);
+  assert.equal(parseIvNote('IV Rx Start Date: 10/23/2026\nFrequency/Duration: 1-3 x per week'), null); // neither an end date nor a length
+  assert.equal(parseIvNote('IVRx Start Date: 10/23/2026 IVRx End Date: 01/15/2027 Frequency/Duration: 1-3 x per week, 20 weeks').expDate, '2027-01-15'); // a written end date decides
   assert.equal(usDateToIso('1/9/2026'), '2026-01-09');
   assert.equal(time12To24('12:05 AM'), '00:05');
   assert.equal(time12To24('01:30 PM'), '13:30');
