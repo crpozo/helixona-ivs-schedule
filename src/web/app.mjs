@@ -1,9 +1,10 @@
 // Request routing. Input/outputs use the Lambda Function URL (payload v2) shapes.
 import { freeze, getStore, keepLists, newId } from '../shared/store.mjs';
-import { addDays, givenCount, mergeSameOrders, combineSyncs, describeAppt, isIsoDate, parseAppt, parseRx, todayPT } from '../shared/logic.mjs';
+import { addDays, givenCount, membersOf, mergeSameOrders, combineSyncs, describeAppt, isIsoDate, parseAppt, parseRx, todayPT } from '../shared/logic.mjs';
 import { LOG_FIELDS, logRows, parseLogValue, staffNames, withChosenIv } from '../shared/log.mjs';
 import { buildNote, mayWrite, noteState } from '../shared/ecw-note.mjs';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import fs from 'node:fs';
 import { getNote } from '../shared/notes.mjs';
 import { CSS, JS } from './assets.mjs';
 import * as auth from './auth.mjs';
@@ -16,6 +17,16 @@ const kept = new WeakMap();
 const listsOf = (store) => kept.get(store) ?? kept.set(store, keepLists(store)).get(store);
 const shownOf = new WeakMap();
 const asShown = (rx) => shownOf.get(rx) ?? shownOf.set(rx, freeze(mergeSameOrders(rx))).get(rx);
+
+// A name for the code that is running. It changes with every publish, so a page left open can tell that it is
+// from before one and ask to be reloaded.
+const VERSION = (() => {
+  const hash = createHash('sha256');
+  for (const dir of ['./', '../shared/']) {
+    for (const f of fs.readdirSync(new URL(dir, import.meta.url)).sort()) if (f.endsWith('.mjs')) hash.update(fs.readFileSync(new URL(dir + f, import.meta.url)));
+  }
+  return hash.digest('hex').slice(0, 12);
+})();
 
 const SECURITY_HEADERS = {
   'cache-control': 'no-store',
@@ -78,6 +89,7 @@ export async function handle(event) {
   if (path === '/login.css') return asset(LOGIN_CSS, 'text/css; charset=utf-8');
   const file = loginAsset(path);
   if (file) return file;
+  if (path === '/version') return json({ v: VERSION });
 
   // ---- cross-site request protection for anything that changes data or signs in ----
   if (method !== 'GET' && method !== 'HEAD') {
@@ -100,7 +112,7 @@ export async function handle(event) {
       if (out) return out;
     }
     user = auth.readSession(cookies.session, cfg.sessionSecret);
-    if (!user) return path.startsWith('/log/') ? json({ error: 'Signed out' }, 401) : redirect('/login');
+    if (!user) return path.startsWith('/log/') || path.startsWith('/rx/quick/') ? json({ error: 'Signed out' }, 401) : redirect('/login');
   }
 
   const store = await getStore();
@@ -124,12 +136,48 @@ export async function handle(event) {
   };
   const today = todayPT();
   const page = async (title, active, body, status = 200) =>
-    html(views.layout({ title, active, user, lastSync: combineSyncs(await lastSyncs()), body }), status);
+    html(views.layout({ title, active, user, lastSync: combineSyncs(await lastSyncs()), body, version: VERSION }), status);
 
   // ---- prescriptions ----
   if (method === 'GET' && path === '/') {
     const [prescriptions, appointments] = await Promise.all([listRx(), list('appt'), lastSyncs()]);
-    return page('Prescriptions', 'rx', views.rxListPage({ prescriptions, appointments, today }));
+    return page('Prescriptions', 'rx', views.rxListPage({ prescriptions, appointments, today, done: query.done }));
+  }
+  // A row of the list can stand for several stored records (the same order read twice, the doses of one
+  // prescription): what staff set on the row is set on each of them, so it holds whichever the row is named after.
+  const rowOf = async (id) => (id && (await listRx()).find((r) => membersOf(r).includes(id))) || null;
+  const setOnRow = async (row, fields) => { for (const id of membersOf(row)) await store.patch('rx', id, fields); };
+  const mark = (on) => (on === '1' ? { at: new Date().toISOString(), by: user.email } : null);
+  // The row's notes are one text: kept on the record the row is named after, so the others' are cleared.
+  const setRemarks = async (row, text) => { for (const id of membersOf(row)) await store.patch('rx', id, { remarks: id === row.id ? text : '' }); };
+
+  // From the list, without leaving it: the notes of a row save as they are typed, and one click asks for a renewal.
+  if (method === 'POST' && path === '/rx/quick/remarks') {
+    const { id, value } = parseForm(event);
+    const row = await rowOf(id);
+    if (!row) return json({ error: 'That prescription no longer exists. Load the page again.' }, 404);
+    await setRemarks(row, String(value ?? '').trim().slice(0, 1000));
+    audit(user, 'rx.remarks', row.id);
+    return json({ ok: true });
+  }
+  if (method === 'POST' && path === '/rx/quick/renewal') {
+    const { id, on } = parseForm(event);
+    const row = await rowOf(id);
+    if (!row) return json({ error: 'That prescription no longer exists. Load the page again.' }, 404);
+    const renewalRequest = mark(on);
+    await setOnRow(row, { renewalRequest });
+    audit(user, renewalRequest ? 'rx.renewal.request' : 'rx.renewal.undo', row.id);
+    return json({ html: views.renewalCell({ ...row, renewalRequest }, true), asked: Boolean(renewalRequest), at: renewalRequest ? renewalRequest.at : '' });
+  }
+  // The same, and archiving, from the Edit page.
+  if (method === 'POST' && ['/rx/renewal', '/rx/archive'].includes(path)) {
+    const { id, on } = parseForm(event);
+    const row = await rowOf(id);
+    if (!row) return page('Not found', 'rx', '<p>That prescription no longer exists.</p>', 404);
+    const what = path === '/rx/archive' ? 'archived' : 'renewalRequest';
+    await setOnRow(row, { [what]: mark(on) });
+    audit(user, `rx.${what === 'archived' ? 'archive' : 'renewal'}.${on === '1' ? 'set' : 'undo'}`, row.id);
+    return redirect(what === 'archived' && on === '1' ? '/?done=archived' : `/rx/edit?id=${encodeURIComponent(id)}`);
   }
   if (method === 'GET' && path === '/rx/note') {
     // PDF copy of the eCW note a prescription was read from. Only keys stored on the record are served.
@@ -151,7 +199,10 @@ export async function handle(event) {
   if (method === 'GET' && path === '/rx/new') return page('Add prescription', 'rx', views.rxFormPage({ isNew: true }));
   if (method === 'GET' && path === '/rx/edit') {
     const rx = await store.get('rx', query.id || '');
-    return rx ? page('Edit prescription', 'rx', views.rxFormPage({ rx: { ...rx, used: givenCount(rx) } })) : page('Not found', 'rx', '<p>That prescription no longer exists.</p>', 404);
+    if (!rx) return page('Not found', 'rx', '<p>That prescription no longer exists.</p>', 404);
+    // The fields are those of the stored record; the notes, the count and what staff set are the row's, as the list shows them.
+    const row = await rowOf(rx.id);
+    return page('Edit prescription', 'rx', views.rxFormPage({ rx: { ...rx, used: givenCount(rx), remarks: row?.remarks ?? rx.remarks }, row, prescriptions: await listRx(), today }));
   }
   if (method === 'POST' && path === '/rx') {
     const form = parseForm(event);
@@ -162,7 +213,9 @@ export async function handle(event) {
       return page('Prescription', 'rx', views.rxFormPage({ rx: { ...prev, ...rx, id: form.id }, errors, isNew: !prev }), 400);
     }
     const id = prev?.id ?? newId();
+    const row = prev && await rowOf(id);
     await store.put('rx', { ...prev, ...rx, id, source: prev?.source ?? 'manual', usedUnknown: false, usedAsOf: '', usedSince: 0 });
+    if (row) for (const other of membersOf(row)) if (other !== id) await store.patch('rx', other, { remarks: '' }); // the notes typed are the row's
     audit(user, prev ? 'rx.update' : 'rx.create', id);
     return redirect('/');
   }

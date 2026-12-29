@@ -75,7 +75,20 @@ export const STATUS_LABEL = {
   renewed: 'Renewed', // past or nearly past its end date, but a later prescription has taken over
   completed: 'All doses given',
   pending: 'Not started',
+  archived: 'Archived', // taken off the list by staff: the doctor is not renewing it
 };
+
+/**
+ * What staff add to a prescription on the site: their notes, that a renewal was asked for ({ at, by }),
+ * that it is archived ({ at, by }). The robot's reading of eCW never replaces these.
+ */
+export const STAFF_FIELDS = ['remarks', 'renewalRequest', 'archived'];
+
+/** The stored records a prescription row stands for (mergeSameOrders): what staff set on the row is set on each. */
+export const membersOf = (rx) => rx.members ?? [rx.id];
+/** A staff mark ({ at, by }) that is set, or null: a cleared one is stored empty. */
+export const markOf = (mark) => (mark && typeof mark === 'object' && typeof mark.at === 'string' && mark.at ? mark : null);
+const latestRequest = (rows) => rows.map((r) => markOf(r.renewalRequest)).filter(Boolean).sort((a, b) => b.at.localeCompare(a.at))[0] ?? null;
 
 /**
  * One spelling for the names used in notes and on the schedule: "Modified Mito Boost Rx" ->
@@ -166,6 +179,8 @@ function foldDoses(prescriptions) {
       prescriber: base.prescriber || rows.find((r) => r.prescriber)?.prescriber || '',
       diagnoses: rows.map((r) => r.diagnoses ?? []).sort((a, b) => b.length - a.length)[0],
       remarks: [...new Set(rows.map((r) => r.remarks).filter(Boolean))].join(' · '),
+      // Asked for or archived on any of them is asked for or archived: they are one prescription.
+      renewalRequest: latestRequest(rows), archived: rows.map((r) => markOf(r.archived)).find(Boolean) ?? null, members: rows.flatMap(membersOf),
     }];
   });
 }
@@ -185,7 +200,8 @@ export function mergeSameOrders(prescriptions) {
     const [keep, drop] = other.usedUnknown && !rx.usedUnknown ? [rx, other] : [other, rx];
     const notes = [...(keep.notes ?? [])];
     for (const n of drop.notes ?? []) if (!notes.some((m) => m.key === n.key)) notes.push(n);
-    byOrder.set(key, { ...keep, notes, remarks: keep.remarks || drop.remarks || '' });
+    byOrder.set(key, { ...keep, notes, remarks: keep.remarks || drop.remarks || '', renewalRequest: latestRequest([keep, drop]),
+      archived: markOf(keep.archived) ?? markOf(drop.archived), members: [...membersOf(other), ...membersOf(rx)] });
   }
   return foldDoses([...byOrder.values()]);
 }

@@ -241,8 +241,8 @@ test('per-column sync only replaces its own column, and saved eCW notes open as 
   const links = all.filter((h) => !h.endsWith('&dl=1'));
   assert.deepEqual(all.filter((h) => h.endsWith('&dl=1')), links.map((h) => `${h}&dl=1`));
   assert.equal(links.length, 3);
-  assert.match(row, /<span class="file"><a class="open"[^>]*target="_blank"[^>]*><svg class="pdf"[^>]*><use href="#pdf-file"\/><\/svg><span>F\/U note 2\/1\/2026/);
-  assert.match(row, /IV note 2\/3\/2026[\s\S]*IV note 2\/10\/2026/);
+  assert.match(row, /<span class="file"><a class="open"[^>]*target="_blank"[^>]*title="Open the F\/U note 2\/1\/2026 from eCW \(PDF\) in a new tab"><svg class="pdf"[^>]*><use href="#pdf-file"\/><\/svg><span>F\/U 2\/1\/2026</);
+  assert.match(row, /<span>IV 2\/3\/2026<[\s\S]*<span>IV 2\/10\/2026</); // short in the list's narrow column; said in full where there is room
   assert.match((await req('GET', links[0])).headers['content-disposition'], /^inline; filename="ecw-note-\d{4}-\d\d-\d\d\.pdf"$/);
   const saved = await req('GET', `${links[0]}&dl=1`);
   assert.match(saved.headers['content-disposition'], /^attachment; filename="ecw-note-/);
@@ -471,4 +471,100 @@ test('prescriptions page: a titrate is one row, and a prescription that was rene
   assert.match((await rowsOf('tess titrate')).find((r) => r.includes('Flow 5-25')), /18 of 60/);
   await req('POST', '/appt/ungiven', { id: 'tw' });
   assert.match((await rowsOf('tess titrate')).find((r) => r.includes('Flow 5-25')), /17 of 60/);
+});
+
+test('prescriptions: staff notes, a renewal request and archiving are set on the row, survive the robot, and archived ones leave the list', async () => {
+  const { addDays } = await import('../src/shared/logic.mjs');
+  const store = await getStore();
+  const day = (n) => addDays(today, n);
+  // One prescription the way eCW gives it: the doctor's order and an IV note filed under another dose. One row on the site.
+  const order = { ecwId: 'rr1', patientName: 'Rita Renewal', ivName: 'Flow 50', prescribedDate: day(-150), expDate: day(-10), quantity: 60, used: 0, usedUnknown: true, visitCount: 9, nameFrom: 'note', prescriber: 'Sam Sample, MD' };
+  const dose = { ecwId: 'rr2', patientName: 'Rita Renewal', ivName: 'Flow 25', prescribedDate: day(-150), expDate: day(-10), quantity: 60, used: 9, usedAsOf: day(-20), nameFrom: '', prescriber: 'Sam Sample, MD' };
+  await applySync(store, { prescriptions: [order, dose], appointments: [] });
+  const row = async (query = '') => (await req('GET', `/${query}`)).body.split('<tr data-search="').slice(1).find((r) => r.startsWith('rita renewal'));
+  const records = async () => [await store.get('rx', 'ecw-rr1'), await store.get('rx', 'ecw-rr2')];
+  assert.match(await row(), /data-id="ecw-rr1" data-status="expired"[^]*<td data-label="Renewal request" class="ask-cell"><button type="button" class="ask no-print" data-renewal="1">Request renewal<\/button><\/td>/);
+  assert.match(await row(), /<textarea class="no-print" data-remark rows="1" maxlength="1000" placeholder="Add a note…" aria-label="Staff notes: Rita Renewal, Flow 50" data-saved=""><\/textarea>/);
+
+  // A note typed in the row: it is the row's one text, kept on the record the row is named after.
+  await store.patch('rx', 'ecw-rr2', { remarks: 'older note on the other record' });
+  assert.match(await row(), /data-saved="older note on the other record">older note on the other record<\/textarea>/);
+  let r = await req('POST', '/rx/quick/remarks', { id: 'ecw-rr1', value: '  Asked Dr. Sample on Monday <b> ' });
+  assert.deepEqual([r.statusCode, JSON.parse(r.body)], [200, { ok: true }]);
+  assert.deepEqual((await records()).map((x) => x.remarks), ['Asked Dr. Sample on Monday <b>', '']);
+  assert.match(await row(), /data-saved="Asked Dr. Sample on Monday &lt;b&gt;">Asked Dr. Sample on Monday &lt;b&gt;<\/textarea><span class="print-only">Asked Dr. Sample on Monday &lt;b&gt;<\/span>/);
+  assert.equal((await req('POST', '/rx/quick/remarks', { id: 'nope', value: 'x' })).statusCode, 404);
+
+  // "Request renewal": who and when, on every record of the row; the list can be sorted and filtered by it.
+  r = await req('POST', '/rx/quick/renewal', { id: 'ecw-rr1', on: '1' });
+  const asked = JSON.parse(r.body);
+  assert.match(asked.html, /^<span class="asked"><strong>Requested \d+\/\d+\/\d{4}<\/strong> <span class="muted" title="local-dev">by local-dev<\/span><\/span> <button type="button" class="link small no-print" data-renewal="0"/);
+  assert.equal(asked.asked, true);
+  assert.deepEqual((await records()).map((x) => [x.renewalRequest.by, x.renewalRequest.at]), [['local-dev', asked.at], ['local-dev', asked.at]]);
+  assert.match(await row(), /data-status="expired" data-asked[^]*<strong>Requested /);
+  assert.ok(JSON.parse(/data-sort="([^"]+)"/.exec(await row())[1].replaceAll('&quot;', '"')).includes(asked.at));
+  assert.match((await req('GET', '/')).body, /<label for="f-asked">Renewal request<\/label><select id="f-asked"><option value="">Any<\/option><option value="yes">Requested<\/option><option value="no">Not requested<\/option>/);
+
+  // The robot reads the chart again: what staff set stays, on both records.
+  await applySync(store, { prescriptions: [{ ...order, visitCount: 10 }, { ...dose, used: 10, usedAsOf: day(-12) }], appointments: [] });
+  assert.deepEqual((await records()).map((x) => [x.remarks, x.renewalRequest?.at]), [['Asked Dr. Sample on Monday <b>', asked.at], ['', asked.at]]);
+  assert.match(await row(), /10 of 60[^]*data-asked|data-asked[^]*10 of 60/);
+
+  // The Edit page: what the prescription is, with its buttons.
+  let edit = (await req('GET', '/rx/edit?id=ecw-rr1')).body;
+  assert.match(edit, /<div class="card pad rx-head">[^]*<strong>Rita Renewal<\/strong>[^]*Flow 50 · IV 10 of 60 · [^<]*Sam Sample, MD<\/span>[^]*<span class="tag expired">Expired<\/span> <span class="tag asked">Renewal requested /);
+  assert.match(edit, /<label for="ivName">IV prescribed<\/label>\s*<input id="ivName" name="ivName" type="text" value="Flow 50" required placeholder="e.g. Mito Boost">/);
+  assert.match(edit, /<label for="remarks">Staff notes<\/label><textarea[^>]*>Asked Dr. Sample on Monday &lt;b&gt;<\/textarea>/);
+  assert.match(edit, /action="\/rx\/renewal">[^]*name="on" value="0"><button type="submit" class="">Undo request<\/button>/);
+  assert.match(edit, /action="\/rx\/archive">[^]*name="on" value="1"><button type="submit">Archive<\/button>/);
+  r = await req('POST', '/rx/renewal', { id: 'ecw-rr1', on: '0' });
+  assert.deepEqual([r.statusCode, r.headers.location], [303, '/rx/edit?id=ecw-rr1']);
+  assert.deepEqual((await records()).map((x) => x.renewalRequest), [null, null]);
+  assert.match((await req('GET', '/rx/edit?id=ecw-rr1')).body, /Not requested yet[^]*<button type="submit" class="strong">Request IV renewal<\/button>/);
+  assert.doesNotMatch(await row(), /data-asked/);
+
+  // Archived: off the list ("All" leaves it out), still there under Status: Archived, and put back with one press.
+  r = await req('POST', '/rx/archive', { id: 'ecw-rr1', on: '1' });
+  assert.deepEqual([r.statusCode, r.headers.location], [303, '/?done=archived']);
+  assert.deepEqual((await records()).map((x) => x.archived.by), ['local-dev', 'local-dev']);
+  const listed = (await req('GET', '/?done=archived')).body;
+  assert.match(listed, /<div class="note ok no-print" role="status">Archived\./);
+  assert.match(listed, /<option value="archived">Archived<\/option>/);
+  assert.match(await row(), /data-status="archived"[^]*<span class="tag archived" title="Archived \d+\/\d+\/\d{4} by local-dev">Archived<\/span>/);
+  assert.doesNotMatch(await row(), /data-renewal="1"/); // nothing to ask for on an archived one
+  await applySync(store, { prescriptions: [order, dose], appointments: [] });
+  assert.match(await row(), /data-status="archived"/); // the robot does not bring it back
+  // A visit of that IV is still checked against it: archiving only takes it off the list.
+  await store.put('appt', { id: 'rv', date: today, time: '09:00', column: 1, patientName: 'Rita Renewal', ivName: 'Flow 50', status: 'scheduled' });
+  assert.match((await req('GET', `/day?date=${today}`)).body.split('<div class="appt').find((c) => c.includes('Rita Renewal')), /is-red[^]*Rx expired/);
+  edit = (await req('GET', '/rx/edit?id=ecw-rr1')).body;
+  assert.match(edit, /<span class="tag archived"[^>]*>Archived<\/span>[^]*Archived \d+\/\d+\/\d{4} <span class="muted" title="local-dev">by local-dev<\/span>\.[^]*name="on" value="0"><button type="submit">Put back on the list<\/button>/);
+  r = await req('POST', '/rx/archive', { id: 'ecw-rr1', on: '0' });
+  assert.equal(r.headers.location, '/rx/edit?id=ecw-rr1');
+  assert.match(await row(), /data-status="expired"/);
+  // One that is still valid can be archived too, after a question that says what archiving does not do.
+  await store.put('rx', { id: 'valid-1', patientName: 'Vera Valid', ivName: 'Mito Boost', prescribedDate: day(-10), expDate: day(100), quantity: 10, used: 1, source: 'manual' });
+  assert.match((await req('GET', '/rx/edit?id=valid-1')).body, /action="\/rx\/archive" data-confirm="This prescription is still valid until [^"]*Archive it anyway\?/);
+  assert.equal((await req('POST', '/rx/archive', { id: 'nope', on: '1' })).statusCode, 404);
+
+  // Saving the Edit form keeps what staff set, and its notes are the row's.
+  await req('POST', '/rx/quick/renewal', { id: 'ecw-rr2', on: '1' }); // by the other record's name: the same row
+  await req('POST', '/rx', { id: 'ecw-rr1', patientName: 'Rita Renewal', ivName: 'Flow 50', prescribedDate: day(-150), expDate: day(-10), quantity: '60', used: '10', prescriber: 'Sam Sample, MD', remarks: 'Not renewing, per Dr. Sample' });
+  assert.deepEqual((await records()).map((x) => [x.remarks, Boolean(x.renewalRequest?.at)]), [['Not renewing, per Dr. Sample', true], ['', true]]);
+});
+
+test('an open page can tell that a newer version of the site was published', async () => {
+  const v = JSON.parse((await req('GET', '/version')).body).v;
+  assert.match(v, /^[0-9a-f]{12}$/);
+  for (const page of ['/', '/day', '/log']) assert.ok((await req('GET', page)).body.startsWith(`<!doctype html>\n<html lang="en" data-version="${v}">`));
+  // Asked by the page's script, also after the session ended: it answers without a sign-in and says nothing else.
+  auth.setAuthConfigForTests({ sessionSecret: 's', allowedGroups: ['staff'], backend: {} });
+  process.env.AUTH_DISABLED = '0';
+  try {
+    assert.deepEqual(JSON.parse((await req('GET', '/version')).body), { v });
+    // The row's quick saves answer "signed out" in a form the page's script can read, instead of the sign-in page.
+    const out = await req('POST', '/rx/quick/remarks', { id: 'x', value: 'y' });
+    assert.deepEqual([out.statusCode, JSON.parse(out.body)], [401, { error: 'Signed out' }]);
+    assert.equal((await req('POST', '/rx/archive', { id: 'x', on: '1' })).statusCode, 303);
+  } finally { process.env.AUTH_DISABLED = '1'; auth.setAuthConfigForTests(null); }
 });

@@ -1,5 +1,6 @@
-// Changing day in a real browser: the page is not loaded again, the days on either side are fetched ahead,
-// and nothing typed in the Treatment log is lost on the way.
+// The site in a real browser. Changing day: the page is not loaded again, the days on either side are fetched
+// ahead, and nothing typed in the Treatment log is lost on the way. The Prescriptions list: notes typed in a row,
+// a renewal asked for with one click, archiving. And the notice that a newer version was published.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -23,6 +24,10 @@ for (const from of [import.meta.url, '/opt/node-tools/']) {
 const today = todayPT();
 const [yesterday, tomorrow] = [addDays(today, -1), addDays(today, 1)];
 const store = await getStore();
+const rxOf = (id, patientName, more = {}) => store.put('rx', { id, patientName, ivName: 'Mito Boost', prescribedDate: addDays(today, -150), expDate: addDays(today, -10), quantity: 20, used: 12, prescriber: 'Sam Sample, MD', remarks: '', source: 'manual', ...more });
+await rxOf('ended', 'Erin Ended');
+await rxOf('lapsed', 'Lana Lapsed', { expDate: addDays(today, -40) });
+await rxOf('current', 'Cora Current', { prescribedDate: addDays(today, -20), expDate: addDays(today, 120), used: 2 });
 for (const [id, date, patientName] of [['y', yesterday, 'Sample Yesterday'], ['t', today, 'Sample Today'], ['w', tomorrow, 'Sample Tomorrow'], ['b', addDays(today, -2), 'Sample Before']]) {
   await store.put('appt', { id, date, time: '09:00', column: 1, patientName, ivName: 'Mito Boost', notes: '', status: 'scheduled', source: 'manual' });
 }
@@ -187,5 +192,85 @@ test('daily schedule: days change the same way, and a visit marked as given stil
     assert.equal(await page.locator('form[action="/appt/ungiven"]').count(), 1);
     // Ctrl-click is still the browser's "open in a new tab": the link is a real one.
     assert.equal(await page.getAttribute('[data-step="1"]', 'href'), `/day?date=${tomorrow}`);
+  });
+});
+
+test('prescriptions: a note typed in the row is saved, a renewal is asked for with one click, and an archived one leaves the list', { skip: !chromium }, async () => {
+  await withPage(async (page) => {
+    await page.goto(`${base}/`);
+    const row = (name) => page.locator('#rx-table tbody tr', { hasText: name });
+    const visible = async () => (await page.locator('#rx-table tbody tr:visible td.patient').allInnerTexts()).sort();
+    assert.deepEqual(await visible(), ['Cora Current', 'Erin Ended', 'Lana Lapsed']);
+
+    // Staff notes: typed where the prescription is, saved by itself, searched with the rest.
+    await row('Erin Ended').locator('[data-remark]').fill('Patient on hold until March');
+    await page.waitForFunction(() => document.getElementById('rx-status').textContent === 'Notes saved');
+    assert.equal((await store.get('rx', 'ended')).remarks, 'Patient on hold until March');
+    await page.fill('#filter', 'on hold');
+    assert.deepEqual(await visible(), ['Erin Ended']);
+    await page.fill('#filter', '');
+
+    // "Request renewal": offered where one is due, and afterwards the row says when and who.
+    assert.equal(await row('Cora Current').locator('[data-renewal]').count(), 0);
+    await row('Lana Lapsed').locator('[data-renewal="1"]').click();
+    await page.waitForFunction(() => /Requested \d+\/\d+\/\d{4}\s*by local-dev/.test(document.querySelector('tr[data-asked] td.ask-cell')?.innerText ?? ''));
+    assert.equal((await store.get('rx', 'lapsed')).renewalRequest.by, 'local-dev');
+    await page.selectOption('#f-asked', 'yes');
+    assert.deepEqual(await visible(), ['Lana Lapsed']);
+    await page.selectOption('#f-asked', 'no');
+    assert.deepEqual(await visible(), ['Cora Current', 'Erin Ended']);
+    // Sorted by the request: those asked for first, the rest after.
+    await page.selectOption('#f-asked', '');
+    await page.click('th button.sort:has-text("Renewal request")');
+    assert.equal((await page.locator('#rx-table tbody tr:visible td.patient').allInnerTexts())[0], 'Lana Lapsed');
+    // Taken back with Undo.
+    await row('Lana Lapsed').locator('[data-renewal="0"]').click();
+    await page.waitForFunction(() => !document.querySelector('tr[data-asked]'));
+    assert.equal((await store.get('rx', 'lapsed')).renewalRequest, null);
+
+    // Archive, from the Edit page: back on the list it is gone, the count says so, and Status: Archived shows it.
+    await Promise.all([page.waitForNavigation(), row('Erin Ended').locator('a', { hasText: 'Edit' }).click()]);
+    assert.equal(await page.inputValue('#remarks'), 'Patient on hold until March');
+    await Promise.all([page.waitForNavigation(), page.click('form[action="/rx/archive"] button')]);
+    assert.match(await page.innerText('.note.ok'), /^Archived\./);
+    await page.selectOption('#f-status', '');
+    assert.deepEqual(await visible(), ['Cora Current', 'Lana Lapsed']);
+    assert.equal(await page.innerText('#f-count'), 'Showing 2 of 2');
+    await page.selectOption('#f-status', 'archived');
+    assert.deepEqual(await visible(), ['Erin Ended']);
+    // Put back from its Edit page.
+    await Promise.all([page.waitForNavigation(), row('Erin Ended').locator('a', { hasText: 'Edit' }).click()]);
+    await Promise.all([page.waitForNavigation(), page.click('form[action="/rx/archive"] button')]);
+    assert.equal(await page.innerText('form[action="/rx/archive"] button'), 'Archive');
+    assert.equal((await store.get('rx', 'ended')).archived, null);
+  });
+});
+
+test('a page left open says when a newer version was published, and a day from a newer version is loaded whole', { skip: !chromium }, async () => {
+  await withPage(async (page) => {
+    await page.goto(`${base}/log`);
+    await mark(page);
+    assert.equal(await page.locator('.update').count(), 0);
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator('.update').count(), 0); // the same version: nothing is said
+    // The site is published again.
+    await page.route('**/version', (route) => route.fulfill({ contentType: 'application/json', body: '{"v":"newer0000000"}' }));
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await page.waitForSelector('.update');
+    assert.match(await page.innerText('.update'), /IV Schedule was updated\. Reload the page to get the new version\.\s*Reload/);
+    await page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); document.dispatchEvent(new Event('visibilitychange')); });
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator('.update').count(), 1); // said once
+    await page.unroute('**/version');
+    await Promise.all([page.waitForNavigation(), page.click('.update button')]);
+    assert.equal(await page.locator('.update').count(), 0);
+
+    // A day fetched from a newer version does not go into this page: the browser loads it whole.
+    await mark(page);
+    await page.evaluate(() => { document.documentElement.setAttribute('data-version', 'older0000000'); days.forget(); });
+    await Promise.all([page.waitForNavigation(), page.click('[data-step="1"]')]);
+    await shows(page, tomorrow);
+    assert.equal(await marked(page), false);
   });
 });

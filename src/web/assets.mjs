@@ -52,7 +52,8 @@ td.num{white-space:nowrap}
 .tag.active{background:var(--okbg);color:var(--ok)}
 .tag.expiring{background:var(--warnbg);color:var(--warn)}
 .tag.expired,.tag.none{background:var(--badbg);color:var(--bad)}
-.tag.completed,.tag.pending,.tag.renewed{background:var(--idle);color:var(--muted)}
+.tag.completed,.tag.pending,.tag.renewed,.tag.archived{background:var(--idle);color:var(--muted)}
+.tag.asked{background:var(--card2);color:var(--brand-hi);box-shadow:inset 0 0 0 1px var(--line-gold)}
 td.exp.expired{color:var(--bad);font-weight:600}
 .btn,button{font:inherit;border:1px solid var(--line-gold);background:transparent;color:var(--brand);padding:7px 14px;border-radius:4px;cursor:pointer;text-decoration:none;display:inline-block}
 .btn:hover,button:hover{background:var(--card2);color:var(--brand-hi)}
@@ -64,6 +65,11 @@ button.link.danger:hover{color:var(--bad)}
 form.inline{display:inline}
 input,select,textarea{font:inherit;padding:7px 10px;border:1px solid var(--edge);border-radius:6px;background:var(--field);color:var(--ink);max-width:100%}
 input:focus,select:focus,textarea:focus{border-color:var(--brand);outline:none}
+/* Dropdowns: one arrow, set in from the edge, and room for it. (Those in the Treatment log's cells keep the browser's.) */
+select:not([data-log]){appearance:none;-webkit-appearance:none;padding-right:34px;background-image:url("/img/chevron.svg");background-repeat:no-repeat;background-position:right 12px center;background-size:12px 12px;text-overflow:ellipsis;cursor:pointer}
+/* A newer version of the site was published while this page was open. */
+.update{position:sticky;top:0;z-index:70;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:center;padding:10px 16px;background:var(--brand-hi);color:#fff;font-weight:500}
+.update button,.update button:hover{background:#fff;border-color:#fff;color:var(--brand-hi);padding:4px 16px;font-weight:600}
 ::placeholder{color:#767061;opacity:1}
 label{display:block;font-size:12px;font-weight:500;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
 summary{cursor:pointer;color:var(--brand)}
@@ -73,6 +79,45 @@ summary{cursor:pointer;color:var(--brand)}
 .note{padding:11px 16px;border-radius:6px;margin-bottom:20px;border:1px solid}
 .note.bad{background:var(--badbg);border-color:#e3a49d;color:var(--bad)}
 .note.warn{background:var(--warnbg);border-color:#dcc07c;color:var(--warn)}
+.note.ok{background:var(--okbg);border-color:#b5d9c2;color:var(--ok)}
+/* Prescriptions list: who asked for a renewal and when, and staff notes typed right in the row. */
+td.ask-cell{white-space:nowrap;font-size:14px;font-variant-numeric:tabular-nums}
+td.ask-cell .asked strong{font-weight:600}td.ask-cell .asked .muted{display:block;font-size:12.5px}
+button.ask{padding:4px 11px;font-size:13.5px;white-space:nowrap}
+td.remark{min-width:160px;max-width:280px;white-space:normal}
+/* The list has many columns: it uses the width of the window, in slightly smaller type, and no column is squeezed into a ribbon. */
+main:has(#rx-table){max-width:1720px}
+@media (min-width:861px){
+#rx-table{font-size:14.5px}#rx-table th,#rx-table td{padding:9px 9px}#rx-table th{font-size:11.5px;white-space:normal;vertical-align:bottom;line-height:1.3}
+#rx-table th button.sort{white-space:normal;text-align:left}
+#rx-table td.patient{min-width:140px}#rx-table td[data-label="IV Rx"]{min-width:150px}#rx-table td[data-label="Prescribed by"]{min-width:110px}
+#rx-table td.files .file{font-size:13px}#rx-table td.files .open{padding:3px 8px 3px 6px;gap:6px}#rx-table td.files .get{padding:0 8px}
+/* On a narrower window the table scrolls sideways: "Edit" stays in view at its right edge. */
+#rx-table th:last-child,#rx-table td:last-child{position:sticky;right:0;background:var(--card);box-shadow:-1px 0 0 var(--line)}
+#rx-table th:last-child{background:var(--head)}#rx-table tbody tr:hover td:last-child{background:var(--card2)}
+}
+td.remark textarea{display:block;width:100%;min-height:34px;padding:6px 8px;border-color:transparent;background:transparent;resize:none;field-sizing:content;font-size:14.5px;line-height:1.35}
+tr:hover td.remark textarea{border-color:var(--line)}
+td.remark textarea:focus{border-color:var(--brand);background:var(--field)}
+td.remark textarea.unsaved{border-color:var(--bad);background:var(--badbg)}
+td.remark textarea::placeholder{color:var(--edge);opacity:.7}
+#rx-status:empty{display:none}#rx-status.bad{color:var(--bad);font-weight:600}
+/* Edit prescription: what it is at the top, fields that line up, then what staff do with it. */
+.rx-head{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;margin-bottom:16px}
+.rx-head .who{display:flex;flex-direction:column;gap:2px;flex:1 1 320px}.rx-head .who strong{font-size:19px;color:var(--strong)}
+.rx-head .state{display:flex;gap:8px;flex-wrap:wrap}
+.rx-head .files{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-top:12px;border-top:1px solid var(--line)}
+.rx-form .fields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px 18px;align-items:end}
+.rx-form .fields .two{grid-column:span 2}.rx-form .fields .all{grid-column:1/-1}
+.rx-form .fields input,.rx-form .fields textarea{width:100%}.rx-form .fields input{height:42px}
+.rx-form .from-ecw{margin:0 0 18px;padding:9px 13px;border-radius:6px;background:var(--warnbg);color:var(--warn);font-size:14.5px}
+.rx-form .form-acts{margin:18px 0 0;display:flex;gap:10px;align-items:center}
+.rx-acts{margin-top:16px}.rx-acts form{margin:0}.rx-acts button{white-space:nowrap;min-width:170px}
+.rx-acts .act{display:flex;gap:20px;align-items:center;justify-content:space-between;padding:15px 20px}
+.rx-acts .act+.act{border-top:1px solid var(--line)}.rx-acts .act>div{flex:1}
+button.strong{background:var(--brand);border-color:var(--brand);color:#fff}button.strong:hover{background:var(--brand-hi);border-color:var(--brand-hi);color:#fff}
+@media (max-width:860px){.rx-form .fields{grid-template-columns:1fr 1fr}.rx-acts .act{flex-direction:column;align-items:flex-start;gap:10px}}
+@media (max-width:520px){.rx-form .fields{grid-template-columns:1fr}.rx-form .fields .two{grid-column:auto}}
 .muted{color:var(--muted)}
 .small{font-size:14px}
 .empty{padding:28px;text-align:center;color:var(--muted)}
@@ -278,27 +323,51 @@ document.addEventListener('submit', function (e) {
   var msg = e.target.getAttribute('data-confirm');
   if (msg && !window.confirm(msg)) e.preventDefault();
 });
+// ---- a newer version of the site was published while this page was open: say so, with a button that loads it ----
+(function () {
+  var mine = document.documentElement.getAttribute('data-version'), told = false;
+  if (!mine || !window.fetch) return;
+  function check() {
+    if (told || document.hidden) return;
+    fetch('/version', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+      if (told || !d || !d.v || d.v === mine) return;
+      told = true;
+      var bar = document.createElement('div'), b = document.createElement('button');
+      bar.className = 'update no-print'; bar.setAttribute('role', 'status');
+      bar.appendChild(document.createTextNode('IV Schedule was updated. Reload the page to get the new version.'));
+      b.type = 'button'; b.textContent = 'Reload';
+      b.addEventListener('click', function () { location.reload(); });
+      bar.appendChild(b);
+      document.body.insertBefore(bar, document.body.firstChild);
+    }).catch(function () {});
+  }
+  setInterval(check, 300000);
+  document.addEventListener('visibilitychange', check);
+})();
 // ---- prescriptions: search, status and expiration filters, sort by any column ----
 (function () {
   var table = document.getElementById('rx-table');
   if (!table) return;
   var $ = function (id) { return document.getElementById(id); };
   var body = table.tBodies[0], original = Array.prototype.slice.call(body.rows), heads = table.querySelectorAll('button.sort');
-  original.forEach(function (tr) { tr.sortValues = JSON.parse(tr.getAttribute('data-sort')); });
-  var state = { sort: '', status: '', pat: '', exp: '', from: '', to: '' };
+  original.forEach(function (tr) { tr.sortValues = JSON.parse(tr.getAttribute('data-sort')); tr.note = tr.querySelector('[data-remark]'); });
+  var state = { sort: '', status: '', asked: '', pat: '', exp: '', from: '', to: '' };
   // Going to Edit and back keeps the view. Only these choices are kept, never the search text.
   try { Object.assign(state, JSON.parse(sessionStorage.getItem('rx-view') || '{}')); } catch (e) {}
   function apply() {
-    var q = $('filter').value.trim().toLowerCase(), shown = 0;
+    var q = $('filter').value.trim().toLowerCase(), shown = 0, total = 0;
     var range = state.exp === 'custom' ? [state.from, state.to] : state.exp ? state.exp.split('|') : ['', ''];
-    var is = function (tr, status) { return !status || (tr.getAttribute('data-status') === status); };
+    // Archived ones show only when asked for: "All" is all that is still on the list.
+    var is = function (tr, status) { var s = tr.getAttribute('data-status'); return status ? s === status : s !== 'archived'; };
     var options = Array.prototype.slice.call($('f-status').options, 1), counts = options.map(function () { return 0; });
     original.forEach(function (tr) {
       var exp = tr.getAttribute('data-exp');
-      var ok = (!q || tr.getAttribute('data-search').indexOf(q) !== -1) && (!state.pat || (/valid$/.test(state.pat) ? tr.hasAttribute('data-valid') === (state.pat === 'valid') : tr.getAttribute('data-visit') >= state.pat))
+      var text = tr.getAttribute('data-search') + (tr.note ? ' ' + tr.note.value.toLowerCase() : '');
+      var ok = (!q || text.indexOf(q) !== -1) && (!state.asked || tr.hasAttribute('data-asked') === (state.asked === 'yes')) && (!state.pat || (/valid$/.test(state.pat) ? tr.hasAttribute('data-valid') === (state.pat === 'valid') : tr.getAttribute('data-visit') >= state.pat))
         && (!range[0] || exp >= range[0]) && (!range[1] || (exp && exp <= range[1]));
       // The number beside each status is what choosing it would show with the other filters as they are.
       if (ok) options.forEach(function (o, i) { if (is(tr, o.value)) counts[i]++; });
+      if (is(tr, state.status)) total++;
       ok = ok && is(tr, state.status);
       tr.hidden = !ok; if (ok) shown++;
     });
@@ -313,19 +382,80 @@ document.addEventListener('submit', function (e) {
     heads.forEach(function (h, i) {
       if (s && s[0] === i) h.parentNode.setAttribute('aria-sort', s[1] > 0 ? 'ascending' : 'descending'); else h.parentNode.removeAttribute('aria-sort');
     });
-    $('f-status').value = state.status; $('f-pat').value = state.pat; $('f-exp').value = state.exp; $('f-from').value = state.from; $('f-to').value = state.to; $('f-sort').value = state.sort;
+    $('f-status').value = state.status; $('f-asked').value = state.asked; $('f-pat').value = state.pat; $('f-exp').value = state.exp; $('f-from').value = state.from; $('f-to').value = state.to; $('f-sort').value = state.sort;
     document.querySelectorAll('.filters .custom').forEach(function (d) { d.hidden = state.exp !== 'custom'; });
-    $('f-clear').hidden = !(q || state.status || state.pat || state.exp || state.sort);
-    $('f-count').textContent = 'Showing ' + shown + ' of ' + original.length;
+    $('f-clear').hidden = !(q || state.status || state.asked || state.pat || state.exp || state.sort);
+    $('f-count').textContent = 'Showing ' + shown + ' of ' + total;
     try { sessionStorage.setItem('rx-view', JSON.stringify(state)); } catch (e) {}
   }
   // A saved choice that this page no longer offers (yesterday's dates, a status nobody has) is dropped.
-  ['status', 'pat', 'exp', 'sort'].forEach(function (k) { $('f-' + k).value = state[k]; if ($('f-' + k).selectedIndex < 0) state[k] = ''; });
+  ['status', 'asked', 'pat', 'exp', 'sort'].forEach(function (k) { $('f-' + k).value = state[k] || ''; if ($('f-' + k).selectedIndex < 0) state[k] = ''; });
   $('filter').addEventListener('input', apply);
-  ['status', 'pat', 'exp', 'from', 'to', 'sort'].forEach(function (k) { $('f-' + k).addEventListener('change', function () { state[k] = this.value; apply(); }); });
+  ['status', 'asked', 'pat', 'exp', 'from', 'to', 'sort'].forEach(function (k) { $('f-' + k).addEventListener('change', function () { state[k] = this.value; apply(); }); });
   heads.forEach(function (h, i) { h.addEventListener('click', function () { state.sort = i + '|' + (state.sort === i + '|1' ? -1 : 1); apply(); }); });
-  $('f-clear').addEventListener('click', function () { $('filter').value = ''; state = { sort: '', status: '', pat: '', exp: '', from: '', to: '' }; apply(); });
+  $('f-clear').addEventListener('click', function () { $('filter').value = ''; state = { sort: '', status: '', asked: '', pat: '', exp: '', from: '', to: '' }; apply(); });
   apply();
+
+  // ---- in the row itself: staff notes save as they are typed, and one click records that a renewal was asked for ----
+  var status = $('rx-status'), timers = new Map(), busy = 0;
+  var sizes = window.CSS && CSS.supports && CSS.supports('field-sizing', 'content');
+  function say(text, bad) { status.textContent = text; status.className = 'small ' + (bad ? 'bad' : 'muted'); }
+  function unsaved() { return original.filter(function (tr) { return tr.note && tr.note.value.trim() !== tr.note.getAttribute('data-saved'); }); }
+  // A browser that does not fit a box to its text by itself.
+  function grow(box) { if (!sizes && box.scrollHeight) { box.style.height = 'auto'; box.style.height = box.scrollHeight + 2 + 'px'; } }
+  if (!sizes) original.forEach(function (tr) { if (tr.note && tr.note.value) grow(tr.note); });
+  function post(path, fields) {
+    return fetch(path, { method: 'POST', body: new URLSearchParams(fields) }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (d) {
+        if (r.ok && !r.redirected) return d;
+        throw new Error(r.status === 401 || r.redirected ? 'you were signed out. Sign in again in another tab, then come back here.' : (d.error || 'please try again.'));
+      });
+    }, function () { throw new Error('no connection.'); });
+  }
+  function save(box) {
+    clearTimeout(timers.get(box)); timers.delete(box);
+    if (box.saving) { box.again = true; return; }
+    var value = box.value.trim(), tr = box.closest('tr');
+    if (value === box.getAttribute('data-saved')) { box.classList.remove('unsaved'); return; }
+    box.saving = true; busy++; say('Saving…');
+    post('/rx/quick/remarks', { id: tr.getAttribute('data-id'), value: value }).then(function () {
+      box.saving = false; busy--;
+      box.setAttribute('data-saved', value); box.classList.remove('unsaved');
+      tr.sortValues[8] = value.toLowerCase(); // sorts and filters by the new text the next time they are used; the row does not jump while typing
+      if (box.again || box.value.trim() !== value) { box.again = false; return save(box); }
+      say(unsaved().length || busy ? 'Saving…' : 'Notes saved');
+    }, function (e) {
+      box.saving = false; busy--; box.classList.add('unsaved');
+      timers.set(box, setTimeout(function () { save(box); }, 10000));
+      say('Note NOT saved: ' + e.message, true);
+    });
+  }
+  table.addEventListener('input', function (e) {
+    var box = e.target.closest('[data-remark]');
+    if (!box) return;
+    grow(box);
+    clearTimeout(timers.get(box));
+    timers.set(box, setTimeout(function () { save(box); }, 900));
+    say('Saving…');
+  });
+  table.addEventListener('focusin', function (e) { var box = e.target.closest('[data-remark]'); if (box) grow(box); });
+  table.addEventListener('focusout', function (e) { var box = e.target.closest('[data-remark]'); if (box) save(box); });
+  window.addEventListener('beforeunload', function (e) { if (unsaved().length) { e.preventDefault(); e.returnValue = ''; } });
+  table.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-renewal]');
+    if (!b) return;
+    var tr = b.closest('tr'), cell = b.closest('td');
+    b.disabled = true;
+    post('/rx/quick/renewal', { id: tr.getAttribute('data-id'), on: b.getAttribute('data-renewal') }).then(function (d) {
+      cell.innerHTML = d.html;
+      if (d.asked) tr.setAttribute('data-asked', ''); else tr.removeAttribute('data-asked');
+      tr.sortValues[7] = d.at || '';
+      say(d.asked ? 'Renewal request recorded' : 'Renewal request taken back');
+      apply();
+      var next = cell.querySelector('button');
+      if (next && !tr.hidden) next.focus();
+    }, function (e) { b.disabled = false; say('NOT recorded: ' + e.message, true); });
+  });
 })();
 document.addEventListener('change', function (e) {
   if (!e.target.hasAttribute('data-autosubmit')) return;
@@ -562,6 +692,8 @@ var days = (function () {
     var doc = new DOMParser().parseFromString(text, 'text/html'), fresh = doc.querySelector('main'), nav2 = fresh && fresh.querySelector('[data-days]');
     var bar = nav.parentNode, bar2 = nav2 && nav2.parentNode;
     if (!nav2 || nav2.getAttribute('data-days') !== date || bar2.parentNode !== fresh) return false;
+    // A page from a newer version of the site may not fit this one's script: it is loaded whole instead.
+    if (doc.documentElement.getAttribute('data-version') !== document.documentElement.getAttribute('data-version')) return false;
     if (logPage) { logPage.stop(); logPage = null; }
     refill(main, bar, fresh, bar2);
     refill(bar, nav, bar2, nav2);

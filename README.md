@@ -19,6 +19,21 @@ notes). Rows come from the day's eCW schedule; each box saves by itself (`log` r
 “Note details” under a row holds the rest of what the eCW IV note asks for. What is typed stays here unless
 someone presses “Send to eCW” (below).
 
+## What staff add to a prescription
+
+On the Prescriptions list, without opening anything: **staff notes** are typed in the row and save by themselves,
+and **Request renewal** records, with one click, who asked the doctor for a renewal and when (the “Renewal
+request” column; it sorts and filters, so nobody asks twice). On the Edit page a prescription can also be
+**archived**: it leaves the list and shows only under *Status: Archived*, where it can be put back. Archiving
+changes nothing else: a visit of that IV is still checked against it.
+
+These three (`remarks`, `renewalRequest`, `archived`) are the staff's: the robot's reading of eCW never replaces
+them. A row that stands for several stored records carries them on each (`membersOf`). Each saved eCW note shows
+as a PDF file: its name opens it, the arrow downloads it.
+
+A page left open learns that the site was published again (`/version`, asked every five minutes and when the
+tab is shown again) and says so with a Reload button.
+
 ## Speed
 
 Changing day should feel immediate, so:
