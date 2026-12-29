@@ -206,17 +206,19 @@ const MAX_NOTES_OTHER_IV = 2;
 // IVs the patient is not here for today and has not had for this long are skipped: prescriptions
 // run about 140 days, so theirs has expired, and reading them all does not fit in the time limit.
 const RECENT_DAYS = 180;
-// The first time a patient is read, and when loading past days, the whole last year is read, so
-// that prescriptions that ran out months ago are on file too. Later mornings only need what is new.
-const FIRST_READ_DAYS = 365;
+// The first time a patient is read, and when loading past days, the last two years are read, so
+// that prescriptions that ran out long ago are on file too, and an order written far back is still
+// found ("search back to 2025 as well, just in case"). Later mornings only need what is new.
+// Whoever was read in full with a shorter reach is read in full once more (index.mjs, `days`).
+export const FIRST_READ_DAYS = 730;
 const REREAD_DAYS = 14;
 // Provider visits opened per patient to look for started or renewed prescriptions.
 const MAX_PROVIDER_NOTES = 3;
-export const MAX_PROVIDER_NOTES_FIRST = 30; // someone seen every two weeks has 26 in a year
+export const MAX_PROVIDER_NOTES_FIRST = 60; // someone seen every two weeks has 52 in two years
 // Telephone and web encounters with orders in them. Their "Reason" says so ("IV Script 12.01.26",
 // "IVRx Only"); the others are questions and messages and are not opened.
 const MAX_PHONE_ORDERS = 4;
-const MAX_PHONE_ORDERS_FIRST = 10;
+const MAX_PHONE_ORDERS_FIRST = 20;
 
 /** Opens Hub -> Encounters for a row of Office Visits. Returns its rows, newest first. */
 async function openEncounters(page, rowIndex, at) {
@@ -505,7 +507,7 @@ function countVisits({ visitDates, ...rx }, all) {
  * `only`: one IV column (1-3), so three runs can share the day; by default all of them.
  * `daysBack`: use an earlier day's schedule to find patients. `known`: patients (normalised names)
  * read recently, so not opened again.
- * `history`: patients whose whole last year is already on file; the others get a full read.
+ * `history`: patients whose last two years are already on file; the others get a full read.
  * They get it after everyone on a day's schedule has had the shorter read, if there is time.
  * `cache`: per patient, the orders found in older notes on earlier runs. `deadline`: the time by which
  * it must return with whatever it has.

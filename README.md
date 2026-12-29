@@ -23,9 +23,11 @@ someone presses “Send to eCW” (below).
 
 On the Prescriptions list, without opening anything: **staff notes** are typed in the row and save by themselves,
 and **Request renewal** records, with one click, who asked the doctor for a renewal and when (the “Renewal
-request” column; it sorts and filters, so nobody asks twice). On the Edit page a prescription can also be
-**archived**: it leaves the list and shows only under *Status: Archived*, where it can be put back. Archiving
-changes nothing else: a visit of that IV is still checked against it.
+request” column; it sorts and filters, so nobody asks twice). **Archive**, in the row (the page asks “are you
+sure”) or on the Edit page, takes a prescription the doctor is not renewing off the list: it shows only under
+*Status: Archived*, where it can be put back. Archiving changes nothing else: a visit of that IV is still checked
+against it. **IVs last 30 days** counts the visits of the last 30 days that the site checks against each
+prescription, so the ended ones a patient still comes for can be sorted to the top.
 
 These three (`remarks`, `renewalRequest`, `archived`) are the staff's: the robot's reading of eCW never replaces
 them. A row that stands for several stored records carries them on each (`membersOf`). Each saved eCW note shows
@@ -91,6 +93,10 @@ Each morning the job signs in to eCW (web, V12) with a headless browser and:
    Prescriptions written with the newer eCW form “Helixona Treatments Prescriptions” are read too: it never
    writes the IV's name, so the IV is told from the fixed text each of its choices writes (`docs/ecw-iv-note.md`).
    The diagnoses written with a prescription are kept: they are what the IV note's assessment needs.
+   The first time a patient is read, and when past days are loaded (`scripts/backfill.sh`), the robot goes back
+   **two years**: every IV had in that time, up to 60 provider visits and 20 telephone or web orders. Later
+   mornings read only what is new. A patient whose full read was made when it reached one year is read in full
+   once more (the `days` kept with what was read of each patient).
 
 IVs the patient is not scheduled for today and has not had in 180 days are skipped (their
 prescriptions have expired).

@@ -82,6 +82,7 @@ summary{cursor:pointer;color:var(--brand)}
 .note.ok{background:var(--okbg);border-color:#b5d9c2;color:var(--ok)}
 /* Prescriptions list: who asked for a renewal and when, and staff notes typed right in the row. */
 td.ask-cell{white-space:nowrap;font-size:14px;font-variant-numeric:tabular-nums}
+td.recent{font-weight:600}
 td.ask-cell .asked strong{font-weight:600}td.ask-cell .asked .muted{display:block;font-size:12.5px}
 button.ask{padding:4px 11px;font-size:13.5px;white-space:nowrap}
 td.remark{min-width:160px;max-width:280px;white-space:normal}
@@ -92,10 +93,11 @@ main:has(#rx-table){max-width:1720px}
 #rx-table th button.sort{white-space:normal;text-align:left}
 #rx-table td.patient{min-width:140px}#rx-table td[data-label="IV Rx"]{min-width:150px}#rx-table td[data-label="Prescribed by"]{min-width:110px}
 #rx-table td.files .file{font-size:13px}#rx-table td.files .open{padding:3px 8px 3px 6px;gap:6px}#rx-table td.files .get{padding:0 8px}
-/* On a narrower window the table scrolls sideways: "Edit" stays in view at its right edge. */
+/* On a narrower window the table scrolls sideways: "Edit" and "Archive" stay in view at its right edge. */
 #rx-table th:last-child,#rx-table td:last-child{position:sticky;right:0;background:var(--card);box-shadow:-1px 0 0 var(--line)}
 #rx-table th:last-child{background:var(--head)}#rx-table tbody tr:hover td:last-child{background:var(--card2)}
 }
+@media (min-width:861px) and (max-width:1599px){#rx-table{font-size:13.5px}#rx-table th,#rx-table td{padding:8px 7px}#rx-table td.remark textarea{font-size:13.5px}td.ask-cell,button.ask{font-size:13px}#rx-table .tag{font-size:11.5px;padding:1px 8px}}
 td.remark textarea{display:block;width:100%;min-height:34px;padding:6px 8px;border-color:transparent;background:transparent;resize:none;field-sizing:content;font-size:14.5px;line-height:1.35}
 tr:hover td.remark textarea{border-color:var(--line)}
 td.remark textarea:focus{border-color:var(--brand);background:var(--field)}
@@ -138,6 +140,7 @@ footer{margin-top:28px;font-size:14px;color:var(--muted)}
 .print-only{display:none}
 @media (max-width:860px){.cols{grid-template-columns:1fr}header.top{padding:12px 16px}main{padding:20px 16px 48px}h2{font-size:25px}}
 td.links a{display:block}
+td.links button.link{display:block;margin-top:6px;color:var(--muted)}td.links button.link:hover{color:var(--bad)}
 /* A saved eCW note, shown as the PDF file it is: its name opens it in a new tab, the arrow downloads it. */
 .sprite{position:absolute;width:0;height:0}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
@@ -183,6 +186,7 @@ th[aria-sort=descending] button.sort::after{content:"▼";opacity:1}
  table.stack td.status{flex:0 0 auto;order:-1}
  table.stack td.links{flex:1 1 auto;gap:10px;padding:10px 10px 0 0;justify-content:flex-start;flex-wrap:wrap}
  table.stack td.links a{flex:1 1 auto;text-align:center;text-decoration:none;border:1px solid var(--line-gold);border-radius:6px;padding:11px 14px}
+ table.stack td.links button.link{flex:1 1 auto;margin:0;text-align:center;text-decoration:none;border:1px solid var(--line);border-radius:6px;padding:11px 14px}
  table.stack td.files{flex:1 0 100%;flex-wrap:wrap;gap:8px;justify-content:flex-start;padding:10px 0 0}
  table.stack td.files .file{margin:0}
  .file .open{padding:9px 12px 9px 9px}.file .get{padding:0 14px}
@@ -351,7 +355,7 @@ document.addEventListener('submit', function (e) {
   var $ = function (id) { return document.getElementById(id); };
   var body = table.tBodies[0], original = Array.prototype.slice.call(body.rows), heads = table.querySelectorAll('button.sort');
   original.forEach(function (tr) { tr.sortValues = JSON.parse(tr.getAttribute('data-sort')); tr.note = tr.querySelector('[data-remark]'); });
-  var state = { sort: '', status: '', asked: '', pat: '', exp: '', from: '', to: '' };
+  var state = { sort: '', status: '', asked: '', recent: '', pat: '', exp: '', from: '', to: '' };
   // Going to Edit and back keeps the view. Only these choices are kept, never the search text.
   try { Object.assign(state, JSON.parse(sessionStorage.getItem('rx-view') || '{}')); } catch (e) {}
   function apply() {
@@ -363,7 +367,8 @@ document.addEventListener('submit', function (e) {
     original.forEach(function (tr) {
       var exp = tr.getAttribute('data-exp');
       var text = tr.getAttribute('data-search') + (tr.note ? ' ' + tr.note.value.toLowerCase() : '');
-      var ok = (!q || text.indexOf(q) !== -1) && (!state.asked || tr.hasAttribute('data-asked') === (state.asked === 'yes')) && (!state.pat || (/valid$/.test(state.pat) ? tr.hasAttribute('data-valid') === (state.pat === 'valid') : tr.getAttribute('data-visit') >= state.pat))
+      var ok = (!q || text.indexOf(q) !== -1) && (!state.asked || tr.hasAttribute('data-asked') === (state.asked === 'yes'))
+        && (!state.recent || (state.recent === '0' ? tr.getAttribute('data-recent') === '0' : Number(tr.getAttribute('data-recent')) >= Number(state.recent))) && (!state.pat || (/valid$/.test(state.pat) ? tr.hasAttribute('data-valid') === (state.pat === 'valid') : tr.getAttribute('data-visit') >= state.pat))
         && (!range[0] || exp >= range[0]) && (!range[1] || (exp && exp <= range[1]));
       // The number beside each status is what choosing it would show with the other filters as they are.
       if (ok) options.forEach(function (o, i) { if (is(tr, o.value)) counts[i]++; });
@@ -382,18 +387,18 @@ document.addEventListener('submit', function (e) {
     heads.forEach(function (h, i) {
       if (s && s[0] === i) h.parentNode.setAttribute('aria-sort', s[1] > 0 ? 'ascending' : 'descending'); else h.parentNode.removeAttribute('aria-sort');
     });
-    $('f-status').value = state.status; $('f-asked').value = state.asked; $('f-pat').value = state.pat; $('f-exp').value = state.exp; $('f-from').value = state.from; $('f-to').value = state.to; $('f-sort').value = state.sort;
+    $('f-status').value = state.status; $('f-asked').value = state.asked; $('f-recent').value = state.recent; $('f-pat').value = state.pat; $('f-exp').value = state.exp; $('f-from').value = state.from; $('f-to').value = state.to; $('f-sort').value = state.sort;
     document.querySelectorAll('.filters .custom').forEach(function (d) { d.hidden = state.exp !== 'custom'; });
-    $('f-clear').hidden = !(q || state.status || state.asked || state.pat || state.exp || state.sort);
+    $('f-clear').hidden = !(q || state.status || state.asked || state.recent || state.pat || state.exp || state.sort);
     $('f-count').textContent = 'Showing ' + shown + ' of ' + total;
     try { sessionStorage.setItem('rx-view', JSON.stringify(state)); } catch (e) {}
   }
   // A saved choice that this page no longer offers (yesterday's dates, a status nobody has) is dropped.
-  ['status', 'asked', 'pat', 'exp', 'sort'].forEach(function (k) { $('f-' + k).value = state[k] || ''; if ($('f-' + k).selectedIndex < 0) state[k] = ''; });
+  ['status', 'asked', 'recent', 'pat', 'exp', 'sort'].forEach(function (k) { $('f-' + k).value = state[k] || ''; if ($('f-' + k).selectedIndex < 0) state[k] = ''; });
   $('filter').addEventListener('input', apply);
-  ['status', 'asked', 'pat', 'exp', 'from', 'to', 'sort'].forEach(function (k) { $('f-' + k).addEventListener('change', function () { state[k] = this.value; apply(); }); });
+  ['status', 'asked', 'recent', 'pat', 'exp', 'from', 'to', 'sort'].forEach(function (k) { $('f-' + k).addEventListener('change', function () { state[k] = this.value; apply(); }); });
   heads.forEach(function (h, i) { h.addEventListener('click', function () { state.sort = i + '|' + (state.sort === i + '|1' ? -1 : 1); apply(); }); });
-  $('f-clear').addEventListener('click', function () { $('filter').value = ''; state = { sort: '', status: '', asked: '', pat: '', exp: '', from: '', to: '' }; apply(); });
+  $('f-clear').addEventListener('click', function () { $('filter').value = ''; state = { sort: '', status: '', asked: '', recent: '', pat: '', exp: '', from: '', to: '' }; apply(); });
   apply();
 
   // ---- in the row itself: staff notes save as they are typed, and one click records that a renewal was asked for ----
@@ -421,7 +426,7 @@ document.addEventListener('submit', function (e) {
     post('/rx/quick/remarks', { id: tr.getAttribute('data-id'), value: value }).then(function () {
       box.saving = false; busy--;
       box.setAttribute('data-saved', value); box.classList.remove('unsaved');
-      tr.sortValues[8] = value.toLowerCase(); // sorts and filters by the new text the next time they are used; the row does not jump while typing
+      tr.sortValues[9] = value.toLowerCase(); // sorts and filters by the new text the next time they are used; the row does not jump while typing
       if (box.again || box.value.trim() !== value) { box.again = false; return save(box); }
       say(unsaved().length || busy ? 'Saving…' : 'Notes saved');
     }, function (e) {
@@ -442,6 +447,22 @@ document.addEventListener('submit', function (e) {
   table.addEventListener('focusout', function (e) { var box = e.target.closest('[data-remark]'); if (box) save(box); });
   window.addEventListener('beforeunload', function (e) { if (unsaved().length) { e.preventDefault(); e.returnValue = ''; } });
   table.addEventListener('click', function (e) {
+    var a = e.target.closest('[data-archive]');
+    if (a) {
+      var row = a.closest('tr'), on = a.getAttribute('data-archive');
+      if (on === '1' && !window.confirm('Are you sure you want to archive this prescription?\\n\\nIt leaves the list. You can see it again, or put it back, under Status: Archived.')) return;
+      a.disabled = true;
+      post('/rx/quick/archive', { id: row.getAttribute('data-id'), on: on }).then(function (d) {
+        row.setAttribute('data-status', d.status);
+        row.sortValues[7] = d.label;
+        row.querySelector('td.status').innerHTML = d.statusHtml;
+        row.querySelector('td.ask-cell').innerHTML = d.askHtml;
+        a.outerHTML = d.archiveHtml;
+        say(on === '1' ? 'Archived. It is under Status: Archived.' : 'Put back on the list');
+        apply();
+      }, function (e) { a.disabled = false; say('NOT archived: ' + e.message, true); });
+      return;
+    }
     var b = e.target.closest('[data-renewal]');
     if (!b) return;
     var tr = b.closest('tr'), cell = b.closest('td');
@@ -449,7 +470,7 @@ document.addEventListener('submit', function (e) {
     post('/rx/quick/renewal', { id: tr.getAttribute('data-id'), on: b.getAttribute('data-renewal') }).then(function (d) {
       cell.innerHTML = d.html;
       if (d.asked) tr.setAttribute('data-asked', ''); else tr.removeAttribute('data-asked');
-      tr.sortValues[7] = d.at || '';
+      tr.sortValues[8] = d.at || '';
       say(d.asked ? 'Renewal request recorded' : 'Renewal request taken back');
       apply();
       var next = cell.querySelector('button');

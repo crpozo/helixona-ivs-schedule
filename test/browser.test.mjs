@@ -28,6 +28,7 @@ const rxOf = (id, patientName, more = {}) => store.put('rx', { id, patientName, 
 await rxOf('ended', 'Erin Ended');
 await rxOf('lapsed', 'Lana Lapsed', { expDate: addDays(today, -40) });
 await rxOf('current', 'Cora Current', { prescribedDate: addDays(today, -20), expDate: addDays(today, 120), used: 2 });
+for (const [id, n] of [['c1', -3], ['c2', -12], ['c3', -40]]) await store.put('appt', { id, date: addDays(today, n), time: '11:00', column: 2, patientName: 'Cora Current', ivName: 'Mito Boost', notes: '', status: 'given', source: 'manual' });
 for (const [id, date, patientName] of [['y', yesterday, 'Sample Yesterday'], ['t', today, 'Sample Today'], ['w', tomorrow, 'Sample Tomorrow'], ['b', addDays(today, -2), 'Sample Before']]) {
   await store.put('appt', { id, date, time: '09:00', column: 1, patientName, ivName: 'Mito Boost', notes: '', status: 'scheduled', source: 'manual' });
 }
@@ -227,6 +228,38 @@ test('prescriptions: a note typed in the row is saved, a renewal is asked for wi
     await row('Lana Lapsed').locator('[data-renewal="0"]').click();
     await page.waitForFunction(() => !document.querySelector('tr[data-asked]'));
     assert.equal((await store.get('rx', 'lapsed')).renewalRequest, null);
+
+    // "Archive" in the row asks first. Answered no, nothing happens.
+    await row('Lana Lapsed').locator('[data-archive="1"]').click(); // the question is dismissed when nobody answers it
+    await page.waitForTimeout(200);
+    assert.deepEqual(await visible(), ['Cora Current', 'Erin Ended', 'Lana Lapsed']);
+    assert.equal((await store.get('rx', 'lapsed')).archived ?? null, null);
+    // Answered yes: the row leaves the list, and Status: Archived shows it with "Put back".
+    let asked = '';
+    page.once('dialog', (d) => { asked = d.message(); d.accept(); });
+    await row('Lana Lapsed').locator('[data-archive="1"]').click();
+    await page.waitForFunction(() => /Archived/.test(document.getElementById('rx-status').textContent));
+    assert.match(asked, /^Are you sure you want to archive this prescription\?/);
+    assert.deepEqual(await visible(), ['Cora Current', 'Erin Ended']);
+    assert.equal(await page.innerText('#f-count'), 'Showing 2 of 2');
+    await page.selectOption('#f-status', 'archived');
+    assert.deepEqual(await visible(), ['Lana Lapsed']);
+    assert.equal(await row('Lana Lapsed').locator('td.status').innerText(), 'Archived');
+    await row('Lana Lapsed').locator('[data-archive="0"]').click(); // putting back needs no question
+    await page.waitForFunction(() => /Put back/.test(document.getElementById('rx-status').textContent));
+    assert.deepEqual(await visible(), []);
+    await page.selectOption('#f-status', '');
+    assert.deepEqual(await visible(), ['Cora Current', 'Erin Ended', 'Lana Lapsed']);
+    assert.equal(await row('Lana Lapsed').locator('td.status').innerText(), 'Expired');
+    assert.equal((await store.get('rx', 'lapsed')).archived, null);
+
+    // "IVs last 30 days": the visits checked against each prescription. It filters, and sorts as a number.
+    assert.equal(await row('Cora Current').locator('td.recent').innerText(), '2');
+    await page.selectOption('#f-recent', '1');
+    assert.deepEqual(await visible(), ['Cora Current']);
+    await page.selectOption('#f-recent', '0');
+    assert.deepEqual(await visible(), ['Erin Ended', 'Lana Lapsed']);
+    await page.selectOption('#f-recent', '');
 
     // Archive, from the Edit page: back on the list it is gone, the count says so, and Status: Archived shows it.
     await Promise.all([page.waitForNavigation(), row('Erin Ended').locator('a', { hasText: 'Edit' }).click()]);

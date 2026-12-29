@@ -169,6 +169,16 @@ export async function handle(event) {
     audit(user, renewalRequest ? 'rx.renewal.request' : 'rx.renewal.undo', row.id);
     return json({ html: views.renewalCell({ ...row, renewalRequest }, true), asked: Boolean(renewalRequest), at: renewalRequest ? renewalRequest.at : '' });
   }
+  // Archive, in the row: the page has asked "are you sure". The row's new state comes back, worked out as the list does.
+  if (method === 'POST' && path === '/rx/quick/archive') {
+    const { id, on } = parseForm(event);
+    const row = await rowOf(id);
+    if (!row) return json({ error: 'That prescription no longer exists. Load the page again.' }, 404);
+    await setOnRow(row, { archived: mark(on) });
+    audit(user, `rx.archive.${on === '1' ? 'set' : 'undo'}`, row.id);
+    const now = await rowOf(id);
+    return json(views.rxRowState(now, await listRx(), today));
+  }
   // The same, and archiving, from the Edit page.
   if (method === 'POST' && ['/rx/renewal', '/rx/archive'].includes(path)) {
     const { id, on } = parseForm(event);

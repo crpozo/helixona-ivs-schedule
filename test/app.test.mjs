@@ -568,3 +568,78 @@ test('an open page can tell that a newer version of the site was published', asy
     assert.equal((await req('POST', '/rx/archive', { id: 'x', on: '1' })).statusCode, 303);
   } finally { process.env.AUTH_DISABLED = '1'; auth.setAuthConfigForTests(null); }
 });
+
+test('the robot reads two years back: whoever was read in full with the old one-year reach is read in full once more', async () => {
+  const store = fileStore(path.join(dir, 'reach.json'));
+  const visit = (id, patientName) => store.put('appt', { id, ecwId: id, date: '2026-12-01', time: '09:00', column: 1, patientName, ivName: 'Mito Boost', fullRead: true, rxReadAt: '2026-12-01T14:00:00Z' });
+  await visit('ecw-o', 'Olden, Olga');
+  await visit('ecw-n', 'Newly, Nina');
+  const { createHash } = await import('node:crypto');
+  const idOf = (patient) => createHash('sha256').update(patient).digest('hex').slice(0, 24); // as the robot files what it read of each patient
+  await store.put('read', { id: idOf('olden, olga'), patient: 'olden, olga', visits: { 'k|x|F/U|p': { orders: [] } }, limit: 30 }); // read in full when that meant one year
+  await store.put('read', { id: idOf('newly, nina'), patient: 'newly, nina', visits: {}, limit: 60, days: 730 });                    // read in full to two years
+  const seen = [];
+  const fetch = (full) => async ({ history, cache }) => {
+    seen.push([...history].sort());
+    return { prescriptions: [], reads: { 'olden, olga': { visits: { 'k2|y|F/U|p': { orders: [] } }, blocked: [] } },
+      appointments: [{ ecwId: 'o', date: '2026-12-29', time: '09:00', column: 1, patientName: 'Olden, Olga', ivName: 'Mito Boost', fullRead: full, rxRead: true }],
+      covered: { date: '2026-12-29', columns: [1] }, cached: Boolean(cache.get('olden, olga')) };
+  };
+  // A morning that had no time for her full read: she is still owed one, and what was read is kept.
+  await runSync({ store, credentials: {}, column: 1, fetch: fetch(false), saveNote: async () => {} });
+  let olga = (await store.list('read')).find((r) => r.patient === 'olden, olga');
+  assert.deepEqual([seen[0], olga.days, Object.keys(olga.visits).sort()], [['newly, nina'], 365, ['k2|y|F/U|p', 'k|x|F/U|p']]);
+  // The morning she is read in full: from then on she is not read in full again.
+  await runSync({ store, credentials: {}, column: 1, fetch: fetch(true), saveNote: async () => {} });
+  olga = (await store.list('read')).find((r) => r.patient === 'olden, olga');
+  assert.deepEqual([seen[1], olga.days, olga.limit], [['newly, nina'], 730, 60]);
+  await runSync({ store, credentials: {}, column: 1, fetch: fetch(false), saveNote: async () => {} });
+  assert.deepEqual(seen[2], ['newly, nina', 'olden, olga']);
+  assert.equal((await store.list('read')).find((r) => r.patient === 'olden, olga').days, 730); // a shorter read later does not take the mark away
+});
+
+test('prescriptions: "IVs last 30 days" counts the visits checked against each prescription, and a row is archived from the list itself', async () => {
+  const { addDays } = await import('../src/shared/logic.mjs');
+  const store = await getStore();
+  const day = (n) => addDays(today, n);
+  const rx = (id, more) => store.put('rx', { id, patientName: 'Uma Usage', ivName: 'Mito Boost', prescribedDate: day(-200), expDate: day(-60), quantity: 20, used: 15, prescriber: 'Sam Sample, MD', remarks: '', source: 'manual', ...more });
+  await rx('u-old');                                                                   // ended; no longer the one visits are checked against
+  await rx('u-new', { prescribedDate: day(-50), expDate: day(90), used: 4 });          // its renewal
+  await rx('u-other', { ivName: 'Core Restore', prescribedDate: day(-120), expDate: day(-5), used: 9 }); // ended, and she still comes for it
+  const visit = (id, n, ivName) => store.put('appt', { id, date: day(n), time: '09:00', column: 1, patientName: 'Uma Usage', ivName, notes: '', status: n < 0 ? 'given' : 'scheduled', source: 'manual' });
+  await visit('uv1', -3, 'Mito Boost'); await visit('uv2', -10, 'Mito Boost'); await visit('uv3', -29, 'Mito Boost');
+  await visit('uv4', -31, 'Mito Boost');   // before the 30 days
+  await visit('uv5', 2, 'Mito Boost');     // not yet
+  await visit('uv6', -2, 'Core Restore'); await visit('uv7', 0, 'Core Restore');
+  await visit('uv8', -4, 'PRP Prep');      // not an infusion
+  const rows = async () => Object.fromEntries((await req('GET', '/')).body.split('<tr data-search="').slice(1).filter((r) => r.startsWith('uma usage'))
+    .map((r) => [/data-id="([^"]+)"/.exec(r)[1], r]));
+  let all = await rows();
+  const shown = (r) => [/data-recent="(\d+)"/.exec(r)[1], /<td data-label="IVs last 30 days" class="num recent">([^<]*)<\/td>/.exec(r)[1]];
+  assert.deepEqual([shown(all['u-new']), shown(all['u-other']), shown(all['u-old'])], [['3', '3'], ['2', '2'], ['0', '']]);
+  assert.ok(JSON.parse(/data-sort="([^"]+)"/.exec(all['u-other'])[1].replaceAll('&quot;', '"'))[5] === '00002'); // sorts as a number, in the header's place
+  const page = (await req('GET', '/')).body;
+  assert.match(page, /<label for="f-recent">IVs last 30 days<\/label><select id="f-recent"><option value="">Any<\/option><option value="1">1 or more<\/option>/);
+  assert.match(page, /<th title="Visits in the last 30 days that the site checks against this prescription\."><button type="button" class="sort" data-col="5">IVs last 30 days<\/button>/);
+  assert.match(page, /<option value="archived">Archived<\/option>/); // offered even before anything is archived on this page
+
+  // "Archive" in the row (the page asks "are you sure" first): the row's new state comes back for the page to show.
+  assert.match(all['u-old'], /<a href="\/rx\/edit\?id=u-old">Edit<\/a><button type="button" class="link small" data-archive="1">Archive<\/button>/);
+  let r = await req('POST', '/rx/quick/archive', { id: 'u-old', on: '1' });
+  let state = JSON.parse(r.body);
+  assert.deepEqual([r.statusCode, state.status, state.label, state.askHtml, state.archiveHtml], [200, 'archived', 'Archived', '', '<button type="button" class="link small" data-archive="0">Put back</button>']);
+  assert.match(state.statusHtml, /^<span class="tag archived" title="Archived \d+\/\d+\/\d{4} by local-dev">Archived<\/span>$/);
+  assert.equal((await store.get('rx', 'u-old')).archived.by, 'local-dev');
+  assert.match((await rows())['u-old'], /data-status="archived"[^]*data-archive="0">Put back<\/button>/);
+  // Put back: it is what it was, here "Renewed", since a later prescription took it over.
+  r = await req('POST', '/rx/quick/archive', { id: 'u-old', on: '0' });
+  state = JSON.parse(r.body);
+  assert.deepEqual([state.status, state.archiveHtml], ['renewed', '<button type="button" class="link small" data-archive="1">Archive</button>']);
+  assert.equal((await store.get('rx', 'u-old')).archived, null);
+  // One that ended with nobody renewing it comes back "Expired", with its "Request renewal" button.
+  await req('POST', '/rx/quick/archive', { id: 'u-other', on: '1' });
+  state = JSON.parse((await req('POST', '/rx/quick/archive', { id: 'u-other', on: '0' })).body);
+  assert.deepEqual([state.status, state.label], ['expired', 'Expired']);
+  assert.match(state.askHtml, /data-renewal="1">Request renewal<\/button>$/);
+  assert.equal((await req('POST', '/rx/quick/archive', { id: 'nope', on: '1' })).statusCode, 404);
+});

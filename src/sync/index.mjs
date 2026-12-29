@@ -8,7 +8,7 @@ import { fetchEcwData, writeEcwNote, EcwNotConfiguredError } from './ecw.mjs';
 import { buildNote, mayWrite } from '../shared/ecw-note.mjs';
 import { withChosenIv } from '../shared/log.mjs';
 import { applySync } from './apply.mjs';
-import { MAX_PROVIDER_NOTES_FIRST } from './ecw-screens.mjs';
+import { FIRST_READ_DAYS, MAX_PROVIDER_NOTES_FIRST } from './ecw-screens.mjs';
 
 async function loadCredentials() {
   if (!process.env.ECW_SECRET_ARN) return null;
@@ -33,15 +33,21 @@ export async function runSync({ store, fetch = fetchEcwData, credentials, column
     // A full read used to stop at 8 provider notes; whoever reached that is read in full again.
     const cutShort = new Set(readItems.filter((r) => !r.limit
       && Object.keys(r.visits ?? {}).filter((k) => !/^(web|tel)$/i.test(k.split('|')[2])).length >= 8).map((r) => r.patient));
-    const history = new Set(appts.filter((a) => a.fullRead).map((a) => norm(a.patientName)).filter((p) => !cutShort.has(p)));
+    // A full read used to go back one year; whoever was read that far is read in full again, to the present reach.
+    const readOf = new Map(readItems.map((r) => [r.patient, r]));
+    const reach = (patient) => readOf.get(patient)?.days ?? 365;
+    const history = new Set(appts.filter((a) => a.fullRead).map((a) => norm(a.patientName)).filter((p) => !cutShort.has(p) && reach(p) >= FIRST_READ_DAYS));
     const known = new Set(daysBack ? appts.filter((a) => a.rxReadAt > (readSince || weekAgo) && (!readSince || history.has(norm(a.patientName)))).map((a) => norm(a.patientName)) : []);
     const cache = new Map(readItems.map((r) => [r.patient, r.visits ?? {}]));
     const data = await fetch({ credentials, today: todayPT(), only: column, saveNote, daysBack, known, history, cache, deadline });
     const result = { ...await applySync(store, data), unreadPatients: data.unreadPatients ?? 0, problems: data.problems ?? {} };
     for (const [patient, { visits, blocked }] of Object.entries(data.reads ?? {})) {
+      const full = data.appointments.some((a) => a.fullRead && norm(a.patientName) === patient);
       await store.put('read', { id: createHash('sha256').update(patient).digest('hex').slice(0, 24), patient, visits: { ...cache.get(patient), ...visits }, blocked,
+        // How far back this patient's last full read went: only a full read moves it.
+        days: full ? FIRST_READ_DAYS : reach(patient),
         // Only a full read lifts the mark.
-        ...(data.appointments.some((a) => a.fullRead && norm(a.patientName) === patient) || !cutShort.has(patient) ? { limit: MAX_PROVIDER_NOTES_FIRST } : {}) });
+        ...(full || !cutShort.has(patient) ? { limit: MAX_PROVIDER_NOTES_FIRST } : {}) });
     }
     // Re-reading a past day is a manual repair; it must not pass for this morning's sync.
     if (!daysBack) await store.put('meta', { id, at: startedAt, ok: true, result });
