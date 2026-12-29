@@ -214,12 +214,39 @@ test('per-column sync only replaces its own column, and saved eCW notes open as 
   await putNote('notes/x/2026-03-02.pdf', Buffer.from('%PDF-1.4 test'));
   const site = await getStore();
   await site.put('rx', { id: 'ecw-x', patientName: 'Pat', ivName: 'Mito Boost', prescribedDate: '2026-01-01', expDate: '2026-05-01', prescriber: '', notes: [{ key: 'notes/x/2026-03-02.pdf', date: '2026-03-02' }] });
-  assert.match((await req('GET', '/')).body, /rx\/note\?id=ecw-x&amp;n=0/);
-  const r = await req('GET', '/rx/note?id=ecw-x&n=0');
+  assert.match((await req('GET', '/')).body, /rx\/note\?id=ecw-x&amp;k=notes%2Fx%2F2026-03-02\.pdf"/);
+  const r = await req('GET', '/rx/note?id=ecw-x&k=notes%2Fx%2F2026-03-02.pdf');
   assert.equal(r.headers['content-type'], 'application/pdf');
   assert.match(Buffer.from(r.body, 'base64').toString(), /^%PDF/);
+  assert.match(Buffer.from((await req('GET', '/rx/note?id=ecw-x&n=0')).body, 'base64').toString(), /^%PDF/); // a link from a page opened earlier
   assert.equal((await req('GET', '/rx/note?id=ecw-x&n=5')).statusCode, 404);
   assert.equal((await req('GET', '/rx/note?id=nope')).statusCode, 404);
+  // Only a note of that prescription is served, whatever key is asked for.
+  await putNote('notes/other/2026-03-09.pdf', Buffer.from('%PDF-1.4 someone else'));
+  assert.equal((await req('GET', '/rx/note?id=ecw-x&k=notes%2Fother%2F2026-03-09.pdf')).statusCode, 404);
+
+  // One row that stands for several stored records (the doses given under one vitamin C prescription, and the
+  // doctor's order) lists the notes of all of them, and every one of its links opens its own note.
+  const dose = (id, ivName, date, more) => {
+    const key = `notes/${id}/${date}.pdf`;
+    return putNote(key, Buffer.from(`%PDF-1.4 note of ${id}`)).then(() => site.put('rx', { id, ecwId: id, source: 'ecw', nameFrom: '', patientName: 'Nora Notes', ivName,
+      prescribedDate: '2026-02-01', expDate: '2026-06-21', quantity: 60, used: 0, usedUnknown: false, usedAsOf: '', prescriber: '', notes: [{ key, date, ...more?.note }], ...more?.rx }));
+  };
+  await dose('t-order', 'Flow 5-25', '2026-02-01', { note: { kind: 'fu' }, rx: { nameFrom: 'note', usedUnknown: true, visitCount: 3 } });
+  await dose('t-5', 'Flow 5', '2026-02-03', { rx: { used: 1, usedAsOf: '2026-02-03' } });
+  await dose('t-10', 'Flow 10', '2026-02-10', { rx: { used: 3, usedAsOf: '2026-02-10' } });
+  const row = /<tr[^>]*>(?:(?!<\/tr>)[\s\S])*Nora Notes(?:(?!<\/tr>)[\s\S])*<\/tr>/.exec((await req('GET', '/')).body)[0];
+  const links = [...row.matchAll(/href="(\/rx\/note\?[^"]+)"/g)].map((m) => m[1].replace(/&amp;/g, '&'));
+  assert.equal(links.length, 3);
+  const opened = [];
+  for (const href of links) opened.push(Buffer.from((await req('GET', href)).body, 'base64').toString());
+  assert.deepEqual(opened.sort(), ['%PDF-1.4 note of t-10', '%PDF-1.4 note of t-5', '%PDF-1.4 note of t-order']);
+  // The same on the Daily schedule, whose card links the note of the prescription the visit is checked against.
+  await site.put('appt', { id: 'tt', date: '2026-02-12', time: '09:00', column: 1, patientName: 'Nora Notes', ivName: 'Flow 10', notes: '', status: 'scheduled', source: 'manual' });
+  const card = /href="(\/rx\/note\?[^"]+)"/.exec((await req('GET', '/day?date=2026-02-12')).body)[1].replace(/&amp;/g, '&');
+  assert.match(Buffer.from((await req('GET', card)).body, 'base64').toString(), /^%PDF-1.4 note of t-/);
+  // A link by position from a page opened before this change now finds the note too.
+  assert.match(Buffer.from((await req('GET', '/rx/note?id=t-order&n=2')).body, 'base64').toString(), /^%PDF-1.4 note of t-/);
 });
 
 test('the page status combines the three column runs', async () => {

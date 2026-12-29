@@ -121,8 +121,10 @@ export async function handle(event) {
   }
   if (method === 'GET' && path === '/rx/note') {
     // PDF copy of the eCW note a prescription was read from. Only keys stored on the record are served.
-    const rx = await store.get('rx', query.id || '');
-    const note = rx?.notes?.[Number(query.n) || 0];
+    // One row can stand for several stored records (the same order read twice, the doses given under one
+    // prescription) and lists the notes of all of them: the note is looked for on the row as shown, by its key.
+    const rx = (await listRx()).find((r) => r.id === query.id) ?? await store.get('rx', query.id || '');
+    const note = query.k ? rx?.notes?.find((n) => n.key === query.k) : rx?.notes?.[Number(query.n) || 0];
     const pdf = note && await getNote(note.key);
     if (!pdf) return page('Not found', 'rx', '<p>There is no saved copy of that eCW note.</p>', 404);
     audit(user, 'note.view', rx.id);

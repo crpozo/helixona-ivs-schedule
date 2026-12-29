@@ -12,9 +12,12 @@ export const esc = (s) =>
 // eCW cuts long preferred names short on screen ("Alpha, Ann,(Annie Al...)"); leave those fragments out.
 const displayName = (s) => esc(String(s ?? '').replace(/,?\s*\([^)]*(?:\.\.\.|…)[^)]*\)?[\s.]*$/, ''));
 
+/** Where the PDF copy of one of a prescription's eCW notes opens: named by its key, so it is that note whatever the row's order. */
+const noteHref = (rx, n) => `/rx/note?id=${encodeURIComponent(rx.id)}&amp;k=${encodeURIComponent(n.key)}`;
+
 /** Links to the PDF copies of the eCW notes a prescription was read from. */
-const noteLinks = (rx) => (rx?.notes ?? []).map((n, i) =>
-  `<a href="/rx/note?id=${encodeURIComponent(rx.id)}&amp;n=${i}" target="_blank" rel="noopener">${{ fu: 'F/U', tel: 'Tel/Web' }[n.kind] ?? 'PDF'} ${fmtDate(n.date)}</a>`).join(' ');
+const noteLinks = (rx) => (rx?.notes ?? []).map((n) =>
+  `<a href="${noteHref(rx, n)}" target="_blank" rel="noopener">${{ fu: 'F/U', tel: 'Tel/Web' }[n.kind] ?? 'PDF'} ${fmtDate(n.date)}</a>`).join(' ');
 
 const tag = (status) => `<span class="tag ${status}">${esc(STATUS_LABEL[status] ?? 'No Rx')}</span>`;
 
@@ -192,7 +195,7 @@ ${d.rx ? `<div class="small muted">Rx ${canonIv(d.rx.ivName) === canonIv(appt.iv
 ${lightReason(d)}
 ${appt.notes ? `<div class="small">${esc(appt.notes)}</div>` : ''}
 <div class="acts no-print">
-${d.rx?.notes?.length ? `<a href="/rx/note?id=${encodeURIComponent(d.rx.id)}&amp;n=0" target="_blank" rel="noopener">eCW ${{ fu: 'F/U order', tel: 'Tel/Web order' }[d.rx.notes[0].kind] ?? 'note'} (PDF)</a>` : ''}
+${d.rx?.notes?.length ? `<a href="${noteHref(d.rx, d.rx.notes[0])}" target="_blank" rel="noopener">eCW ${{ fu: 'F/U order', tel: 'Tel/Web order' }[d.rx.notes[0].kind] ?? 'note'} (PDF)</a>` : ''}
 ${info ? '' : `<form class="inline" method="post" action="/appt/${given ? 'ungiven' : 'given'}">${hidden}<button class="link" type="submit">${given ? 'Undo given' : 'Mark as given'}</button></form>`}
 <form class="inline" method="post" action="/appt/delete" data-confirm="Remove this appointment?">${hidden}<button class="link danger" type="submit">Remove</button></form>
 </div>
