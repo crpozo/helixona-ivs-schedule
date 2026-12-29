@@ -175,6 +175,26 @@ async function previousDay(page) {
   await steady(page, '#officeVisitListWrapper');
 }
 
+const usDate = (iso) => `${iso.slice(5, 7)}/${iso.slice(8)}/${iso.slice(0, 4)}`;
+/**
+ * Goes straight to a day far back, instead of one "previous day" at a time (a day a year back is 365 of
+ * those, each a list to load). The day after the wanted one is typed into the date box and filtered; the
+ * last step is eCW's own "previous day". If the box then shows the wanted day, eCW really was on the day
+ * typed: its own step moved from there. Says whether it got there; if not, the list is on an unknown day.
+ */
+async function jumpToDay(page, day) {
+  try {
+    const box = page.locator('#officeVisitsIpt3');
+    await box.fill(usDate(addDays(day, 1)), { timeout: 5000 });
+    await box.press('Tab');
+    await page.locator('#officeVisitsBtn6').click();
+    await steady(page, '#officeVisitListWrapper');
+    await previousDay(page);
+    return usDateToIso(await box.inputValue()) === day;
+  } catch { return false; }
+}
+const JUMP_FROM_DAYS = 5; // nearer days are as quick one at a time
+
 const readRows = (page, selector) =>
   page.locator(selector).evaluateAll((trs) => trs.map((tr) => [...tr.children].map((td) => td.innerText.trim())));
 
@@ -519,6 +539,13 @@ export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTim
   const day = addDays(today, -daysBack); // whose schedule; prescriptions are always read as of today
   const openDay = async () => {
     await openOfficeVisits(page);
+    if (daysBack >= JUMP_FROM_DAYS) {
+      if (await jumpToDay(page, day)) return;
+      problem('day-not-reached-by-typing'); // back to today, then the slow way
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.locator('#jellybean-panelLink4').waitFor({ timeout: 120_000 });
+      await openOfficeVisits(page);
+    }
     for (let i = 0; i < daysBack; i++) await previousDay(page);
   };
   answerMs = answerTimeoutMs;

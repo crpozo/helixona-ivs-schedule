@@ -9,7 +9,7 @@
 <div id="ov" style="display:none">
   <ul><li id="resourceTab"><a id="officeVisitsLink17">Resources</a></li></ul>
   <select id="officeVisitsSel3"><option value="0">All</option><option value="31">IV - 3</option><option value="11">IV-1</option><option value="21">IV-2</option></select>
-  <input id="officeVisitsIpt3"><button id="officeVisitsBtn6">Filter</button>
+  <a id="officeVisitsLink9"><i>&lt;</i></a><input id="officeVisitsIpt3"><button id="officeVisitsBtn6">Filter</button>
   <button class="hub-btn" title="Open Patient Hub" style="display:none">Hub</button>
   <button id="officeVisitsBtnPH1">Hub</button>
   <div id="officeVisitListWrapper"><table id="this-tableOV"><thead><tr><th>Visit Type</th></tr></thead><tbody></tbody></table></div>
@@ -76,9 +76,16 @@ const picked = new Set(); // like eCW, a click toggles the row and the Hub needs
 let selected = null;
 $('#jellybean-panelLink4').onclick = () => { $('#leftnavApp').style.display = 'block'; };
 [...document.querySelectorAll('#leftnavApp a.cursor')][1].onclick = () => { $('#OFFICE_VISITS_PRACTICE').style.display = 'inline'; };
-$('#OFFICE_VISITS_PRACTICE').onclick = () => { $('#ov').style.display = 'block'; $('#officeVisitsIpt3').value = mmddyyyy(d); };
+// The day shown is the page's own; the date box only says it. A date typed in the box is taken at "Filter",
+// unless window.typingIgnored (then the text stays in the box and the day does not change).
+let shown = new Date(d);
+window.previousClicks = 0;
+$('#OFFICE_VISITS_PRACTICE').onclick = () => { $('#ov').style.display = 'block'; shown = new Date(d); $('#officeVisitsIpt3').value = mmddyyyy(shown); };
+$('#officeVisitsLink9').querySelector('i').onclick = () => { shown.setDate(shown.getDate() - 1); $('#officeVisitsIpt3').value = mmddyyyy(shown); window.previousClicks++; $('#officeVisitsBtn6').onclick(); };
 $('#officeVisitsBtn6').onclick = () => {
-  const rows = visits[$('#officeVisitsSel3').value] || []; selected = null; picked.clear();
+  const typed = $('#officeVisitsIpt3').value.split('/').map(Number);
+  if (!window.typingIgnored && typed.length === 3 && typed.every(Boolean)) shown = new Date(typed[2], typed[0] - 1, typed[1]);
+  const rows = mmddyyyy(shown) === mmddyyyy(d) ? visits[$('#officeVisitsSel3').value] || [] : []; selected = null; picked.clear();
   $('#this-tableOV tbody').innerHTML = rows.length ? '' : '<tr><td colspan="19">No records</td></tr>';
   for (const [type, time, name, status] of rows) {
     const tr = document.createElement('tr'); const c = Array(19).fill('');

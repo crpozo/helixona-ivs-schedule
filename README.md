@@ -97,6 +97,9 @@ Each morning the job signs in to eCW (web, V12) with a headless browser and:
    **two years**: every IV had in that time, up to 60 provider visits and 20 telephone or web orders. Later
    mornings read only what is new. A patient whose full read was made when it reached one year is read in full
    once more (the `days` kept with what was read of each patient).
+   A day far back is reached by typing the day after it into the date box and letting eCW's own “previous
+   day” make the last step: if the box then shows the day wanted, eCW really was on the day typed. Otherwise
+   the robot starts over and goes back one day at a time.
 
 IVs the patient is not scheduled for today and has not had in 180 days are skipped (their
 prescriptions have expired).

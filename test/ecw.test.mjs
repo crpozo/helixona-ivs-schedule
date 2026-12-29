@@ -176,6 +176,24 @@ test('screen steps read the day and the prescriptions from the stand-in eCW page
     assert.equal(skip.prescriptions.length, 0);
     assert.deepEqual([skip.unreadPatients, skip.appointments[0].rxRead, skip.appointments[0].justRead], [0, true, false]);
 
+    // A day far back is reached by typing: the day after it goes in the date box, and eCW's own "previous day"
+    // makes the last step, which proves where eCW was. One click, not forty.
+    await page.goto(pathToFileURL(fixture).href);
+    const { addDays } = await import('../src/shared/logic.mjs');
+    const far = await readAll(page, today, { answerTimeoutMs: 50, only: 1, daysBack: 40 });
+    assert.deepEqual([far.covered, far.appointments.length, far.problems, await page.evaluate(() => window.previousClicks)],
+      [{ date: addDays(today, -40), columns: [1] }, 0, {}, 1]);
+    // Where the date box does not take typing, the robot notices (the box does not show the day wanted after
+    // eCW's own step), starts over and goes back one day at a time: slower, never a different day.
+    await page.goto(pathToFileURL(fixture).href);
+    await page.evaluate(() => { window.typingIgnored = true; });
+    const slow = await readAll(page, today, { answerTimeoutMs: 50, only: 1, daysBack: 12 });
+    assert.deepEqual([slow.covered.date, slow.problems, await page.evaluate(() => window.previousClicks)], [addDays(today, -12), { 'day-not-reached-by-typing': 1 }, 12]);
+    // A near day is not worth the typing.
+    await page.goto(pathToFileURL(fixture).href);
+    const near = await readAll(page, today, { answerTimeoutMs: 50, only: 1, daysBack: 3 });
+    assert.deepEqual([near.covered.date, near.problems, await page.evaluate(() => window.previousClicks)], [addDays(today, -3), {}, 3]);
+
     // One of Bob's notes is under another surname: it is not used, the others are. If all of them are, nothing is.
     for (const [which, expected] of [[/11\/24/, 0], [/./, 1]]) {
       await page.goto(pathToFileURL(fixture).href);
