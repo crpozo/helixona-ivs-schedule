@@ -96,6 +96,27 @@ Each morning the job signs in to eCW (web, V12) with a headless browser and:
    with nothing to go by, is taken as the usual 20 weeks, and the row says that its end date is assumed.
    An order still without a name is compared with the clinic's recipe book (below).
 
+#### Requests in telephone and web encounters
+
+Staff ask the provider for a prescription, or its renewal, in a telephone or web encounter: they write the request
+in its message and the order itself under “Virtual Visit”, for the provider to sign. The order is there from the
+moment it is asked for, so it is **not a prescription until the provider answers in that encounter**. The
+encounter's status says nothing about that (answered ones stay “Open”, and unanswered ones get “Addressed”).
+
+- The robot reads the encounter's message and its “Action Taken” before it opens “Virtual Visit”. The provider's
+  answer is words such as “encounter reviewed. Agree with plan and IV.”, “Agreed”, “approved”, “please see new …
+  Rx”, or “done per request” under Action Taken (`providerAnswered`). The request's own words (“if agreeable to
+  plan”, “if you agree”) and a question back are not an answer.
+- With no answer the order is saved as **Requested**: no IV counts as valid under it, the visit is red on the
+  day's sheet (“Rx requested in eCW on …, not signed by the provider yet”), and the prescription it would renew
+  stays Expired, not Renewed. The row says when it was asked.
+- An unanswered encounter is opened again every time its patient is read, however old, so the answer is picked up
+  when it comes. An answered one is kept and not opened again.
+- The same order found in another note (the IV note of the first visit under it, or the provider's own note) is a
+  prescription whatever the encounter says.
+- When the provider signed some other way, staff say so under Edit (“Mark as signed”): their word stands until
+  the robot finds the answer itself.
+
 #### Global Alerts
 
 Staff also keep the current prescription in the patient's Global Alerts in eCW, as an alert named “IV Rx”: its notes

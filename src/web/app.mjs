@@ -180,11 +180,11 @@ export async function handle(event) {
     return json(views.rxRowState(now, await listRx(), await list('appt'), today));
   }
   // The same, and archiving, from the Edit page.
-  if (method === 'POST' && ['/rx/renewal', '/rx/archive', '/rx/prn'].includes(path)) {
+  if (method === 'POST' && ['/rx/renewal', '/rx/archive', '/rx/prn', '/rx/confirm'].includes(path)) {
     const { id, on } = parseForm(event);
     const row = await rowOf(id);
     if (!row) return page('Not found', 'rx', '<p>That prescription no longer exists.</p>', 404);
-    const what = { '/rx/archive': 'archived', '/rx/renewal': 'renewalRequest', '/rx/prn': 'prn' }[path];
+    const what = { '/rx/archive': 'archived', '/rx/renewal': 'renewalRequest', '/rx/prn': 'prn', '/rx/confirm': 'confirmed' }[path];
     // "Not PRN" is staff's word too: it stands against what the robot read in the order, so it is kept, not cleared.
     await setOnRow(row, { [what]: what === 'prn' && on !== '1' ? { ...mark('1'), off: true } : mark(on) });
     audit(user, `rx.${path.slice(4)}.${on === '1' ? 'set' : 'undo'}`, row.id);

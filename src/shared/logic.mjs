@@ -59,6 +59,7 @@ export const norm = (s) => String(s ?? '').trim().toLowerCase().replace(/\s+/g, 
 export const givenCount = (rx) => (Number(rx.used) || 0) + (Number(rx.usedUnknown ? rx.visitCount : rx.usedSince) || 0);
 
 export function rxStatus(rx, onDate) {
+  if (isRequested(rx)) return 'requested';
   if (isPrn(rx)) return 'prn';
   const qty = Number(rx.quantity) || 0;
   const used = givenCount(rx);
@@ -73,6 +74,7 @@ export const STATUS_LABEL = {
   active: 'Active',
   expiring: 'Expiring soon',
   expired: 'Expired',
+  requested: 'Requested', // asked of the provider in an eCW telephone or web encounter, with no answer from the provider there yet
   renewed: 'Renewed', // past or nearly past its end date, but a later prescription has taken over
   completed: 'All doses given',
   pending: 'Not started',
@@ -89,7 +91,7 @@ export const USABLE_STATUSES = ['active', 'expiring', 'prn'];
  * What staff add to a prescription on the site: their notes, that a renewal was asked for ({ at, by }),
  * that it is archived ({ at, by }). The robot's reading of eCW never replaces these.
  */
-export const STAFF_FIELDS = ['remarks', 'renewalRequest', 'archived', 'prn'];
+export const STAFF_FIELDS = ['remarks', 'renewalRequest', 'archived', 'prn', 'confirmed'];
 
 /** The stored records a prescription row stands for (mergeSameOrders): what staff set on the row is set on each. */
 export const membersOf = (rx) => rx.members ?? [rx.id];
@@ -100,6 +102,13 @@ export const markOf = (mark) => (mark && typeof mark === 'object' && typeof mark
  * ({ at, by }, or with `off` to say it is not one); otherwise what the robot read in the order (`asNeeded`).
  */
 export const isPrn = (rx) => (markOf(rx.prn) ? !rx.prn.off : Boolean(rx.asNeeded));
+/**
+ * Asked for, not prescribed yet. Staff ask the provider for a prescription in a telephone or web encounter and
+ * write the order there for the provider to sign. Until the provider answers in that encounter it is a request:
+ * no IV may be given under it, and it renews nothing. Staff can say on the site that it was signed (`confirmed`,
+ * { at, by }) when the provider said so some other way.
+ */
+export const isRequested = (rx) => Boolean(rx?.requested) && !markOf(rx.confirmed);
 const latestMark = (rows, field) => rows.map((r) => markOf(r[field])).filter(Boolean).sort((a, b) => b.at.localeCompare(a.at))[0] ?? null;
 const latestRequest = (rows) => rows.map((r) => markOf(r.renewalRequest)).filter(Boolean).sort((a, b) => b.at.localeCompare(a.at))[0] ?? null;
 
@@ -185,7 +194,7 @@ function foldDoses(prescriptions) {
     if (typeof x !== 'string') return [x];
     const rows = groups.get(x);
     const names = [...new Set(rows.map((r) => canonIv(r.ivName)))];
-    const orders = rows.filter((r) => ['note', 'contents'].includes(r.nameFrom)); // read from what the doctor wrote
+    const orders = rows.filter((r) => ['note', 'contents'].includes(r.nameFrom) && !isRequested(r)); // read from what the doctor wrote (and signed)
     // One row already, or two different orders written the same day: nothing to fold.
     if (names.length === 1 || new Set(orders.map((r) => canonIv(r.ivName))).size > 1) return rows;
     const latest = rows.filter((r) => r.usedAsOf).sort((a, b) => b.usedAsOf.localeCompare(a.usedAsOf))[0];
@@ -206,6 +215,8 @@ function foldDoses(prescriptions) {
       // Asked for or archived on any of them is asked for or archived: they are one prescription.
       renewalRequest: latestRequest(rows), archived: rows.map((r) => markOf(r.archived)).find(Boolean) ?? null, members: rows.flatMap(membersOf),
       prn: latestMark(rows, 'prn'), asNeeded: rows.some((r) => r.asNeeded),
+      // A request only while every part of it is one.
+      requested: rows.every((r) => Boolean(r.requested)), confirmed: latestMark(rows, 'confirmed'),
     }];
   });
 }
@@ -233,7 +244,9 @@ export function mergeSameOrders(prescriptions) {
     slot.row = { ...keep, notes, remarks: keep.remarks || drop.remarks || '', renewalRequest: latestRequest([keep, drop]),
       prescriber: keep.prescriber || drop.prescriber || '',
       // An end that was only assumed gives way to one that was written.
-      ...(keep.endFrom === 'assumed' && drop.endFrom !== 'assumed' && drop.expDate ? { expDate: drop.expDate, endFrom: drop.endFrom ?? '' } : {}),
+      ...(keep.endFrom === 'assumed' && drop.endFrom !== 'assumed' && drop.expDate && !drop.requested ? { expDate: drop.expDate, endFrom: drop.endFrom ?? '' } : {}),
+      // The same order read from a note as well is no longer only a request.
+      requested: Boolean(keep.requested && drop.requested), confirmed: latestMark([keep, drop], 'confirmed'),
       archived: markOf(keep.archived) ?? markOf(drop.archived), members: [...membersOf(other), ...membersOf(rx)],
       prn: latestMark([keep, drop], 'prn'), asNeeded: Boolean(keep.asNeeded || drop.asNeeded) };
   }
@@ -285,7 +298,7 @@ export function describeAppt(appt, prescriptions) {
   const given = appt.status === 'given';
   // If this visit is already counted, it *is* dose `used`; otherwise it is the next one.
   const n = given ? used : used + 1;
-  const dose = status === 'prn' ? 'PRN' : qty ? `IV ${Math.max(n, 1)} of ${qty}` : `IV #${Math.max(n, 1)}`;
+  const dose = status === 'prn' ? 'PRN' : status === 'requested' ? '' : qty ? `IV ${Math.max(n, 1)} of ${qty}` : `IV #${Math.max(n, 1)}`;
   let warning = '';
   if (!given) {
     if (status === 'expired') {
@@ -295,6 +308,7 @@ export function describeAppt(appt, prescriptions) {
         && norm(r.patientName) === norm(appt.patientName) && USABLE_STATUSES.includes(rxStatus(r, appt.date)));
       if (newer) warning += `. A newer Rx (${fmtDate(newer.prescribedDate)} – ${fmtDate(newer.expDate)}) does not name its IV: check the F/U note`;
     }
+    else if (status === 'requested') warning = `Rx requested in eCW${rx.requestedOn ? ` on ${fmtDate(rx.requestedOn)}` : ''}, not signed by the provider yet`;
     else if (status === 'completed') warning = `All ${qty} prescribed IVs already given`;
     else if (status === 'pending') warning = `Rx starts ${fmtDate(rx.prescribedDate)}`;
   }

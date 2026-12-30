@@ -389,6 +389,19 @@ export function alertsHeader(heading) {
   return { patient: t.split(/\p{Extended_Pictographic}|\d/u)[0].trim(), accountNumber: /No\.?\s*:?\s*(\d+)/i.exec(t)?.[1] ?? '' };
 }
 
+/**
+ * Has the provider answered a telephone or web encounter's request for an IV prescription? Staff write the request
+ * in its message ("kindly review and sign off on IVRx if agreeable to plan", "Please review and renew the
+ * prescription for the requested start date") and the order for the provider to sign. The provider answers in the
+ * same message ("encounter reviewed. Agree with plan and IV.", "Agreed", "please see new Mito Boost Rx") or under
+ * "Action Taken" ("done per request"). Until then the order is a request, not a prescription. A question back
+ * ("I need the start date...") is no answer, and neither are the request's own words ("if agreeable", "if you agree").
+ */
+export function providerAnswered(message, action) {
+  const said = `${message ?? ''}\n${action ?? ''}`.replace(/\u00a0/g, ' ').replace(/\bagreeable\b/gi, ' ').replace(/\bif\b[^.?!\n]{0,40}\bagree\w*/gi, ' ');
+  return /\bagree[ds]?\b|\bapproved\b|\bsigned\b|\bdone per request\b|\bsee (the )?new\b[^.?!\n]{0,40}\b(rx|script|prescription|order)\b/i.test(said);
+}
+
 /** Visits where a provider writes or renews orders (not IVs, vitals, calls or devices). */
 export const isProviderVisit = (type) =>
   /\bF\/?U\b|\bFUP\b|follow|\bNP\b|TOCPT|telemed/i.test(type || '') && !/MEAD|web/i.test(type || '');

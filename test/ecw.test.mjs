@@ -138,7 +138,9 @@ test('screen steps read the day and the prescriptions from the stand-in eCW page
       ['Gamma, Gia', 'Flow 5-25', '2026-12-20', '2027-05-09', 0, 0, true, '', ''],
       // Newest note has no end date and "NEED RX": dates from the visit left in ARR, number from the one before.
       ['Beta, Bob', 'MegaC 75g', '2026-11-01', '2027-03-20', 2, 8, false, '2026-11-24', 'Dana Demo, NP'],
-      // Written only in a web encounter whose reason says "IV Script".
+      // Asked for in a call that nobody has answered: a request, not a prescription yet.
+      ['Beta, Bob', 'Cog Supp', '2026-12-21', '2027-05-10', 0, 60, true, '', 'Sample, Sam'],
+      // Written only in a web encounter whose reason says "IV Script", and answered there by the provider.
       ['Beta, Bob', 'MastC', '2026-12-03', '2027-04-22', 0, 60, true, '', 'Sample, Sam'],
       // Only in Bob's Global Alerts, with its dates in the alert's notes.
       ['Beta, Bob', 'Detox Prime', '2026-12-10', '2027-04-29', 0, 0, true, '', ''],
@@ -147,10 +149,12 @@ test('screen steps read the day and the prescriptions from the stand-in eCW page
     ]);
     // Visits given under each prescription: 11/30 for Ann's first Mito Boost, 12/14 for its renewal,
     // none for the MegaC (its only visit was after it expired).
-    assert.deepEqual(out.prescriptions.map((p) => p.visitCount), [2, 0, 1, 0, 0, 2, 0, 0, 0]); // Ann's: the visit it was renewed in, and the one of 11/30
+    assert.deepEqual(out.prescriptions.map((p) => p.visitCount), [2, 0, 1, 0, 0, 2, 0, 0, 0, 0]); // Ann's: the visit it was renewed in, and the one of 11/30
     // Given after the last written number: Bob's note of 11/24 says 2, and he had another on 12/2.
-    assert.deepEqual(out.prescriptions.map((p) => p.usedSince), [0, 0, 0, 0, 0, 1, 0, 0, 0]);
-    assert.deepEqual(out.prescriptions.map((p) => p.nameFrom ?? ''), ['', '', 'contents', 'none', 'alert', '', 'note', 'alert', 'alert']);
+    assert.deepEqual(out.prescriptions.map((p) => p.usedSince), [0, 0, 0, 0, 0, 1, 0, 0, 0, 0]);
+    assert.deepEqual(out.prescriptions.map((p) => p.nameFrom ?? ''), ['', '', 'contents', 'none', 'alert', '', 'note', 'note', 'alert', 'alert']);
+    // Only the unanswered one is a request; it says when it was asked.
+    assert.deepEqual(out.prescriptions.filter((p) => p.requested).map((p) => [p.ivName, p.requestedOn]), [['Cog Supp', '2026-12-20']]);
     assert.deepEqual(out.prescriptions.filter((p) => p.nameFrom === 'alert').map((p) => [p.alertText, p.endFrom]), [
       ['IV Rx: Foundational Flow 25 (Titrate) 12/20/26. Expiry Date: 05/09/2027', 'alert'], ['IV Rx: Detox Prime 12.10 - 04.29.27', 'alert'], ['IV Rx: Migraine PRN', 'assumed'],
     ]);
@@ -163,7 +167,8 @@ test('screen steps read the day and the prescriptions from the stand-in eCW page
     assert.deepEqual(out.problems, { // twice each: the day's read, then the first full read
       'todays-iv:never-given-before': 4,
       'order-from-provider-note:name-from-contents': 2, 'order-from-provider-note:name-from-none': 2,
-      'order-from-provider-note:name-from-note': 2,
+      'order-from-provider-note:name-from-note': 4,
+      'order-requested:not-answered': 2,
       'phone:inactive-user': 2, // a call about an IV with no order in it
       'alert:same-as-note': 4, 'alert:prescription': 6,
       'alert:not-made-out': 2, // one of Bob's "IV Rx" alerts says "see chart"
@@ -242,8 +247,31 @@ test('screen steps read the day and the prescriptions from the stand-in eCW page
     await page.goto(pathToFileURL(fixture).href);
     const later = await readAll(page, today, { answerTimeoutMs: 50, only: 2, history: new Set(['beta, bob']) });
     assert.ok(later.prescriptions.some((p) => p.ivName === 'MastC') && !later.appointments[0].fullRead);
-    assert.equal(await page.evaluate(() => window.phoneOpened), 2);
+    assert.equal(await page.evaluate(() => window.phoneOpened), 3);
     assert.deepEqual(await page.evaluate(() => window.forbidden), []);
+    assert.deepEqual(later.prescriptions.filter((p) => p.requested).map((p) => p.ivName), ['Cog Supp']);
+
+    // What was kept of an encounter is used again only if the provider had answered it. A request is opened again, for
+    // the answer: here the old web encounter is kept (answered), and the recent call and the one with nothing in it are opened.
+    const bob = later.reads['beta, bob'].visits;
+    const web = Object.keys(bob).find((k) => k.startsWith('2026-12-03') && k.includes('|WEB|'));
+    assert.deepEqual(bob[web].orders.map((o) => [o.ivName, o.signed]), [['MastC', true]]);
+    await page.goto(pathToFileURL(fixture).href);
+    await readAll(page, today, { answerTimeoutMs: 50, only: 2, history: new Set(['beta, bob']), cache: new Map([['beta, bob', bob]]) });
+    assert.equal(await page.evaluate(() => window.phoneOpened), 2);
+    // Kept from before the answer was there (or before answers were looked for): opened again, and it is a prescription now.
+    for (const signed of [false, undefined]) {
+      await page.goto(pathToFileURL(fixture).href);
+      const before = { ...bob, [web]: { ...bob[web], orders: bob[web].orders.map((o) => ({ ...o, signed })) } };
+      const now = await readAll(page, today, { answerTimeoutMs: 50, only: 2, history: new Set(['beta, bob']), cache: new Map([['beta, bob', before]]) });
+      assert.equal(await page.evaluate(() => window.phoneOpened), 3);
+      assert.deepEqual(now.prescriptions.filter((p) => p.requested).map((p) => p.ivName), ['Cog Supp']);
+    }
+    // The provider answers the call: its order is a prescription from the next read on.
+    await page.goto(pathToFileURL(fixture).href);
+    await page.evaluate(() => { window.telAnswers = { '12/20/2026': 'Hello Dr S ... Please review and renew the prescription for the requested start date. Thank you. Agreed, renewed. Thanks, Dr.S' }; });
+    const answered = await readAll(page, today, { answerTimeoutMs: 50, only: 2, history: new Set(['beta, bob']), cache: new Map([['beta, bob', bob]]) });
+    assert.deepEqual([answered.prescriptions.filter((p) => p.requested).length, answered.prescriptions.find((p) => p.ivName === 'Cog Supp').requestedOn, answered.problems['order-requested:not-answered']], [0, '', undefined]);
 
     // Recently read patients are not opened again when going through earlier days.
     await page.goto(pathToFileURL(fixture).href);

@@ -1,5 +1,5 @@
 import {
-  PAST_STATUSES, USABLE_STATUSES, canonIv, givenCount, isNonInfusion, isPrn, markOf, matchRx, sameLine,
+  PAST_STATUSES, USABLE_STATUSES, canonIv, givenCount, isNonInfusion, isPrn, isRequested, markOf, matchRx, sameLine,
   IV_COLUMNS, STATUS_LABEL, addDays, trafficLight, fmtDate, fmtLongDate, fmtTime, norm, rxStatus, todayPT,
 } from '../shared/logic.mjs';
 
@@ -62,7 +62,7 @@ export function layout({ title, active, user, lastSync, body, version = '' }) {
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="stylesheet" href="/app.css?v=15"></head>
+<link rel="stylesheet" href="/app.css?v=16"></head>
 <body>
 <svg class="sprite" aria-hidden="true"><symbol id="pdf-file" viewBox="0 0 24 28"><path d="M4.5 1.5h10l6 6v18a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1v-23a1 1 0 0 1 1-1z" fill="#fff" stroke="#8d8570"/><path d="M14.5 1.5v6h6" fill="none" stroke="#8d8570"/><rect x="0" y="13" width="19" height="10" rx="2" fill="#b3261e"/><text x="9.5" y="20.6" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="700" fill="#fff">PDF</text></symbol><symbol id="open-new" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 9.5v3a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1h3"/><path d="M9.5 2.5h4v4"/><path d="M13.5 2.5 7.5 8.5"/></symbol></svg>
 <div class="masthead"><header class="top">
@@ -115,7 +115,7 @@ export const renewalCell = (rx, canAsk) => (markOf(rx.renewalRequest)
 function statusFinder(prescriptions, today, recent) {
   const ofPatient = new Map();
   for (const r of prescriptions) ofPatient.set(norm(r.patientName), [...(ofPatient.get(norm(r.patientName)) ?? []), r]);
-  const renewal = (rx) => (ofPatient.get(norm(rx.patientName)) ?? []).filter((o) => o !== rx && o.id !== rx.id && o.nameFrom !== 'none'
+  const renewal = (rx) => (ofPatient.get(norm(rx.patientName)) ?? []).filter((o) => o !== rx && o.id !== rx.id && o.nameFrom !== 'none' && !isRequested(o) // a request renews nothing
     && o.prescribedDate > rx.prescribedDate && rxStatus(o, today) !== 'expired' && sameLine(o.ivName, rx.ivName))
     .sort((a, b) => a.prescribedDate.localeCompare(b.prescribedDate))[0];
   return (rx) => {
@@ -143,6 +143,7 @@ function recentVisits(prescriptions, appointments, today) {
   return recent;
 }
 const STATUS_TITLE = {
+  requested: 'Staff asked the provider for this in an eCW telephone or web encounter, and the provider has not answered there yet. It is not a prescription until then.',
   prn: 'Given as needed: it has no end date to renew.',
   unused: `It ended more than ${RECENT_DAYS} days ago and no IV was given under it in the last ${RECENT_DAYS} days: nothing to renew.`,
 };
@@ -173,6 +174,7 @@ export function rxListPage({ prescriptions, appointments = [], today, done }) {
   // Under the IV's name, in small print: that it is a titrate and the doses given so far, who prescribed it, and when the name is the robot's reading.
   const TITRATE = { 'Flow 5-25': 'Titrate 5–25 g', MegaC: 'Titrate 25–100 g' };
   const hints = (rx) => [TITRATE[canonIv(rx.ivName)], rx.doses?.length && `given ${rx.doses.join(', ')} g`, esc(rx.prescriber),
+    isRequested(rx) && `<span title="The order is in a telephone or web encounter that the provider has not answered. If the provider did sign it, say so under Edit.">requested in eCW${rx.requestedOn ? ` ${fmtDate(rx.requestedOn)}` : ''}, not signed yet</span>`,
     rx.nameFrom === 'contents' && '<span title="The order leaves the IV\'s name blank: it was named from what the order contains.">named from its contents</span>',
     rx.nameFrom === 'alert' && `<span title="No eCW note with this prescription was found. It is what the patient\'s Global Alert in eCW says${rx.alertText ? `: ${esc(rx.alertText)}` : ''}.">from the eCW Global Alert${rx.undated ? ', which gives no dates' : rx.yearGuessed ? ', which gives no year' : rx.startGuessed ? ', which gives no start date' : ''}</span>`,
     rx.endFrom === 'assumed' && !isPrn(rx) && !rx.undated && `<span title="${rx.nameFrom === 'alert' ? 'The alert gives no end date' : 'The order gives no length and no count'}: the usual 20 weeks were taken.">end date assumed, 20 weeks</span>`].filter(Boolean);
@@ -210,7 +212,7 @@ export function rxListPage({ prescriptions, appointments = [], today, done }) {
 </tr>`;
   }).join('\n');
 
-  const summary = ['active', 'expiring', 'expired', 'completed', 'prn']
+  const summary = ['active', 'expiring', 'expired', 'requested', 'completed', 'prn']
     .filter((s) => counts[s]).map((s) => `${counts[s]} ${STATUS_LABEL[s].toLowerCase()}`).join(' · ');
 
   return `${done === 'archived' ? '<div class="note ok no-print" role="status">Archived. It is off this list: choose <strong>Status: Archived</strong> to see it or to put it back.</div>' : ''}<div class="bar">
@@ -272,6 +274,10 @@ export function rxFormPage({ rx = {}, row, prescriptions = [], appointments = []
   <div class="act"><div><strong>Renewal request</strong>
     <div class="muted small">${asked ? `Requested ${fmtDate(dayOf(asked.at))} ${byWhom(asked)}.` : 'Not requested yet. Press when the doctor has been asked to renew it, so nobody asks twice.'}</div></div>
     <form method="post" action="/rx/renewal">${hidden}<input type="hidden" name="on" value="${asked ? '0' : '1'}"><button type="submit" class="${asked ? '' : 'strong'}">${asked ? 'Undo request' : 'Request IV renewal'}</button></form></div>
+  ${row.requested ? `<div class="act"><div><strong>Signed by the provider</strong>
+    <div class="muted small">${markOf(row.confirmed) ? `Marked as signed ${fmtDate(dayOf(row.confirmed.at))} ${byWhom(row.confirmed)}. It counts as a prescription.`
+    : `The robot read this order in a telephone or web encounter${row.requestedOn ? ` of ${fmtDate(row.requestedOn)}` : ''} and found no answer from the provider there, so it is shown as Requested. Press only if the provider did sign it.`}</div></div>
+    <form method="post" action="/rx/confirm">${hidden}<input type="hidden" name="on" value="${markOf(row.confirmed) ? '0' : '1'}"><button type="submit">${markOf(row.confirmed) ? 'Not signed' : 'Mark as signed'}</button></form></div>` : ''}
   <div class="act"><div><strong>PRN (as needed)</strong>
     <div class="muted small">${prn ? `${prnBy ? `Marked PRN ${fmtDate(dayOf(prnBy.at))} ${byWhom(prnBy)}.` : 'The order in eCW says PRN.'} It does not expire and is not renewed.`
     : 'For a prescription given only as needed. It stops counting as expired and is not renewed.'}</div></div>

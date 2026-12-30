@@ -14,7 +14,7 @@ import { EcwError, scrubbed } from './ecw.mjs';
 import { isTestChart } from '../shared/ecw-note.mjs';
 import { copyVisibleNote, orderHtml, pdfMaker } from './note-pdf.mjs';
 import {
-  alertsHeader, isAdministeredStatus, isCancelledStatus, isGivenStatus, isIvResource, isIvReason, isPhoneVisit, isProviderVisit, nameMatch, nameOrder, noteMatch, noteHeader, parseIvAlerts, parseIvNote, parseIvOrders, stableId, UNNAMED_IV, time12To24, usDateToIso,
+  alertsHeader, isAdministeredStatus, isCancelledStatus, isGivenStatus, isIvResource, isIvReason, isPhoneVisit, isProviderVisit, nameMatch, nameOrder, noteMatch, noteHeader, parseIvAlerts, parseIvNote, parseIvOrders, providerAnswered, stableId, UNNAMED_IV, time12To24, usDateToIso,
 } from './ecw-parse.mjs';
 
 export const SCREENS_MAPPED = true;
@@ -362,6 +362,8 @@ async function withPhoneNote(page, dom, use, at = () => {}) {
   const tab = page.locator(`${PHONE}Link2`); // "Virtual Visit"
   await tab.waitFor({ timeout: 30_000 });
   await page.waitForTimeout(Math.min(answerMs, 1500));
+  // What staff asked and what the provider answered are on the window's first page: the message, and "Action Taken".
+  const said = await page.evaluate(() => ({ message: document.querySelector('#messageTextArea')?.value ?? '', action: document.querySelector('#actionTextArea')?.value ?? '' })).catch(() => ({ message: '', action: '' }));
   await tab.click({ timeout: 15_000 });
   at('phone:virtual-visit');
   const content = page.locator(PHONE_NOTE).first();
@@ -387,7 +389,7 @@ async function withPhoneNote(page, dom, use, at = () => {}) {
   }
   if (ready) {
     await steady(page, PHONE_NOTE, 900);
-    result = await use(content);
+    result = await use(content, said);
   }
   at('phone:closing');
   await closePhone(page);
@@ -539,12 +541,17 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
   let phoneFailed = false;
   for (const v of toOpen) {
     const visitKey = [v.date, v.cells[ENC.date + 1], v.cells[ENC.type], v.cells[ENC.provider]].join('|');
-    const read = async (content) => {
+    // In a telephone or web encounter the order is staff's request until the provider answers there (`signed`).
+    const read = async (content, said) => {
       const text = await content.innerText();
-      return { header: noteHeader(text), orders: parseIvOrders(text, { book }), match: noteMatch(patientName, text) };
+      const signed = v.phone ? providerAnswered(said?.message, said?.action) : true;
+      return { header: noteHeader(text), orders: parseIvOrders(text, { book }).map((o) => (v.phone ? { ...o, signed } : o)), match: noteMatch(patientName, text) };
     };
     let blockedNote = false;
     let got = v.date < settled ? cache[visitKey] : undefined;
+    // A request the provider had not answered is opened again each time: the answer comes later. (So is one read
+    // before the answer was looked for at all.)
+    if (got && v.phone && (got.orders ?? []).some((o) => o.signed !== true)) got = undefined;
     // read before; what was left without a name is looked at again, for what has been learnt about contents since
     if (got) got = { ...got, orders: (got.orders ?? []).map((o) => nameOrder(o, book)) };
     else if (!v.phone) got = await withNote(page, v.dom, read);
@@ -574,8 +581,12 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
       const id = stableId(header.accountNumber || patientName, o.ivName, o.prescribedDate, ...(o.nameFrom === 'none' ? [i] : []));
       // Named from its contents: while it had no name it was saved under this other id.
       const unnamedId = o.nameFrom === 'contents' ? stableId(header.accountNumber || patientName, UNNAMED_IV, o.prescribedDate, i) : '';
+      const unsigned = Boolean(v.phone) && o.signed !== true; // asked for in a telephone or web encounter, not answered there
       if (seenOrders.has(id)) { // the same order copied forward into an older note
         if (unnamedId) renamed.push({ from: unnamedId, to: savedAs.get(id) ?? id });
+        // Signed there, though the newer copy was only the request for it.
+        const first = found.find((f) => f.ecwId === (savedAs.get(id) ?? id));
+        if (first && !unsigned) Object.assign(first, { requested: false, requestedOn: '' });
         continue;
       }
       seenOrders.add(id);
@@ -591,9 +602,10 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
         || (o.nameFrom !== 'none' && f.prescribedDate === o.prescribedDate && norm(canonIv(f.ivName)) === norm(o.ivName)));
       savedAs.set(id, known?.ecwId ?? id);
       if (unnamedId) renamed.push({ from: unnamedId, to: known?.ecwId ?? id });
-      if (known) { // already read from an IV note: the provider's order decides the end date, unless its own is only assumed
-        if (o.endFrom !== 'assumed') known.expDate = o.expDate;
-        known.asNeeded ||= Boolean(o.asNeeded);
+      if (known) { // already read from an IV note: the provider's order decides the end date, unless its own is only assumed (or only asked for)
+        if (o.endFrom !== 'assumed' && !unsigned) known.expDate = o.expDate;
+        if (!unsigned) known.asNeeded ||= Boolean(o.asNeeded);
+        if (!unsigned && known.requested) Object.assign(known, { requested: false, requestedOn: '' });
         known.prescriber ||= v.cells[ENC.provider];
         if (o.diagnoses?.length) known.diagnoses = o.diagnoses;
         known.notes.push(...copies);
@@ -605,7 +617,9 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
         prescribedDate: o.prescribedDate, expDate: o.expDate, prescriber: v.cells[ENC.provider], diagnoses: o.diagnoses ?? [],
         quantity: o.quantity, used: 0, usedUnknown: true, usedAsOf: '', visitDates: given.map((x) => x.date),
         asNeeded: Boolean(o.asNeeded), endFrom: o.endFrom ?? '',
+        requested: unsigned, requestedOn: unsigned ? v.date : '',
       });
+      if (unsigned) problem('order-requested:not-answered');
       problem(`order-from-provider-note:name-from-${o.nameFrom}`);
     }
   }
@@ -673,7 +687,7 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
  * encounters: all of them, and those after the visit whose note has the latest treatment number.
  */
 function countVisits({ visitDates, ...rx }, all) {
-  const renewal = all.filter((o) => o.nameFrom !== 'none' && sameLine(o.ivName, rx.ivName) && o.prescribedDate > rx.prescribedDate)
+  const renewal = all.filter((o) => o.nameFrom !== 'none' && !o.requested && sameLine(o.ivName, rx.ivName) && o.prescribedDate > rx.prescribedDate)
     .map((o) => addDays(o.prescribedDate, -1)).sort()[0];
   const end = [rx.expDate, renewal].filter(Boolean).sort()[0] ?? '9999';
   const under = visitDates.filter((d) => d >= rx.prescribedDate && d <= end);
