@@ -231,7 +231,8 @@ async function readGlobalAlerts(page, rowIndex, patientName, at, problem) {
     await table.waitFor({ timeout: Math.min(15_000, Math.max(2_000, answerMs * 3)) });
     await listed;
     await steady(page, `${ALERTS} #billingGlobalDetailsTbl2`, 300, 4000);
-    const heading = await page.locator(`${ALERTS} .modal-title`).first().innerText();
+    // The patient is in a part of its own inside the heading: the heading's words run straight into the surname.
+    const heading = await page.locator(`${ALERTS} .modal-title span`).first().innerText();
     const { heads, rows } = await table.evaluate((t) => ({
       heads: [...t.querySelectorAll('thead th')].map((th) => th.innerText.trim()),
       rows: [...t.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((td) => td.innerText.trim())),

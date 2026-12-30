@@ -372,7 +372,7 @@ export function parseIvAlerts(alerts, today) {
   return { found, unread };
 }
 
-/** The patient a Global Alerts window is for, from its heading ("Global Alerts  Alpha, Ann A  🎂 Jan 02, 1960 (66 yo F)  📁 Acct No. 1001"). */
+/** The patient a Global Alerts window is for, from the patient part of its heading ("ALPHA, Ann A  🎂 Jan 02, 1960 (66 yo F)  📁 Acct No. 1001"). */
 export function alertsHeader(heading) {
   const t = String(heading ?? '').replace(/\u00a0/g, ' ').replace(/^\s*[×x]?\s*Global Alerts?\s*/i, '');
   return { patient: t.split(/\p{Extended_Pictographic}|\d/u)[0].trim(), accountNumber: /No\.?\s*:?\s*(\d+)/i.exec(t)?.[1] ?? '' };

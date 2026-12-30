@@ -53,6 +53,7 @@ test('only "IV Rx" alerts are prescriptions, and one that cannot be made out is 
 });
 
 test('the alerts window says whose it is', () => {
+  assert.deepEqual(alertsHeader('ALPHA, Ann A   \u{1F382}  Jan 02, 1960 (66 yo F)   \u{1F4C1}  Acct No. 1001'), { patient: 'ALPHA, Ann A', accountNumber: '1001' });
   assert.deepEqual(alertsHeader('Global Alerts  Alpha, Ann A \u{1F382} Jan 02, 1960 (66 yo F) \u{1F4C1} Acct No. 1001'), { patient: 'Alpha, Ann A', accountNumber: '1001' });
   assert.deepEqual(alertsHeader('× Global Alerts Beta, Bob DOB: 03/04/1970 Acct No: 1002'), { patient: 'Beta, Bob DOB:', accountNumber: '1002' });
   assert.deepEqual(alertsHeader(''), { patient: '', accountNumber: '' });
