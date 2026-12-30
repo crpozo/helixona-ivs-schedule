@@ -168,7 +168,9 @@ does not fit the eCW form, nothing is written and the row says why. See `docs/ec
 
 To load patients who are not on today's schedule, run the job for earlier days: payload
 `{"column":1,"daysBack":5}` uses the IV-1 schedule of five days ago and skips anyone read in the last week.
-`scripts/backfill.sh <first> <last>` does this for a range of days, one day at a time.
+`scripts/backfill.sh <first> <last>` does this for a range of days, one day at a time. It starts the runs without
+waiting on them and reads their answers from the robot's log: a run can take 15 minutes, and a connection held
+open that long is not sure to last (a run cut that way was counted as failed while it went on reading).
 
 ### What the eCW connection still needs
 
