@@ -15,6 +15,11 @@ td.num,td.exp,.time,.lights,table.log td.n{font-variant-numeric:tabular-nums}
 a{color:var(--brand);text-underline-offset:3px}
 a:hover{color:var(--brand-hi)}
 :focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+/* The bar with the three pages stays at the top while the page scrolls (not on small screens, where it would take a third of the height). */
+.masthead{position:sticky;top:0;z-index:65}
+html{scroll-padding-top:84px}
+@media (max-width:760px),(max-height:520px){.masthead{position:static}html{scroll-padding-top:0}}
+@media print{.masthead{position:static}}
 header.top{-webkit-font-smoothing:antialiased;--brand:#d6b981;--brand-hi:#e6cc98;--muted:#a9a394;--line-gold:rgba(214,185,129,.35);background:#000;border-bottom:1px solid var(--line-gold);display:flex;gap:12px 32px;align-items:center;padding:14px 28px;flex-wrap:wrap}
 header.top .logo{display:flex;align-items:center;gap:16px;text-decoration:none}
 header.top .logo img{height:36px;width:auto;display:block}
@@ -31,7 +36,7 @@ h2{font-family:var(--heading);font-weight:400;font-size:32px;line-height:1.2;let
 /* Changing day: the day on screen dims and cannot be typed in while the next one is on its way. */
 .days [data-days-note]:empty{display:none}.days [data-days-note]{margin-right:6px}
 main.changing>:not(.bar){opacity:.4;pointer-events:none;transition:opacity .15s .08s}
-.loading-strip{position:fixed;left:0;top:0;z-index:60;width:100%;height:3px;overflow:hidden;background:var(--gold-hi);opacity:0;animation:strip-in .15s .1s forwards}
+.loading-strip{position:fixed;left:0;top:0;z-index:80;width:100%;height:3px;overflow:hidden;background:var(--gold-hi);opacity:0;animation:strip-in .15s .1s forwards}
 .loading-strip::before{content:"";position:absolute;left:0;top:0;bottom:0;width:35%;background:var(--brand);animation:strip 1s ease-in-out infinite}
 @keyframes strip-in{to{opacity:1}}
 @keyframes strip{from{transform:translateX(-100%)}to{transform:translateX(300%)}}
@@ -71,7 +76,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--brand);outline:none}
 /* Dropdowns: one arrow, set in from the edge, and room for it. (Those in the Treatment log's cells keep the browser's.) */
 select:not([data-log]){appearance:none;-webkit-appearance:none;padding-right:34px;background-image:url("/img/chevron.svg");background-repeat:no-repeat;background-position:right 12px center;background-size:12px 12px;text-overflow:ellipsis;cursor:pointer}
 /* A newer version of the site was published while this page was open. */
-.update{position:sticky;top:0;z-index:70;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:center;padding:10px 16px;background:var(--brand-hi);color:#fff;font-weight:500}
+.update{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:center;padding:10px 16px;background:var(--brand-hi);color:#fff;font-weight:500}
 .update button,.update button:hover{background:#fff;border-color:#fff;color:var(--brand-hi);padding:4px 16px;font-weight:600}
 ::placeholder{color:#767061;opacity:1}
 label{display:block;font-size:12px;font-weight:500;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
@@ -349,7 +354,8 @@ document.addEventListener('submit', function (e) {
       b.type = 'button'; b.textContent = 'Reload';
       b.addEventListener('click', function () { location.reload(); });
       bar.appendChild(b);
-      document.body.insertBefore(bar, document.body.firstChild);
+      var top = document.querySelector('.masthead'); // above the bar of pages, and it stays in view with it
+      if (top) top.insertBefore(bar, top.firstChild); else document.body.insertBefore(bar, document.body.firstChild);
     }).catch(function () {});
   }
   setInterval(check, 300000);
