@@ -671,3 +671,9 @@ test('a day far back is read for its patients only: their prescriptions are kept
   await runSync({ store, credentials: {}, column: 1, daysBack: KEEP_VISITS_DAYS, readSince: since, fetch: fetch('2026-11-14'), saveNote: async () => {} });
   assert.deepEqual((await store.list('appt')).map((a) => a.date), ['2026-11-14']);
 });
+
+test('a run may be asked for a day as far back as a full read of a patient reaches, and no further', async () => {
+  const { daysBackOf, MAX_DAYS_BACK } = await import('../src/sync/index.mjs');
+  assert.equal(MAX_DAYS_BACK, 800);
+  assert.deepEqual([730, '381', 0, undefined, 'x', -4, 5000].map(daysBackOf), [730, 381, 0, 0, 0, 0, 800]);
+});

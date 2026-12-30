@@ -194,6 +194,12 @@ test('screen steps read the day and the prescriptions from the stand-in eCW page
     await page.evaluate(() => { window.calendarBroken = true; });
     const slow = await readAll(page, today, { answerTimeoutMs: 50, only: 1, daysBack: 12 });
     assert.deepEqual([slow.covered.date, slow.problems, await page.evaluate(() => window.previousClicks)], [addDays(today, -12), { 'day-not-reached-directly': 1 }, 12]);
+    // From very far there is no slow way: hundreds of lists one by one would leave no time to read. The run says so and reads nothing.
+    await page.goto(pathToFileURL(fixture).href);
+    await page.evaluate(() => { window.calendarBroken = true; });
+    await assert.rejects(readAll(page, today, { answerTimeoutMs: 50, only: 1, daysBack: 300 }), (e) => e.safe === true && /did not go to the day asked for/.test(e.message));
+    assert.equal(await page.evaluate(() => window.previousClicks), 0);
+
     // A near day is not worth the calendar.
     await page.goto(pathToFileURL(fixture).href);
     const near = await readAll(page, today, { answerTimeoutMs: 50, only: 1, daysBack: 3 });

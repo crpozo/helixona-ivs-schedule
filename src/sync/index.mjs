@@ -106,6 +106,13 @@ export async function runWrite({ id, token } = {}, { store, write = writeEcwNote
   }
 }
 
+/**
+ * How many days back a run may be asked to go: two years and a little, which is as far as a full read of a
+ * patient reaches. (It was 120 while a day was reached one "previous day" at a time.)
+ */
+export const MAX_DAYS_BACK = 800;
+export const daysBackOf = (asked) => Math.min(Math.max(Number.parseInt(asked, 10) || 0, 0), MAX_DAYS_BACK);
+
 export const handler = async (event = {}, context) => {
   if (event.write) {
     const out = await runWrite(event.write);
@@ -124,7 +131,7 @@ export const handler = async (event = {}, context) => {
   const column = IV_COLUMNS.includes(Number(event.column)) ? Number(event.column) : undefined;
   // Sign in one after another rather than all at the same instant.
   if (column > 1) await new Promise((r) => setTimeout(r, (column - 1) * 20_000));
-  const out = await runSync({ column, deadline, daysBack: Math.min(Math.max(Number.parseInt(event.daysBack, 10) || 0, 0), 120), readSince: /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(event.readSince) ? event.readSince : '' });
+  const out = await runSync({ column, deadline, daysBack: daysBackOf(event.daysBack), readSince: /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(event.readSince) ? event.readSince : '' });
   console.log(JSON.stringify({ msg: 'sync complete', ...out }));
   return out;
 };

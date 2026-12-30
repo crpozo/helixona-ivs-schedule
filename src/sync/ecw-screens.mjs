@@ -199,6 +199,7 @@ async function jumpToDay(page, day) {
   } catch { return false; }
 }
 const JUMP_FROM_DAYS = 5; // nearer days are as quick one at a time
+const MAX_DAYS_ONE_BY_ONE = 120;
 
 const readRows = (page, selector) =>
   page.locator(selector).evaluateAll((trs) => trs.map((tr) => [...tr.children].map((td) => td.innerText.trim())));
@@ -547,6 +548,8 @@ export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTim
     if (daysBack >= JUMP_FROM_DAYS) {
       if (await jumpToDay(page, day)) return;
       problem('day-not-reached-directly'); // back to today, then the slow way
+      // Not from very far: hundreds of lists, one by one, would not leave time to read anything.
+      if (daysBack > MAX_DAYS_ONE_BY_ONE) throw Object.assign(new Error('eCW did not go to the day asked for'), { safe: true });
       await page.reload({ waitUntil: 'domcontentloaded' });
       await page.locator('#jellybean-panelLink4').waitFor({ timeout: 120_000 });
       await openOfficeVisits(page);
