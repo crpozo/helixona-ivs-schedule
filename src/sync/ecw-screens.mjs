@@ -207,6 +207,23 @@ const readRows = (page, selector) =>
 const ALERTS = '#global-alert-config'; // the Global Alerts window
 const ALERTS_CANCEL = '#billingGlobalDetailsBtn13';
 
+/**
+ * A notice eCW has left on top of the screen ("Please select one Encounter"...). While it is there nothing under
+ * it can be clicked. One with a single button, "OK" or "Close", is closed with it: that is all such a button does.
+ * One that asks something (two buttons or more) is never answered: the caller reloads the page instead.
+ */
+async function dismissNotices(page) {
+  for (let i = 0; i < 3; i++) {
+    const box = page.locator('.bootbox.modal.in:visible').last();
+    if (!(await box.count().catch(() => 0))) return;
+    const buttons = box.locator('.modal-footer button:visible');
+    if (await buttons.count() !== 1 || !/^\s*(ok|close)\s*$/i.test(await buttons.first().innerText().catch(() => ''))) return;
+    await buttons.first().click({ timeout: 5000 }).catch(() => {});
+    await page.waitForTimeout(400);
+  }
+}
+const noticeOpen = (page) => page.locator(`${ALERTS}:visible, .bootbox.modal.in:visible`).count().then((n) => n > 0, () => false);
+
 async function closeAlerts(page) {
   const cancel = page.locator(`${ALERTS} ${ALERTS_CANCEL}`);
   if (await cancel.isVisible().catch(() => false)) await cancel.click();
@@ -248,9 +265,13 @@ async function readGlobalAlerts(page, rowIndex, patientName, at, problem) {
     return { read: true, selected: true, accountNumber: who.accountNumber, alerts: rows.map((c) => ({ name: c[name] ?? '', notes: c[notes] ?? '', expiry: c[expiry] ?? '' })) };
   } catch (err) {
     problem('alerts-not-read');
+    // What was on top when it failed, by its id and classes only: so the log can say why.
+    const windows = await page.locator('.modal.in:visible').evaluateAll((ms) => ms.map((m) => `${m.id}.${m.className}`.slice(0, 90))).catch(() => []);
+    console.log(JSON.stringify({ alerts: 'not-read', windows }));
     await closeAlerts(page).catch(() => {});
-    // Still open: the patient is left unread, and the caller starts from a clean screen.
-    if (await page.locator(ALERTS).isVisible().catch(() => false)) throw err;
+    await dismissNotices(page);
+    // Something is still on top: the patient is left unread, and the caller starts again from a reloaded page.
+    if (await noticeOpen(page)) throw err;
     return { read: false, selected: false, alerts: [], accountNumber: '' };
   }
 }
@@ -267,7 +288,9 @@ async function closePatientWindows(page) {
     if (await btn.isVisible().catch(() => false)) await btn.click().catch(() => {});
     await page.waitForTimeout(300);
   }
-  return !(await page.locator(`#phub_dialog, ${ALERTS}`).first().isVisible().catch(() => false));
+  await dismissNotices(page);
+  // Anything left on top would stop every click that follows: the caller reloads the page then.
+  return !(await page.locator('#phub_dialog').first().isVisible().catch(() => false)) && !(await noticeOpen(page));
 }
 
 const PHONE = '#JellyBeanT-Telephone-Encounter-DetailView'; // telephone/web encounter window

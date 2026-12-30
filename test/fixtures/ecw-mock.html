@@ -21,6 +21,8 @@
   <table id="billingGlobalDetailsTbl2"><thead><tr><th></th><th></th><th>Type</th><th>Name</th><th>Notes</th><th>Expiry Date</th><th></th></tr></thead><tbody></tbody></table>
   <button id="billingGlobalDetailsBtn3" data-forbidden="New alert">New</button><button id="billingGlobalDetailsBtn4" data-forbidden="removes every alert"></button>
   <button id="billingGlobalDetailsBtn12" data-forbidden="OK (saves the alerts)">OK</button><button id="billingGlobalDetailsBtn13">Cancel</button></div>
+<div id="strayNotice" class="bootbox modal" style="position:fixed;inset:0;background:#fff">Please select one Encounter.<div class="modal-footer"><button>OK</button></div></div>
+<div id="strayQuestion" class="bootbox modal" style="position:fixed;inset:0;background:#fff">Do you want to save?<div class="modal-footer"><button data-forbidden="Yes (saves)">Yes</button><button data-forbidden="No">No</button></div></div>
 <div id="patient_hub" class="modal"><div id="phub_dialog"><button id="patient-hubBtn1" class="close">x</button>
   <ul><li id="patient-hubLinkEncounters">Encounters</li></ul></div></div>
 <div id="patientEncounter9" class="modal patient-encounter"><div id="enc-modal"><button id="Encounter-lookupBtn1" class="close">x</button>
@@ -131,12 +133,15 @@ const alertsOf = {
 $('#officeVisitsLink39').onclick = () => {
   if (picked.size !== 1) { window.forbidden.push('ECW Alert: Please select one Encounter.'); return; }
   if (window.alertsBroken) return; // the window does not open
+  // eCW answers with a notice instead, once: it covers the screen until its button is pressed.
+  if (window.alertsNotice) { $(window.alertsNotice).classList.add('in'); window.alertsNotice = ''; return; }
   const who = window.alertsFor || selected;
   $('#global-alert-config .modal-title span').textContent = `${who.replace(/^[^,]+/, (x) => x.toUpperCase())}   \u{1F382} Jan 02, 1960 (66 yo F) \u{1F4C1} Acct No. ${{ 'Alpha, Ann A': 1001, 'Beta, Bob': 1002 }[who] || 1003}`;
   $('#billingGlobalDetailsTbl2 tbody').innerHTML = (alertsOf[selected] || []).map((r) => `<tr><td></td><td></td>${r.map((x) => `<td>${x}</td>`).join('')}<td></td></tr>`).join('');
   $('#global-alert-config').classList.add('in');
 };
 $('#billingGlobalDetailsBtn13').onclick = () => $('#global-alert-config').classList.remove('in');
+$('#strayNotice button').onclick = () => $('#strayNotice').classList.remove('in');
 $('#officeVisitsBtnPH1').onclick = () => { if (picked.size !== 1) { window.forbidden.push('ECW Alert: Please select one Encounter.'); return; } $('#patient_hub').classList.add('in'); };
 $('#patient-hubLinkEncounters').onclick = () => {
   $('#Encounter-lookupTbl2 tbody').innerHTML = '<tr><th>Date</th><th>Type</th></tr>';

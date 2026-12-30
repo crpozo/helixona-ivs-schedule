@@ -208,6 +208,19 @@ test('screen steps read the day and the prescriptions from the stand-in eCW page
     const shut = await readAll(page, today, { answerTimeoutMs: 50, only: 1, history: new Set(['alpha, ann a', 'gamma, gia']) });
     assert.deepEqual([shut.problems['alerts-not-read'], shut.prescriptions.length, shut.unreadPatients], [2, 4, 0]);
     assert.deepEqual(await page.evaluate(() => window.forbidden), []); // the Hub was never asked for with no row, or two, selected
+    // eCW answers with a notice that covers the screen: its "OK" closes it, and only that patient's alerts go unread.
+    await page.goto(pathToFileURL(fixture).href);
+    await page.evaluate(() => { window.alertsNotice = '#strayNotice'; });
+    const noticed = await readAll(page, today, { answerTimeoutMs: 50, only: 1, history: new Set(['alpha, ann a', 'gamma, gia']) });
+    assert.deepEqual([noticed.problems['alerts-not-read'], noticed.unreadPatients, noticed.prescriptions.length], [1, 0, 5]); // Ann's four, and Gia's from her alert
+    assert.deepEqual(await page.evaluate(() => window.forbidden), []);
+    // One that asks a question is never answered: the page is loaded again, that patient is left for the next run, and the others are read.
+    await page.goto(pathToFileURL(fixture).href);
+    await page.evaluate(() => { window.alertsNotice = '#strayQuestion'; });
+    const asked = await readAll(page, today, { answerTimeoutMs: 50, only: 1, history: new Set(['alpha, ann a', 'gamma, gia']) });
+    assert.deepEqual([asked.problems['alerts-not-read'], asked.problems.alerts, asked.unreadPatients], [1, 1, 1]);
+    assert.ok(asked.prescriptions.some((p) => p.patientName === 'Gamma, Gia') && !asked.prescriptions.some((p) => p.patientName === 'Alpha, Ann A'));
+    assert.deepEqual(await page.evaluate(() => window.forbidden), []);
 
     // One column only, keeping PDF copies of the notes used.
     await page.goto(pathToFileURL(fixture).href);
