@@ -21,7 +21,7 @@ const noteHref = (rx, n) => `/rx/note?id=${encodeURIComponent(rx.id)}&amp;k=${en
  */
 const noteFile = (rx, n, short) => {
   const what = `${{ fu: 'F/U note', tel: 'Tel/Web note' }[n.kind] ?? 'IV note'} ${fmtDate(n.date)}`;
-  return `<span class="file"><a class="open" href="${noteHref(rx, n)}" target="_blank" rel="noopener" title="Open the ${what} from eCW (PDF) in a new tab"><svg class="pdf" width="18" height="21" aria-hidden="true"><use href="#pdf-file"/></svg><span>${short ? what.replace(' note', '') : what}<span class="sr"> (PDF, opens in a new tab)</span></span></a>`
+  return `<span class="file"><a class="open" href="${noteHref(rx, n)}" target="_blank" rel="noopener" title="Open the ${what} from eCW (PDF) in a new tab"><svg class="pdf" width="18" height="21" aria-hidden="true"><use href="#pdf-file"/></svg><span>${short ? `<span class="wide">${what.replace(' note', '')}</span><span class="narrow">${{ fu: 'F/U', tel: 'Tel' }[n.kind] ?? 'IV'} ${fmtDate(n.date).replace(/\/20(\d\d)$/, '/$1')}</span>` : what}<span class="sr"> (PDF, opens in a new tab)</span></span></a>`
     + `<a class="get no-print" href="${noteHref(rx, n)}&amp;dl=1" download title="Download this PDF" aria-label="Download the PDF of the ${what}">↓</a></span>`;
 };
 
@@ -51,7 +51,7 @@ export function layout({ title, active, user, lastSync, body, version = '' }) {
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="stylesheet" href="/app.css?v=11"></head>
+<link rel="stylesheet" href="/app.css?v=12"></head>
 <body>
 <svg class="sprite" aria-hidden="true"><symbol id="pdf-file" viewBox="0 0 24 28"><path d="M4.5 1.5h10l6 6v18a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1v-23a1 1 0 0 1 1-1z" fill="#fff" stroke="#8d8570"/><path d="M14.5 1.5v6h6" fill="none" stroke="#8d8570"/><rect x="0" y="13" width="19" height="10" rx="2" fill="#b3261e"/><text x="9.5" y="20.6" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="700" fill="#fff">PDF</text></symbol></svg>
 <header class="top">
@@ -64,7 +64,7 @@ ${lastSync && !lastSync.ok ? `<div class="note warn no-print">${syncLine(lastSyn
 ${body}
 <footer>${!lastSync || lastSync.ok ? syncLine(lastSync) : ''}</footer>
 </main>
-<script src="/app.js?v=9"></script>
+<script src="/app.js?v=10"></script>
 </body></html>`;
 }
 
@@ -74,7 +74,10 @@ const errorBox = (errors) =>
 // ---- Prescriptions -----------------------------------------------------------
 
 const RECENT_DAYS = 30; // "IVs last 30 days"
-const RX_COLUMNS = ['Patient', 'IV Rx', 'Prescribed', 'Expires', 'IVs given', `IVs last ${RECENT_DAYS} days`, 'Prescribed by', 'Status', 'Renewal request', 'Staff notes', 'eCW note (visit date)']; // the last: the notes the prescription was read from, each by the day of its visit
+// The list's columns. Who prescribed is said under the IV's name, not in a column of its own: it is nearly always
+// the same doctor, and the table reads better with room between its columns. The last column is the eCW notes the
+// prescription was read from, each by the day of its visit.
+const RX_COLUMNS = ['Patient', 'IV Rx', 'Prescribed', 'Expires', 'IVs given', `Last ${RECENT_DAYS} days`, 'Status', 'Renewal request', 'Staff notes', 'eCW notes'];
 
 /** The clinic's date of a moment, and the name staff know a colleague by on the site: their email up to the @. */
 const dayOf = (iso) => todayPT(new Date(iso));
@@ -160,15 +163,14 @@ export function rxListPage({ prescriptions, appointments = [], today, done }) {
     // One sort value per column, in the order of the headers.
     const given = givenCount(rx);
     const lately = recent.get(rx.id) ?? 0;
-    const sort = [norm(rx.patientName), norm(rx.ivName), rx.prescribedDate, rx.expDate, String(given).padStart(5, '0'), String(lately).padStart(5, '0'), norm(rx.prescriber), STATUS_LABEL[status], markOf(rx.renewalRequest)?.at ?? '', norm(rx.remarks), rx.notes?.map((n) => n.date).sort().at(-1) ?? ''];
+    const sort = [norm(rx.patientName), norm(rx.ivName), rx.prescribedDate, rx.expDate, String(given).padStart(5, '0'), String(lately).padStart(5, '0'), STATUS_LABEL[status], markOf(rx.renewalRequest)?.at ?? '', norm(rx.remarks), rx.notes?.map((n) => n.date).sort().at(-1) ?? ''];
     return `<tr data-search="${search}" data-id="${esc(rx.id)}" data-status="${status}"${markOf(rx.renewalRequest) ? ' data-asked' : ''} data-recent="${lately}"${canGet.has(norm(rx.patientName)) ? ' data-valid' : ''} data-visit="${lastVisit.get(norm(rx.patientName)) ?? ''}" data-exp="${esc(rx.expDate)}" data-sort="${esc(JSON.stringify(sort.map((v) => v ?? '')))}">
 <td class="patient">${displayName(rx.patientName)}</td>
-<td data-label="IV Rx"><span>${esc(rx.ivName)}${hints(rx).length ? ` <span class="muted small">${hints(rx).join(' · ')}</span>` : ''}</span></td>
+<td data-label="IV Rx"><span>${esc(rx.ivName)}${hints(rx).length ? ` <span class="muted small">${hints(rx).join(' · ')}</span>` : ''}${rx.prescriber ? `<span class="by muted small">${esc(rx.prescriber)}</span>` : ''}</span></td>
 <td data-label="Prescribed" class="num">${fmtDate(rx.prescribedDate)}</td>
 <td data-label="Expires" class="num exp ${status === 'expired' ? 'expired' : ''}">${fmtDate(rx.expDate)}</td>
 <td data-label="IVs given" class="num" title="${rx.usedAsOf ? `Treatment number in the eCW note of ${fmtDate(rx.usedAsOf)}, plus the visits given after it` : rx.usedUnknown ? 'Visits given in eCW under this prescription' : ''}">${qty ? `${given} of ${qty}` : `${given} given`}</td>
 <td data-label="IVs last ${RECENT_DAYS} days" class="num recent">${lately || ''}</td>
-<td data-label="Prescribed by">${esc(rx.prescriber)}</td>
 <td class="status">${statusTag(rx, found)}</td>
 <td data-label="Renewal request" class="ask-cell">${renewalCell(rx, renewalDue(rx, status))}</td>
 <td data-label="Staff notes" class="remark"><textarea class="no-print" data-remark rows="1" maxlength="1000" placeholder="Add a note…" aria-label="Staff notes: ${esc(rx.patientName)}, ${esc(rx.ivName)}" data-saved="${esc(rx.remarks ?? '')}">${esc(rx.remarks ?? '')}</textarea><span class="print-only">${esc(rx.remarks)}</span></td>
@@ -199,14 +201,14 @@ export function rxListPage({ prescriptions, appointments = [], today, done }) {
     <option value="custom">Choose dates…</option></select></div>
   <div class="custom" hidden><label for="f-from">From</label><input id="f-from" type="date"></div>
   <div class="custom" hidden><label for="f-to">To</label><input id="f-to" type="date"></div>
-  <div class="m-sort"><label for="f-sort">Sort by</label><select id="f-sort"><option value="">Soonest to expire</option>${RX_COLUMNS.slice(0, 10).flatMap((c, i) => [['▲', 1], ['▼', -1]].map(([m, d]) => `<option value="${i}|${d}">${c} ${m}</option>`)).join('')}</select></div>
+  <div class="m-sort"><label for="f-sort">Sort by</label><select id="f-sort"><option value="">Soonest to expire</option>${RX_COLUMNS.slice(0, 9).flatMap((c, i) => [['▲', 1], ['▼', -1]].map(([m, d]) => `<option value="${i}|${d}">${c} ${m}</option>`)).join('')}</select></div>
   <button type="button" id="f-clear" hidden>Clear filters</button>
   <span id="rx-status" class="small muted" role="status"></span>
   <span id="f-count" class="muted small" role="status"></span>
 </div>
 <div class="card scroll">
 ${rows.length ? `<table class="stack" id="rx-table">
-<thead><tr>${RX_COLUMNS.map((c, i) => `<th${i === 10 ? ' class="no-print" title="The eCW notes this prescription was read from. The date on each is the day of that visit, not the day the prescription starts."' : i === 5 ? ' title="Visits in the last 30 days that the site checks against this prescription."' : ''}><button type="button" class="sort" data-col="${i}">${c}</button></th>`).join('')}<th class="no-print"></th></tr></thead>
+<thead><tr>${RX_COLUMNS.map((c, i) => `<th${i === 9 ? ' class="no-print" title="The eCW notes this prescription was read from. The date on each is the day of that visit, not the day the prescription starts."' : i === 5 ? ' title="IVs in the last 30 days: the visits that the site checks against this prescription."' : ''}><button type="button" class="sort" data-col="${i}">${c}</button></th>`).join('')}<th class="no-print"></th></tr></thead>
 <tbody>${trs}</tbody></table>`
     : '<div class="empty">No prescriptions yet. They will appear here after the eCW sync, or add one by hand.</div>'}
 </div>`;

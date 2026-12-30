@@ -86,18 +86,23 @@ td.recent{font-weight:600}
 td.ask-cell .asked strong{font-weight:600}td.ask-cell .asked .muted{display:block;font-size:12.5px}
 button.ask{padding:4px 11px;font-size:13.5px;white-space:nowrap}
 td.remark{min-width:160px;max-width:280px;white-space:normal}
-/* The list has many columns: it uses the width of the window, in slightly smaller type, and no column is squeezed into a ribbon. */
-main:has(#rx-table){max-width:1720px}
+/* The list is a wide table: it uses the width of the window, its headings stay on one line, and its rows have room. */
+main:has(#rx-table){max-width:1840px}
 @media (min-width:861px){
-#rx-table{font-size:14.5px}#rx-table th,#rx-table td{padding:9px 9px}#rx-table th{font-size:11.5px;white-space:normal;vertical-align:bottom;line-height:1.3}
-#rx-table th button.sort{white-space:normal;text-align:left}
-#rx-table td.patient{min-width:140px}#rx-table td[data-label="IV Rx"]{min-width:150px}#rx-table td[data-label="Prescribed by"]{min-width:110px}
-#rx-table td.files .file{font-size:13px}#rx-table td.files .open{padding:3px 8px 3px 6px;gap:6px}#rx-table td.files .get{padding:0 8px}
+#rx-table{font-size:15px}#rx-table th,#rx-table td{padding:13px 14px}
+#rx-table th{font-size:12px;white-space:nowrap;vertical-align:bottom;padding-top:14px;padding-bottom:12px}
+#rx-table td.patient{min-width:150px;max-width:250px}#rx-table td[data-label="IV Rx"]{min-width:170px;max-width:320px}
+#rx-table td[data-label="IV Rx"] .by{display:block;margin-top:3px}
+#rx-table th:nth-child(6),#rx-table td.recent{text-align:center}
+#rx-table td.files .file{font-size:13.5px}#rx-table td.files .open{padding:4px 9px 4px 7px;gap:6px}#rx-table td.files .get{padding:0 9px}
 /* On a narrower window the table scrolls sideways: "Edit" and "Archive" stay in view at its right edge. */
 #rx-table th:last-child,#rx-table td:last-child{position:sticky;right:0;background:var(--card);box-shadow:-1px 0 0 var(--line)}
 #rx-table th:last-child{background:var(--head)}#rx-table tbody tr:hover td:last-child{background:var(--card2)}
 }
-@media (min-width:861px) and (max-width:1599px){#rx-table{font-size:13.5px}#rx-table th,#rx-table td{padding:8px 7px}#rx-table td.remark textarea{font-size:13.5px}td.ask-cell,button.ask{font-size:13px}#rx-table .tag{font-size:11.5px;padding:1px 8px}}
+/* A laptop's width: a little tighter, and the note files say only their kind and date. */
+.file .narrow{display:none}
+@media (min-width:861px) and (max-width:1599px){#rx-table{font-size:14px}#rx-table th,#rx-table td{padding:11px 8px}#rx-table th{font-size:11px}#rx-table td.remark{min-width:150px}#rx-table td.remark textarea{font-size:14px}#rx-table td[data-label="IV Rx"]{min-width:150px}
+td.ask-cell,button.ask{font-size:13.5px}#rx-table .tag{font-size:12px;padding:1px 9px}#rx-table td.files .file{font-size:13px}#rx-table .file .wide{display:none}#rx-table .file .narrow{display:inline}}
 td.remark textarea{display:block;width:100%;min-height:34px;padding:6px 8px;border-color:transparent;background:transparent;resize:none;field-sizing:content;font-size:14.5px;line-height:1.35}
 tr:hover td.remark textarea{border-color:var(--line)}
 td.remark textarea:focus{border-color:var(--brand);background:var(--field)}
@@ -426,7 +431,7 @@ document.addEventListener('submit', function (e) {
     post('/rx/quick/remarks', { id: tr.getAttribute('data-id'), value: value }).then(function () {
       box.saving = false; busy--;
       box.setAttribute('data-saved', value); box.classList.remove('unsaved');
-      tr.sortValues[9] = value.toLowerCase(); // sorts and filters by the new text the next time they are used; the row does not jump while typing
+      tr.sortValues[8] = value.toLowerCase(); // sorts and filters by the new text the next time they are used; the row does not jump while typing
       if (box.again || box.value.trim() !== value) { box.again = false; return save(box); }
       say(unsaved().length || busy ? 'Saving…' : 'Notes saved');
     }, function (e) {
@@ -454,7 +459,7 @@ document.addEventListener('submit', function (e) {
       a.disabled = true;
       post('/rx/quick/archive', { id: row.getAttribute('data-id'), on: on }).then(function (d) {
         row.setAttribute('data-status', d.status);
-        row.sortValues[7] = d.label;
+        row.sortValues[6] = d.label;
         row.querySelector('td.status').innerHTML = d.statusHtml;
         row.querySelector('td.ask-cell').innerHTML = d.askHtml;
         a.outerHTML = d.archiveHtml;
@@ -470,7 +475,7 @@ document.addEventListener('submit', function (e) {
     post('/rx/quick/renewal', { id: tr.getAttribute('data-id'), on: b.getAttribute('data-renewal') }).then(function (d) {
       cell.innerHTML = d.html;
       if (d.asked) tr.setAttribute('data-asked', ''); else tr.removeAttribute('data-asked');
-      tr.sortValues[8] = d.at || '';
+      tr.sortValues[7] = d.at || '';
       say(d.asked ? 'Renewal request recorded' : 'Renewal request taken back');
       apply();
       var next = cell.querySelector('button');

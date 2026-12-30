@@ -241,8 +241,8 @@ test('per-column sync only replaces its own column, and saved eCW notes open as 
   const links = all.filter((h) => !h.endsWith('&dl=1'));
   assert.deepEqual(all.filter((h) => h.endsWith('&dl=1')), links.map((h) => `${h}&dl=1`));
   assert.equal(links.length, 3);
-  assert.match(row, /<span class="file"><a class="open"[^>]*target="_blank"[^>]*title="Open the F\/U note 2\/1\/2026 from eCW \(PDF\) in a new tab"><svg class="pdf"[^>]*><use href="#pdf-file"\/><\/svg><span>F\/U 2\/1\/2026</);
-  assert.match(row, /<span>IV 2\/3\/2026<[\s\S]*<span>IV 2\/10\/2026</); // short in the list's narrow column; said in full where there is room
+  assert.match(row, /<span class="file"><a class="open"[^>]*target="_blank"[^>]*title="Open the F\/U note 2\/1\/2026 from eCW \(PDF\) in a new tab"><svg class="pdf"[^>]*><use href="#pdf-file"\/><\/svg><span><span class="wide">F\/U 2\/1\/2026<\/span><span class="narrow">F\/U 2\/1\/26<\/span>/);
+  assert.match(row, /<span class="wide">IV 2\/3\/2026<[\s\S]*<span class="narrow">IV 2\/10\/26</); // short in the list's column, shorter still on a laptop; said in full where there is room
   assert.match((await req('GET', links[0])).headers['content-disposition'], /^inline; filename="ecw-note-\d{4}-\d\d-\d\d\.pdf"$/);
   const saved = await req('GET', `${links[0]}&dl=1`);
   assert.match(saved.headers['content-disposition'], /^attachment; filename="ecw-note-/);
@@ -620,7 +620,10 @@ test('prescriptions: "IVs last 30 days" counts the visits checked against each p
   assert.ok(JSON.parse(/data-sort="([^"]+)"/.exec(all['u-other'])[1].replaceAll('&quot;', '"'))[5] === '00002'); // sorts as a number, in the header's place
   const page = (await req('GET', '/')).body;
   assert.match(page, /<label for="f-recent">IVs last 30 days<\/label><select id="f-recent"><option value="">Any<\/option><option value="1">1 or more<\/option>/);
-  assert.match(page, /<th title="Visits in the last 30 days that the site checks against this prescription\."><button type="button" class="sort" data-col="5">IVs last 30 days<\/button>/);
+  assert.match(page, /<th title="IVs in the last 30 days: the visits that the site checks against this prescription\."><button type="button" class="sort" data-col="5">Last 30 days<\/button>/);
+  // Who prescribed is said under the IV's name; the table has no column for it.
+  assert.match(all['u-new'], /<td data-label="IV Rx"><span>Mito Boost<span class="by muted small">Sam Sample, MD<\/span><\/span><\/td>/);
+  assert.doesNotMatch(page, /Prescribed by<\/button>/);
   assert.match(page, /<option value="archived">Archived<\/option>/); // offered even before anything is archived on this page
 
   // "Archive" in the row (the page asks "are you sure" first): the row's new state comes back for the page to show.
