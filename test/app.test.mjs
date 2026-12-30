@@ -226,7 +226,8 @@ test('per-column sync only replaces its own column, and saved eCW notes open as 
   assert.equal((await req('GET', '/rx/note?id=ecw-x&k=notes%2Fother%2F2026-03-09.pdf')).statusCode, 404);
 
   // One row that stands for several stored records (the doses given under one vitamin C prescription, and the
-  // doctor's order) lists the notes of all of them, and every one of its links opens its own note.
+  // doctor's order) has the notes of all of them. With the order's file there, the IV notes are not listed: an IV
+  // note is not where a prescription is written, and its start date is sometimes left as it was after a renewal.
   const dose = (id, ivName, date, more) => {
     const key = `notes/${id}/${date}.pdf`;
     return putNote(key, Buffer.from(`%PDF-1.4 note of ${id}`)).then(() => site.put('rx', { id, ecwId: id, source: 'ecw', nameFrom: '', patientName: 'Nora Notes', ivName,
@@ -238,10 +239,10 @@ test('per-column sync only replaces its own column, and saved eCW notes open as 
   const row = /<tr[^>]*>(?:(?!<\/tr>)[\s\S])*Nora Notes(?:(?!<\/tr>)[\s\S])*<\/tr>/.exec((await req('GET', '/')).body)[0];
   // Each note is shown as a file with the "open" sign: one link that opens the PDF in a new tab (the browser's viewer saves it from there).
   const links = [...row.matchAll(/href="(\/rx\/note\?[^"]+)"/g)].map((m) => m[1].replace(/&amp;/g, '&'));
-  assert.equal(links.length, 3);
+  assert.equal(links.length, 1);
   assert.equal(links.some((h) => h.includes('dl=')), false);
   assert.match(row, /<a class="file" href="[^"]+" target="_blank" rel="noopener" title="Open the F\/U note 2\/1\/2026 from eCW \(PDF\) in a new tab\. It can be downloaded from there\."><svg class="pdf"[^>]*><use href="#pdf-file"\/><\/svg><span><span class="wide">F\/U 2\/1\/2026<\/span><span class="narrow">F\/U 2\/1\/26<\/span><span class="sr"> \(PDF, opens in a new tab\)<\/span><\/span><svg class="go"[^>]*><use href="#open-new"\/><\/svg><\/a>/);
-  assert.match(row, /<span class="wide">IV 2\/3\/2026<[\s\S]*<span class="narrow">IV 2\/10\/26</); // short in the list's column, shorter still on a laptop; said in full where there is room
+  assert.doesNotMatch(row, />IV 2\/|from IV notes only/);
   assert.match((await req('GET', '/')).body, /<symbol id="open-new" /);
   assert.match((await req('GET', links[0])).headers['content-disposition'], /^inline; filename="ecw-note-\d{4}-\d\d-\d\d\.pdf"$/);
   const saved = await req('GET', `${links[0]}&dl=1`); // still answered, for a link kept from before
@@ -249,7 +250,26 @@ test('per-column sync only replaces its own column, and saved eCW notes open as 
   assert.match(Buffer.from(saved.body, 'base64').toString(), /^%PDF-1.4 note of t-/);
   const opened = [];
   for (const href of links) opened.push(Buffer.from((await req('GET', href)).body, 'base64').toString());
-  assert.deepEqual(opened.sort(), ['%PDF-1.4 note of t-10', '%PDF-1.4 note of t-5', '%PDF-1.4 note of t-order']);
+  assert.deepEqual(opened.sort(), ['%PDF-1.4 note of t-order']);
+  // The IV notes are still the row's: a link to one, kept from before, opens it.
+  assert.match(Buffer.from((await req('GET', '/rx/note?id=t-order&k=notes%2Ft-10%2F2026-02-10.pdf')).body, 'base64').toString(), /^%PDF-1.4 note of t-10/);
+
+  // When IV notes are all there is, they are listed, as IV notes (the one of the first day too), and the row says so.
+  const iv = (id, patientName, more = {}) => {
+    const notes = [{ key: `notes/${id}/2026-03-02-rx.pdf`, date: '2026-03-02', kind: 'rx' }, { key: `notes/${id}/2026-04-20.pdf`, date: '2026-04-20' }];
+    return Promise.all(notes.map((n) => putNote(n.key, Buffer.from(`%PDF-1.4 note of ${id}`)))).then(() => site.put('rx', { id, ecwId: id, source: 'ecw', nameFrom: '', patientName, ivName: 'Mito Boost',
+      prescribedDate: '2026-03-02', expDate: '2026-07-20', quantity: 20, used: 4, usedUnknown: false, usedAsOf: '2026-04-20', prescriber: '', notes, ...more }));
+  };
+  await iv('t-iv', 'Ivy Only');
+  await iv('t-prn', 'Pru Needed', { asNeeded: true });
+  const listed = (await req('GET', '/')).body;
+  const rowOf = (name) => new RegExp(`<tr[^>]*>(?:(?!<\\/tr>)[\\s\\S])*${name}(?:(?!<\\/tr>)[\\s\\S])*<\\/tr>`).exec(listed)[0];
+  const labels = (r) => [...r.matchAll(/<span class="wide">([^<]*)<\/span>/g)].map((m) => m[1]);
+  assert.deepEqual(labels(rowOf('Ivy Only')), ['IV 3/2/2026', 'IV 4/20/2026']);
+  assert.match(rowOf('Ivy Only'), /title="No order from the provider was found for this prescription\.[^"]*">from IV notes only<\/span>/);
+  // A prescription given as needed is renewed in the IV visit itself: its IV notes are its source, the "Rx" one first.
+  assert.deepEqual(labels(rowOf('Pru Needed')), ['Rx 3/2/2026', 'IV 4/20/2026']);
+  assert.doesNotMatch(rowOf('Pru Needed'), /from IV notes only/);
   // The same on the Daily schedule, whose card links the note of the prescription the visit is checked against.
   await site.put('appt', { id: 'tt', date: '2026-02-12', time: '09:00', column: 1, patientName: 'Nora Notes', ivName: 'Flow 10', notes: '', status: 'scheduled', source: 'manual' });
   const card = /href="(\/rx\/note\?[^"]+)"/.exec((await req('GET', '/day?date=2026-02-12')).body)[1].replace(/&amp;/g, '&');

@@ -96,6 +96,18 @@ Each morning the job signs in to eCW (web, V12) with a headless browser and:
    with nothing to go by, is taken as the usual 20 weeks, and the row says that its end date is assumed.
    An order still without a name is compared with the clinic's recipe book (below).
 
+#### Which note files a row shows
+
+Every note a prescription was read from is kept as a PDF, but a row lists only those that say what it says:
+
+- With the provider's order there (a follow-up note, a telephone or web encounter), only that is listed. An IV note
+  is not where a prescription is written, and its start date is sometimes left as it was after a renewal: beside
+  the order it only confuses.
+- When IV notes are all the robot found, they are listed, as IV notes, and the row says “from IV notes only”: its
+  dates are the IV notes', to be checked in eCW when in doubt.
+- A prescription given as needed (PRN) is renewed in the IV visit itself, so its IV notes are its source: the one
+  of its first day comes first, marked “Rx”.
+
 #### Requests in telephone and web encounters
 
 Staff ask the provider for a prescription, or its renewal, in a telephone or web encounter: they write the request

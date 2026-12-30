@@ -32,12 +32,21 @@ const noteFile = (rx, n, short) => {
 /** The PDF copies of the eCW notes a prescription was read from. */
 // The note the prescription was written in (a provider's visit, a telephone or web encounter) comes first, then the IV
 // notes its dates and count were read from. The same note saved under two of the row's records shows once.
-const noteLinks = (rx, short) => {
+//
+// An IV note is not where a prescription is written, and its start date is sometimes left as it was after a renewal:
+// beside the provider's own order it only confuses. So, when the order's file is there, the IV notes are left out.
+// When IV notes are all there is, they are listed, as IV notes. The exception is a prescription given as needed
+// (PRN): that one is renewed in the IV visit itself, so its IV notes are its source, the one of its first day
+// ("Rx") before the others.
+const ivNotesOnly = (rx) => Boolean(rx?.notes?.length) && !rx.notes.some((n) => n.kind === 'fu' || n.kind === 'tel');
+const notesShown = (rx) => {
   const seen = new Set();
-  return [...(rx?.notes ?? [])].sort((a, b) => (a.kind ? 0 : 1) - (b.kind ? 0 : 1))
-    .filter((n) => !seen.has(`${n.kind ?? ''}|${n.date}`) && seen.add(`${n.kind ?? ''}|${n.date}`))
-    .map((n) => noteFile(rx, n, short)).join('');
+  const orders = (rx?.notes ?? []).filter((n) => n.kind === 'fu' || n.kind === 'tel');
+  const shown = rx && isPrn(rx) ? rx.notes ?? [] : orders.length ? orders : (rx?.notes ?? []).map((n) => (n.kind === 'rx' ? { ...n, kind: undefined } : n));
+  return [...shown].sort((a, b) => (a.kind ? 0 : 1) - (b.kind ? 0 : 1))
+    .filter((n) => !seen.has(`${n.kind ?? ''}|${n.date}`) && seen.add(`${n.kind ?? ''}|${n.date}`));
 };
+const noteLinks = (rx, short) => notesShown(rx).map((n) => noteFile(rx, n, short)).join('');
 
 const tag = (status) => `<span class="tag ${status}">${esc(STATUS_LABEL[status] ?? 'No Rx')}</span>`;
 
@@ -177,6 +186,7 @@ export function rxListPage({ prescriptions, appointments = [], today, done }) {
   const hints = (rx) => [TITRATE[canonIv(rx.ivName)], rx.doses?.length && `given ${rx.doses.join(', ')} g`, esc(rx.prescriber),
     isRequested(rx) && `<span title="The order is in a telephone or web encounter that the provider has not answered. If the provider did sign it, say so under Edit.">requested in eCW${rx.requestedOn ? ` ${fmtDate(rx.requestedOn)}` : ''}, ${rx.expDate && rx.expDate < today ? 'never signed' : 'not signed yet'}</span>`,
     rx.nameFrom === 'contents' && '<span title="The order leaves the IV\'s name blank: it was named from what the order contains.">named from its contents</span>',
+    rx.source === 'ecw' && !isPrn(rx) && ivNotesOnly(rx) && '<span title="No order from the provider was found for this prescription. Its dates are those written in the IV notes, where the start date is sometimes not updated after a renewal: check eCW if in doubt.">from IV notes only</span>',
     rx.nameFrom === 'alert' && `<span title="No eCW note with this prescription was found. It is what the patient\'s Global Alert in eCW says${rx.alertText ? `: ${esc(rx.alertText)}` : ''}.">from the eCW Global Alert${rx.undated ? ', which gives no dates' : rx.yearGuessed ? ', which gives no year' : rx.startGuessed ? ', which gives no start date' : ''}</span>`,
     rx.endFrom === 'assumed' && !isPrn(rx) && !rx.undated && `<span title="${rx.nameFrom === 'alert' ? 'The alert gives no end date' : 'The order gives no length and no count'}: the usual 20 weeks were taken.">end date assumed, 20 weeks</span>`].filter(Boolean);
   // Starts with what needs attention: soonest to expire first, then the already expired, latest first.
@@ -335,7 +345,7 @@ ${d.rx ? `<div class="small muted">Rx ${canonIv(d.rx.ivName) === canonIv(appt.iv
 ${lightReason(d)}
 ${appt.notes ? `<div class="small">${esc(appt.notes)}</div>` : ''}
 <div class="acts no-print">
-${d.rx?.notes?.length ? noteFile(d.rx, d.rx.notes[0]) : ''}
+${d.rx?.notes?.length ? noteFile(d.rx, notesShown(d.rx)[0]) : ''}
 ${info ? '' : `<form class="inline" method="post" action="/appt/${given ? 'ungiven' : 'given'}">${hidden}<button class="link" type="submit">${given ? 'Undo given' : 'Mark as given'}</button></form>`}
 <form class="inline" method="post" action="/appt/delete" data-confirm="Remove this appointment?">${hidden}<button class="link danger" type="submit">Remove</button></form>
 </div>
