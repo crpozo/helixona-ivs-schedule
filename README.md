@@ -31,7 +31,7 @@ prescription, so the ended ones a patient still comes for can be sorted to the t
 
 These three (`remarks`, `renewalRequest`, `archived`) are the staff's: the robot's reading of eCW never replaces
 them. A row that stands for several stored records carries them on each (`membersOf`). Each saved eCW note shows
-as a PDF file: its name opens it, the arrow downloads it.
+as a PDF file with the “open” sign: one click opens it in a new tab, where the browser's viewer also saves it.
 
 A page left open learns that the site was published again (`/version`, asked every five minutes and when the
 tab is shown again) and says so with a Reload button.

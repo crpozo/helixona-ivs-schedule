@@ -236,15 +236,15 @@ test('per-column sync only replaces its own column, and saved eCW notes open as 
   await dose('t-5', 'Flow 5', '2026-02-03', { rx: { used: 1, usedAsOf: '2026-02-03' } });
   await dose('t-10', 'Flow 10', '2026-02-10', { rx: { used: 3, usedAsOf: '2026-02-10' } });
   const row = /<tr[^>]*>(?:(?!<\/tr>)[\s\S])*Nora Notes(?:(?!<\/tr>)[\s\S])*<\/tr>/.exec((await req('GET', '/')).body)[0];
-  // Each note is shown as a file: its name opens the PDF in a new tab, the arrow beside it downloads the same PDF.
-  const all = [...row.matchAll(/href="(\/rx\/note\?[^"]+)"/g)].map((m) => m[1].replace(/&amp;/g, '&'));
-  const links = all.filter((h) => !h.endsWith('&dl=1'));
-  assert.deepEqual(all.filter((h) => h.endsWith('&dl=1')), links.map((h) => `${h}&dl=1`));
+  // Each note is shown as a file with the "open" sign: one link that opens the PDF in a new tab (the browser's viewer saves it from there).
+  const links = [...row.matchAll(/href="(\/rx\/note\?[^"]+)"/g)].map((m) => m[1].replace(/&amp;/g, '&'));
   assert.equal(links.length, 3);
-  assert.match(row, /<span class="file"><a class="open"[^>]*target="_blank"[^>]*title="Open the F\/U note 2\/1\/2026 from eCW \(PDF\) in a new tab"><svg class="pdf"[^>]*><use href="#pdf-file"\/><\/svg><span><span class="wide">F\/U 2\/1\/2026<\/span><span class="narrow">F\/U 2\/1\/26<\/span>/);
+  assert.equal(links.some((h) => h.includes('dl=')), false);
+  assert.match(row, /<a class="file" href="[^"]+" target="_blank" rel="noopener" title="Open the F\/U note 2\/1\/2026 from eCW \(PDF\) in a new tab\. It can be downloaded from there\."><svg class="pdf"[^>]*><use href="#pdf-file"\/><\/svg><span><span class="wide">F\/U 2\/1\/2026<\/span><span class="narrow">F\/U 2\/1\/26<\/span><span class="sr"> \(PDF, opens in a new tab\)<\/span><\/span><svg class="go"[^>]*><use href="#open-new"\/><\/svg><\/a>/);
   assert.match(row, /<span class="wide">IV 2\/3\/2026<[\s\S]*<span class="narrow">IV 2\/10\/26</); // short in the list's column, shorter still on a laptop; said in full where there is room
+  assert.match((await req('GET', '/')).body, /<symbol id="open-new" /);
   assert.match((await req('GET', links[0])).headers['content-disposition'], /^inline; filename="ecw-note-\d{4}-\d\d-\d\d\.pdf"$/);
-  const saved = await req('GET', `${links[0]}&dl=1`);
+  const saved = await req('GET', `${links[0]}&dl=1`); // still answered, for a link kept from before
   assert.match(saved.headers['content-disposition'], /^attachment; filename="ecw-note-/);
   assert.match(Buffer.from(saved.body, 'base64').toString(), /^%PDF-1.4 note of t-/);
   const opened = [];

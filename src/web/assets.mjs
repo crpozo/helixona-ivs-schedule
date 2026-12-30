@@ -94,7 +94,7 @@ main:has(#rx-table){max-width:1840px}
 #rx-table td.patient{min-width:150px;max-width:250px}#rx-table td[data-label="IV Rx"]{min-width:170px;max-width:320px}
 #rx-table td[data-label="IV Rx"] .by{display:block;margin-top:3px}
 #rx-table th:nth-child(6),#rx-table td.recent{text-align:center}
-#rx-table td.files .file{font-size:13.5px}#rx-table td.files .open{padding:4px 9px 4px 7px;gap:6px}#rx-table td.files .get{padding:0 9px}
+#rx-table td.files .file{font-size:13.5px;gap:6px}
 /* On a narrower window the table scrolls sideways: "Edit" and "Archive" stay in view at its right edge. */
 #rx-table th:last-child,#rx-table td:last-child{position:sticky;right:0;background:var(--card);box-shadow:-1px 0 0 var(--line)}
 #rx-table th:last-child{background:var(--head)}#rx-table tbody tr:hover td:last-child{background:var(--card2)}
@@ -149,13 +149,11 @@ td.links button.link{display:block;margin-top:6px;color:var(--muted)}td.links bu
 /* A saved eCW note, shown as the PDF file it is: its name opens it in a new tab, the arrow downloads it. */
 .sprite{position:absolute;width:0;height:0}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.file{display:inline-flex;align-items:stretch;vertical-align:middle;border:1px solid var(--line);border-radius:6px;background:var(--card);font-size:13.5px;line-height:1.2;white-space:nowrap;overflow:hidden;font-variant-numeric:tabular-nums}
-.file a{display:flex;align-items:center;text-decoration:none;color:var(--ink)}
-.file .open{gap:7px;padding:4px 10px 4px 7px}
-.file .pdf{flex:none;display:block}
-.file .get{padding:0 10px;border-left:1px solid var(--line);color:var(--brand);font-size:15px;font-weight:600}
-.file a:hover{background:var(--card2);color:var(--brand-hi)}
-.file a:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+.file{display:inline-flex;align-items:center;gap:7px;vertical-align:middle;padding:4px 9px 4px 7px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);text-decoration:none;font-size:13.5px;line-height:1.2;white-space:nowrap;font-variant-numeric:tabular-nums}
+.file .pdf,.file .go{flex:none;display:block}
+.file .go{margin-left:3px;padding-left:8px;border-left:1px solid var(--line);box-sizing:content-box;color:var(--brand)}
+.file:hover{background:var(--card2);border-color:var(--line-gold);color:var(--brand-hi)}
+.file:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
 td.files{white-space:normal}
 td.files .file{display:flex;width:max-content;margin:3px 0}
 .appt .acts{align-items:center;flex-wrap:wrap;row-gap:8px}.appt .acts>a,.appt .acts button.link{white-space:nowrap}
@@ -194,8 +192,8 @@ th[aria-sort=descending] button.sort::after{content:"▼";opacity:1}
  table.stack td.links button.link{flex:1 1 auto;margin:0;text-align:center;text-decoration:none;border:1px solid var(--line);border-radius:6px;padding:11px 14px}
  table.stack td.files{flex:1 0 100%;flex-wrap:wrap;gap:8px;justify-content:flex-start;padding:10px 0 0}
  table.stack td.files .file{margin:0}
- .file .open{padding:9px 12px 9px 9px}.file .get{padding:0 14px}
- .appt .acts .file a{border:0;border-radius:0}.appt .acts .file .open{padding:9px 12px 9px 9px}.appt .acts .file .get{padding:0 14px;border-left:1px solid var(--line)}
+ .file{padding:9px 12px 9px 9px}
+ .appt .acts a.file{border:1px solid var(--line);border-radius:6px;padding:9px 12px 9px 9px;display:inline-flex}
  .appt .acts{flex-wrap:wrap;gap:10px}
  .appt .acts a,.appt .acts button.link{display:inline-block;text-decoration:none;border:1px solid var(--line-gold);border-radius:6px;padding:9px 13px}
 }

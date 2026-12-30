@@ -16,13 +16,16 @@ const displayName = (s) => esc(String(s ?? '').replace(/,?\s*\([^)]*(?:\.\.\.|â€
 const noteHref = (rx, n) => `/rx/note?id=${encodeURIComponent(rx.id)}&amp;k=${encodeURIComponent(n.key)}`;
 
 /**
- * The PDF copy of an eCW note, shown as the file it is: a PDF mark, which note and of what day, and an arrow
- * to download it. The name opens it in a new tab.
+ * The PDF copy of an eCW note, shown as the file it is: a PDF mark, which note and of what day, and the
+ * "open" sign. The whole of it is one link that opens the note in a new tab, where the browser's own viewer
+ * also saves and prints it. (`short`: in the list's narrow column.)
  */
 const noteFile = (rx, n, short) => {
   const what = `${{ fu: 'F/U note', tel: 'Tel/Web note' }[n.kind] ?? 'IV note'} ${fmtDate(n.date)}`;
-  return `<span class="file"><a class="open" href="${noteHref(rx, n)}" target="_blank" rel="noopener" title="Open the ${what} from eCW (PDF) in a new tab"><svg class="pdf" width="18" height="21" aria-hidden="true"><use href="#pdf-file"/></svg><span>${short ? `<span class="wide">${what.replace(' note', '')}</span><span class="narrow">${{ fu: 'F/U', tel: 'Tel' }[n.kind] ?? 'IV'} ${fmtDate(n.date).replace(/\/20(\d\d)$/, '/$1')}</span>` : what}<span class="sr"> (PDF, opens in a new tab)</span></span></a>`
-    + `<a class="get no-print" href="${noteHref(rx, n)}&amp;dl=1" download title="Download this PDF" aria-label="Download the PDF of the ${what}">â†“</a></span>`;
+  const label = short ? `<span class="wide">${what.replace(' note', '')}</span><span class="narrow">${{ fu: 'F/U', tel: 'Tel' }[n.kind] ?? 'IV'} ${fmtDate(n.date).replace(/\/20(\d\d)$/, '/$1')}</span>` : what;
+  return `<a class="file" href="${noteHref(rx, n)}" target="_blank" rel="noopener" title="Open the ${what} from eCW (PDF) in a new tab. It can be downloaded from there.">`
+    + `<svg class="pdf" width="18" height="21" aria-hidden="true"><use href="#pdf-file"/></svg><span>${label}<span class="sr"> (PDF, opens in a new tab)</span></span>`
+    + '<svg class="go" width="15" height="15" aria-hidden="true"><use href="#open-new"/></svg></a>';
 };
 
 /** The PDF copies of the eCW notes a prescription was read from. */
@@ -51,9 +54,9 @@ export function layout({ title, active, user, lastSync, body, version = '' }) {
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="stylesheet" href="/app.css?v=12"></head>
+<link rel="stylesheet" href="/app.css?v=13"></head>
 <body>
-<svg class="sprite" aria-hidden="true"><symbol id="pdf-file" viewBox="0 0 24 28"><path d="M4.5 1.5h10l6 6v18a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1v-23a1 1 0 0 1 1-1z" fill="#fff" stroke="#8d8570"/><path d="M14.5 1.5v6h6" fill="none" stroke="#8d8570"/><rect x="0" y="13" width="19" height="10" rx="2" fill="#b3261e"/><text x="9.5" y="20.6" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="700" fill="#fff">PDF</text></symbol></svg>
+<svg class="sprite" aria-hidden="true"><symbol id="pdf-file" viewBox="0 0 24 28"><path d="M4.5 1.5h10l6 6v18a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1v-23a1 1 0 0 1 1-1z" fill="#fff" stroke="#8d8570"/><path d="M14.5 1.5v6h6" fill="none" stroke="#8d8570"/><rect x="0" y="13" width="19" height="10" rx="2" fill="#b3261e"/><text x="9.5" y="20.6" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="700" fill="#fff">PDF</text></symbol><symbol id="open-new" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 9.5v3a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1h3"/><path d="M9.5 2.5h4v4"/><path d="M13.5 2.5 7.5 8.5"/></symbol></svg>
 <header class="top">
   <a class="logo" href="/day"><img src="/brand/helixona-logo.png" alt="Helixona"><span>IV Schedule</span></a>
   <nav>${nav('/day', 'day', 'Daily schedule')}${nav('/log', 'log', 'Treatment log')}${nav('/', 'rx', 'Prescriptions')}</nav>
