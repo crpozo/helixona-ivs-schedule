@@ -61,6 +61,34 @@ test('a request is not a prescription: it has its own status, no IV is given und
   assert.match(signed.split('<tr data-search="').find((r) => r.includes('data-id="ecw-old"')), /data-status="renewed"/);
 });
 
+test('a request whose dates have passed is history, and one that matches a signed prescription is not shown apart', () => {
+  // Asked for in February, never answered: by now nothing is due on it, and it says nothing about today's visit.
+  const longAgo = { ...asked, id: 'ecw-long-ago', ecwId: 'long-ago', prescribedDate: '2026-02-01', expDate: '2026-06-21', requestedOn: '2026-01-28' };
+  assert.equal(rxStatus(longAgo, today), 'unsigned');
+  assert.equal(rxStatus(longAgo, '2026-03-01'), 'requested');
+  const appt = { patientName: 'Beta, Bob', ivName: 'Mito Boost', date: today, status: 'scheduled', rxRead: true };
+  assert.equal(matchRx(appt, [longAgo]), null);
+  assert.equal(describeAppt(appt, [old, longAgo]).warning, 'Rx expired 12/11/2026');
+  const html = views.rxListPage({ prescriptions: mergeSameOrders([old, longAgo]), appointments: [], today });
+  const row = html.split('<tr data-search="').find((r) => r.includes('data-id="ecw-long-ago"'));
+  assert.match(row, /data-status="unsigned"/);
+  assert.match(row, /class="tag unsigned"[^>]*>Never signed</);
+  assert.match(row, /requested in eCW 1\/28\/2026, never signed/);
+  assert.doesNotMatch(html, /\d+ requested/); // not among what needs attention
+
+  // The provider signed it in a note with the dates a day apart: one prescription, with the request's file beside its own.
+  const signedNote = { ...base, id: 'ecw-signed', ecwId: 'signed', ivName: 'Mito Boost', prescribedDate: '2026-12-13', expDate: '2027-05-02', nameFrom: '', usedUnknown: false, used: 1, usedAsOf: '2026-12-28', notes: [{ key: 'notes/signed/2026-12-28.pdf', date: '2026-12-28' }] };
+  const ask = { ...asked, notes: [{ key: 'notes/asked/2026-12-29-tel.pdf', date: '2026-12-29', kind: 'tel' }], remarks: 'Asked Dr. Sample' };
+  const merged = mergeSameOrders([old, ask, signedNote]);
+  assert.deepEqual(merged.map((r) => [r.id, rxStatus(r, today)]), [['ecw-old', 'expired'], ['ecw-signed', 'active']]);
+  assert.deepEqual([merged[1].notes.map((n) => n.key), merged[1].remarks, merged[1].members], [['notes/signed/2026-12-28.pdf', 'notes/asked/2026-12-29-tel.pdf'], 'Asked Dr. Sample', ['ecw-signed', 'ecw-asked']]);
+  // A request for the next period is not the one that is running: it stays a row of its own.
+  const next = { ...asked, id: 'ecw-next', ecwId: 'next', prescribedDate: '2027-05-03', expDate: '2027-09-20', requestedOn: '2026-12-29' };
+  assert.deepEqual(mergeSameOrders([signedNote, next]).map((r) => [r.id, rxStatus(r, today)]), [['ecw-signed', 'active'], ['ecw-next', 'requested']]);
+  // Another IV asked for on the same dates is another prescription.
+  assert.equal(mergeSameOrders([signedNote, { ...ask, id: 'ecw-other', ecwId: 'other', ivName: 'Core Restore' }]).length, 2);
+});
+
 test('the same order read from a note as well is a prescription, and staff can say that a request was signed', async () => {
   // From the IV note of the first visit under it: the same IV and start date.
   const fromNote = { ...base, id: 'ecw-note', ecwId: 'note', ivName: 'Mito Boost', prescribedDate: '2026-12-12', expDate: '2027-05-01', usedUnknown: false, used: 1, usedAsOf: '2026-12-28', nameFrom: '' };

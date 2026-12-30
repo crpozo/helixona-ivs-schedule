@@ -62,7 +62,7 @@ export function layout({ title, active, user, lastSync, body, version = '' }) {
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="stylesheet" href="/app.css?v=16"></head>
+<link rel="stylesheet" href="/app.css?v=17"></head>
 <body>
 <svg class="sprite" aria-hidden="true"><symbol id="pdf-file" viewBox="0 0 24 28"><path d="M4.5 1.5h10l6 6v18a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1v-23a1 1 0 0 1 1-1z" fill="#fff" stroke="#8d8570"/><path d="M14.5 1.5v6h6" fill="none" stroke="#8d8570"/><rect x="0" y="13" width="19" height="10" rx="2" fill="#b3261e"/><text x="9.5" y="20.6" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="700" fill="#fff">PDF</text></symbol><symbol id="open-new" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 9.5v3a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1h3"/><path d="M9.5 2.5h4v4"/><path d="M13.5 2.5 7.5 8.5"/></symbol></svg>
 <div class="masthead"><header class="top">
@@ -144,6 +144,7 @@ function recentVisits(prescriptions, appointments, today) {
 }
 const STATUS_TITLE = {
   requested: 'Staff asked the provider for this in an eCW telephone or web encounter, and the provider has not answered there yet. It is not a prescription until then.',
+  unsigned: 'Staff asked the provider for this in an eCW telephone or web encounter. The provider never answered there, and its dates have passed.',
   prn: 'Given as needed: it has no end date to renew.',
   unused: `It ended more than ${RECENT_DAYS} days ago and no IV was given under it in the last ${RECENT_DAYS} days: nothing to renew.`,
 };
@@ -174,7 +175,7 @@ export function rxListPage({ prescriptions, appointments = [], today, done }) {
   // Under the IV's name, in small print: that it is a titrate and the doses given so far, who prescribed it, and when the name is the robot's reading.
   const TITRATE = { 'Flow 5-25': 'Titrate 5–25 g', MegaC: 'Titrate 25–100 g' };
   const hints = (rx) => [TITRATE[canonIv(rx.ivName)], rx.doses?.length && `given ${rx.doses.join(', ')} g`, esc(rx.prescriber),
-    isRequested(rx) && `<span title="The order is in a telephone or web encounter that the provider has not answered. If the provider did sign it, say so under Edit.">requested in eCW${rx.requestedOn ? ` ${fmtDate(rx.requestedOn)}` : ''}, not signed yet</span>`,
+    isRequested(rx) && `<span title="The order is in a telephone or web encounter that the provider has not answered. If the provider did sign it, say so under Edit.">requested in eCW${rx.requestedOn ? ` ${fmtDate(rx.requestedOn)}` : ''}, ${rx.expDate && rx.expDate < today ? 'never signed' : 'not signed yet'}</span>`,
     rx.nameFrom === 'contents' && '<span title="The order leaves the IV\'s name blank: it was named from what the order contains.">named from its contents</span>',
     rx.nameFrom === 'alert' && `<span title="No eCW note with this prescription was found. It is what the patient\'s Global Alert in eCW says${rx.alertText ? `: ${esc(rx.alertText)}` : ''}.">from the eCW Global Alert${rx.undated ? ', which gives no dates' : rx.yearGuessed ? ', which gives no year' : rx.startGuessed ? ', which gives no start date' : ''}</span>`,
     rx.endFrom === 'assumed' && !isPrn(rx) && !rx.undated && `<span title="${rx.nameFrom === 'alert' ? 'The alert gives no end date' : 'The order gives no length and no count'}: the usual 20 weeks were taken.">end date assumed, 20 weeks</span>`].filter(Boolean);
@@ -226,7 +227,7 @@ export function rxListPage({ prescriptions, appointments = [], today, done }) {
   <div><label for="f-status">Status</label><select id="f-status"><option value="">All current</option>${Object.entries(STATUS_LABEL).filter(([k]) => counts[k] || k === 'archived').map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select></div>
   <div><label for="f-asked">Renewal request</label><select id="f-asked"><option value="">Any</option><option value="yes">Requested</option><option value="no">Not requested</option></select></div>
   <div><label for="f-recent">IVs last ${RECENT_DAYS} days</label><select id="f-recent"><option value="">Any</option><option value="1">1 or more</option><option value="4">4 or more</option><option value="8">8 or more</option><option value="0">None</option></select></div>
-  <label class="check" title="Renewed ones (a later prescription took over), those no longer in use, and archived ones."><input type="checkbox" id="f-past"> Show past ones</label>
+  <label class="check" title="Renewed ones (a later prescription took over), those no longer in use, requests that were never signed, and archived ones."><input type="checkbox" id="f-past"> Show past ones</label>
   <div><label for="f-pat">Patients</label><select id="f-pat"><option value="">All patients</option><optgroup label="Active patients">${[7, 14, 30].map((d) => `<option value="${addDays(today, -d)}">IV visit in the last ${d} days</option>`).join('')}</optgroup><optgroup label="Prescription"><option value="valid">Has an active Rx</option><option value="novalid">No active Rx</option></optgroup></select></div>
   <div><label for="f-exp">Expiration date</label><select id="f-exp">
     <option value="">Any date</option>

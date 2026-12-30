@@ -59,7 +59,8 @@ export const norm = (s) => String(s ?? '').trim().toLowerCase().replace(/\s+/g, 
 export const givenCount = (rx) => (Number(rx.used) || 0) + (Number(rx.usedUnknown ? rx.visitCount : rx.usedSince) || 0);
 
 export function rxStatus(rx, onDate) {
-  if (isRequested(rx)) return 'requested';
+  // A request counts while the time it asks for lasts. After that it is one that was never signed: history.
+  if (isRequested(rx)) return rx.expDate && rx.expDate < onDate ? 'unsigned' : 'requested';
   if (isPrn(rx)) return 'prn';
   const qty = Number(rx.quantity) || 0;
   const used = givenCount(rx);
@@ -75,6 +76,7 @@ export const STATUS_LABEL = {
   expiring: 'Expiring soon',
   expired: 'Expired',
   requested: 'Requested', // asked of the provider in an eCW telephone or web encounter, with no answer from the provider there yet
+  unsigned: 'Never signed', // such a request, never answered, whose dates have passed
   renewed: 'Renewed', // past or nearly past its end date, but a later prescription has taken over
   completed: 'All doses given',
   pending: 'Not started',
@@ -83,7 +85,7 @@ export const STATUS_LABEL = {
   archived: 'Archived', // taken off the list by staff: the doctor is not renewing it
 };
 /** Statuses that are history: nothing is due on them, and the list leaves them out unless asked. */
-export const PAST_STATUSES = ['renewed', 'unused', 'archived'];
+export const PAST_STATUSES = ['renewed', 'unused', 'unsigned', 'archived'];
 /** Statuses under which an IV may be given. */
 export const USABLE_STATUSES = ['active', 'expiring', 'prn'];
 
@@ -250,7 +252,25 @@ export function mergeSameOrders(prescriptions) {
       archived: markOf(keep.archived) ?? markOf(drop.archived), members: [...membersOf(other), ...membersOf(rx)],
       prn: latestMark([keep, drop], 'prn'), asNeeded: Boolean(keep.asNeeded || drop.asNeeded) };
   }
-  return foldDoses(slots.map((x) => x.row));
+  // A request that is plainly a prescription already signed (the same kind of IV, starting or ending within ten days
+  // of it) is not a row of its own: the provider wrote the order in a note, with dates a little apart from those asked.
+  const rows = slots.map((x) => x.row);
+  const near = (a, b) => isIsoDate(a) && isIsoDate(b) && Math.abs(Date.parse(a) - Date.parse(b)) <= 10 * 86400e3;
+  const sameKind = (x, y) => sameIv(x, y) || sameIv(y, x) || Boolean(titrateOf(x) && titrateOf(x) === titrateOf(y));
+  const isAsk = (rx) => rx.source === 'ecw' && Boolean(rx.requested);
+  const gone = new Set();
+  for (const ask of rows.filter(isAsk)) {
+    const at = rows.findIndex((o) => !gone.has(o) && o.source === 'ecw' && !o.requested && o.nameFrom !== 'none' && norm(o.patientName) === norm(ask.patientName)
+      && sameKind(o.ivName, ask.ivName) && (near(o.prescribedDate, ask.prescribedDate) || near(o.expDate, ask.expDate)));
+    if (at < 0) continue;
+    const signed = rows[at];
+    const notes = [...(signed.notes ?? [])];
+    for (const n of ask.notes ?? []) if (!notes.some((m) => m.key === n.key)) notes.push(n);
+    rows[at] = { ...signed, notes, remarks: signed.remarks || ask.remarks || '', renewalRequest: latestRequest([signed, ask]),
+      archived: markOf(signed.archived) ?? markOf(ask.archived), members: [...membersOf(signed), ...membersOf(ask)] };
+    gone.add(ask);
+  }
+  return foldDoses(rows.filter((r) => !gone.has(r)));
 }
 
 /**
@@ -261,7 +281,8 @@ export function mergeSameOrders(prescriptions) {
 export function matchRx(appt, prescriptions) {
   // A prescription shown as one row for several doses (foldDoses) covers each of the visit types given under it.
   const candidates = prescriptions.filter(
-    (rx) => norm(rx.patientName) === norm(appt.patientName) && [rx.ivName, ...(rx.names ?? [])].some((name) => sameIv(appt.ivName, name)),
+    (rx) => norm(rx.patientName) === norm(appt.patientName) && [rx.ivName, ...(rx.names ?? [])].some((name) => sameIv(appt.ivName, name))
+      && rxStatus(rx, appt.date) !== 'unsigned', // a request of long ago that nobody signed says nothing about this visit
   );
   if (!candidates.length) return null;
   const usable = candidates
@@ -298,7 +319,7 @@ export function describeAppt(appt, prescriptions) {
   const given = appt.status === 'given';
   // If this visit is already counted, it *is* dose `used`; otherwise it is the next one.
   const n = given ? used : used + 1;
-  const dose = status === 'prn' ? 'PRN' : status === 'requested' ? '' : qty ? `IV ${Math.max(n, 1)} of ${qty}` : `IV #${Math.max(n, 1)}`;
+  const dose = status === 'prn' ? 'PRN' : ['requested', 'unsigned'].includes(status) ? '' : qty ? `IV ${Math.max(n, 1)} of ${qty}` : `IV #${Math.max(n, 1)}`;
   let warning = '';
   if (!given) {
     if (status === 'expired') {
@@ -309,6 +330,7 @@ export function describeAppt(appt, prescriptions) {
       if (newer) warning += `. A newer Rx (${fmtDate(newer.prescribedDate)} – ${fmtDate(newer.expDate)}) does not name its IV: check the F/U note`;
     }
     else if (status === 'requested') warning = `Rx requested in eCW${rx.requestedOn ? ` on ${fmtDate(rx.requestedOn)}` : ''}, not signed by the provider yet`;
+    else if (status === 'unsigned') warning = 'No valid prescription: the one requested in eCW was never signed';
     else if (status === 'completed') warning = `All ${qty} prescribed IVs already given`;
     else if (status === 'pending') warning = `Rx starts ${fmtDate(rx.prescribedDate)}`;
   }

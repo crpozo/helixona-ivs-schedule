@@ -116,6 +116,11 @@ encounter's status says nothing about that (answered ones stay “Open”, and u
   prescription whatever the encounter says.
 - When the provider signed some other way, staff say so under Edit (“Mark as signed”): their word stands until
   the robot finds the answer itself.
+- A request that is plainly a prescription already signed (the same kind of IV, starting or ending within ten days
+  of it: the provider wrote the order in a note, with dates a little apart) is not shown as a row of its own; its
+  file is listed with that prescription's.
+- A request counts while the time it asks for lasts. One that was never answered and whose dates have passed is
+  “Never signed”: history, shown only with “Show past ones”, and it says nothing about a visit's prescription.
 
 #### Global Alerts
 

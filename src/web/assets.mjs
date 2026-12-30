@@ -57,7 +57,7 @@ td.num{white-space:nowrap}
 .tag.active{background:var(--okbg);color:var(--ok)}
 .tag.expiring{background:var(--warnbg);color:var(--warn)}
 .tag.expired,.tag.none{background:var(--badbg);color:var(--bad)}
-.tag.completed,.tag.pending,.tag.renewed,.tag.archived,.tag.unused{background:var(--idle);color:var(--muted)}
+.tag.completed,.tag.pending,.tag.renewed,.tag.archived,.tag.unused,.tag.unsigned{background:var(--idle);color:var(--muted)}
 .tag.prn{background:var(--card2);color:var(--brand-hi);box-shadow:inset 0 0 0 1px var(--line-gold)}
 .tag.requested{background:var(--warnbg);color:var(--warn);box-shadow:inset 0 0 0 1px currentColor}
 .filters label.check{display:flex;align-items:center;gap:7px;margin:0 0 9px;text-transform:none;letter-spacing:0;font-size:14.5px;font-weight:400;color:var(--ink);cursor:pointer}
