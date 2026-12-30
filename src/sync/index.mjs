@@ -50,15 +50,18 @@ export async function runSync({ store, fetch = fetchEcwData, credentials, column
     for (const r of readItems) readAt(r.patient, r.readAt);
     const known = new Set(daysBack ? [...lastRead].filter(([patient, at]) => at > (readSince || weekAgo) && (!readSince || history.has(patient))).map(([patient]) => patient) : []);
     const cache = new Map(readItems.map((r) => [r.patient, r.visits ?? {}]));
+    // Prescriptions saved from each patient's Global Alerts on earlier runs, so one whose alert was corrected can give way.
+    const alertsBefore = new Map(readItems.map((r) => [r.patient, r.alerts ?? []]));
     // The clinic's recipe book names orders whose note leaves the IV's name blank. Without it the run goes on, and those stay unnamed.
     book = book === undefined ? await loadBook() : book;
-    const data = await fetch({ credentials, today: todayPT(), only: column, saveNote, daysBack, known, history, cache, deadline, book });
+    const data = await fetch({ credentials, today: todayPT(), only: column, saveNote, daysBack, known, history, cache, deadline, book, alertsBefore });
     const fullNow = new Set(data.appointments.filter((a) => a.fullRead).map((a) => norm(a.patientName)));
     const tooOld = daysBack > KEEP_VISITS_DAYS;
     const result = { ...await applySync(store, tooOld ? { ...data, appointments: [], covered: undefined } : data), unreadPatients: data.unreadPatients ?? 0, problems: { ...data.problems, ...(book || !(process.env.NOTES_BUCKET || process.env.RECIPES_FILE) ? {} : { 'recipe-book-not-read': 1 }) } };
-    for (const [patient, { visits, blocked }] of Object.entries(data.reads ?? {})) {
+    for (const [patient, { visits, blocked, alerts }] of Object.entries(data.reads ?? {})) {
       const full = fullNow.has(patient);
       await store.put('read', { id: createHash('sha256').update(patient).digest('hex').slice(0, 24), patient, visits: { ...cache.get(patient), ...visits }, blocked,
+        alerts: alerts ?? alertsBefore.get(patient) ?? [], // kept as they were when the alerts could not be read
         readAt: startedAt, fullAt: full ? startedAt : readOf.get(patient)?.fullAt,
         // How far back this patient's last full read went: only a full read moves it.
         days: full ? FIRST_READ_DAYS : reach(patient),

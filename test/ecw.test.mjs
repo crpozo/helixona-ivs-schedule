@@ -133,26 +133,39 @@ test('screen steps read the day and the prescriptions from the stand-in eCW page
       // One order has no name but has Mito Boost's contents; the other gives no clue, so it is not guessed.
       ['Alpha, Ann A', 'Mito Boost', '2026-12-07', '2027-04-26', 0, 60, true, '', 'Sample, Sam'],
       ['Alpha, Ann A', 'IV not named in note', '2026-12-07', '2027-04-26', 0, 60, true, '', 'Sample, Sam'],
+      // Gia has not had an IV yet, so no note has her prescription: it is in her Global Alerts ("IV Rx").
+      ['Gamma, Gia', 'Flow 5-25', '2026-12-20', '2027-05-09', 0, 0, true, '', ''],
       // Newest note has no end date and "NEED RX": dates from the visit left in ARR, number from the one before.
       ['Beta, Bob', 'MegaC 75g', '2026-11-01', '2027-03-20', 2, 8, false, '2026-11-24', 'Dana Demo, NP'],
       // Written only in a web encounter whose reason says "IV Script".
       ['Beta, Bob', 'MastC', '2026-12-03', '2027-04-22', 0, 60, true, '', 'Sample, Sam'],
+      // Only in Bob's Global Alerts, with its dates in the alert's notes.
+      ['Beta, Bob', 'Detox Prime', '2026-12-10', '2027-04-29', 0, 0, true, '', ''],
     ]);
     // Visits given under each prescription: 11/30 for Ann's first Mito Boost, 12/14 for its renewal,
     // none for the MegaC (its only visit was after it expired).
-    assert.deepEqual(out.prescriptions.map((p) => p.visitCount), [2, 0, 1, 0, 2, 0]); // Ann's: the visit it was renewed in, and the one of 11/30
+    assert.deepEqual(out.prescriptions.map((p) => p.visitCount), [2, 0, 1, 0, 0, 2, 0, 0]); // Ann's: the visit it was renewed in, and the one of 11/30
     // Given after the last written number: Bob's note of 11/24 says 2, and he had another on 12/2.
-    assert.deepEqual(out.prescriptions.map((p) => p.usedSince), [0, 0, 0, 0, 1, 0]);
-    assert.deepEqual(out.prescriptions.map((p) => p.nameFrom ?? ''), ['', '', 'contents', 'none', '', 'note']);
-    // Gia's only visit has not happened yet, so there is no note to read: nothing found, no failure.
+    assert.deepEqual(out.prescriptions.map((p) => p.usedSince), [0, 0, 0, 0, 0, 1, 0, 0]);
+    assert.deepEqual(out.prescriptions.map((p) => p.nameFrom ?? ''), ['', '', 'contents', 'none', 'alert', '', 'note', 'alert']);
+    assert.deepEqual(out.prescriptions.filter((p) => p.nameFrom === 'alert').map((p) => [p.alertText, p.endFrom]), [
+      ['IV Rx: Foundational Flow 25 (Titrate) 12/20/26. Expiry Date: 05/09/2027', 'alert'], ['IV Rx: Detox Prime 12.10 - 04.29.27', 'alert'],
+    ]);
+    // What was saved from each patient's alerts is remembered. Ann's alert is the order of her follow-up note: nothing of its own.
+    assert.deepEqual(Object.entries(out.reads).map(([who, r]) => [who, r.alerts.map((a) => a.ivName)]), [['alpha, ann a', []], ['gamma, gia', ['Flow 5-25']], ['beta, bob', ['Detox Prime']]]);
+    // Gia's only visit has not happened yet, so there is no note to read: no failure.
     assert.equal(out.unreadPatients, 0);
     // Gia's Flow 10 and Bob's Flow 25 have never been given before.
     assert.deepEqual(out.problems, { // twice each: the day's read, then the first full read
-      'read-but-no-prescription': 2, 'todays-iv:never-given-before': 4,
+      'todays-iv:never-given-before': 4,
       'order-from-provider-note:name-from-contents': 2, 'order-from-provider-note:name-from-none': 2,
       'order-from-provider-note:name-from-note': 2,
       'phone:inactive-user': 2, // a call about an IV with no order in it
+      'alert:same-as-note': 2, 'alert:prescription': 4,
+      'alert:not-made-out': 2, // Bob's second "IV Rx" alert says "see chart"
     });
+    // In the alerts window only "Cancel" was pressed.
+    assert.deepEqual(await page.evaluate(() => window.forbidden), []);
     assert.deepEqual(out.appointments.map((a) => a.rxRead), [null, true, true, true, true, true]);
 
     // With a recipe book (a made-up one), the order that gave no clue has a name, also when it is taken from what
@@ -161,13 +174,35 @@ test('screen steps read the day and the prescriptions from the stand-in eCW page
     const book = readBook({ substances: [{ name: 'sterile water' }, { name: 'ascorbic acid' }], recipes: [{ iv: 'Detox Prime', contains: ['sterile water', 'ascorbic acid'] }] });
     const kept = new Map([['alpha, ann a', out.reads['alpha, ann a'].visits]]);
     assert.ok(Object.values(kept.get('alpha, ann a')).some((v) => v.orders.some((o) => o.nameFrom === 'none')));
-    const named = await readAll(page, today, { answerTimeoutMs: 50, only: 1, book, cache: kept, history: new Set(['alpha, ann a', 'gamma, gia']) });
+    // (Prescriptions saved from the alerts on an earlier run: Gia's with other dates, Ann's before her note was found.)
+    const alertsBefore = new Map([['gamma, gia', [{ id: 'gia-before', ivName: 'Flow 5-25', prescribedDate: '2026-12-18', expDate: '2027-05-07' }, { id: 'gia-long-ago', ivName: 'Flow 5-25', prescribedDate: '2026-03-02', expDate: '2026-07-20' }]],
+      ['alpha, ann a', [{ id: 'ann-before', ivName: 'Mito Boost', prescribedDate: '2026-12-07', expDate: '2027-04-26' }]]]);
+    const named = await readAll(page, today, { answerTimeoutMs: 50, only: 1, book, cache: kept, history: new Set(['alpha, ann a', 'gamma, gia']), alertsBefore });
     assert.deepEqual(named.prescriptions.map((p) => [p.ivName, p.prescribedDate, p.nameFrom ?? '']), [
       ['Mito Boost', '2026-09-18', ''], ['MegaC 75g', '2026-01-09', ''], ['Mito Boost', '2026-12-07', 'contents'], ['Detox Prime', '2026-12-07', 'contents'],
+      ['Flow 5-25', '2026-12-20', 'alert'],
     ]);
+    // The alert with its dates put right takes the place of what was saved from it before, and so does the note that
+    // has the same prescription. One from long ago that the alerts no longer give stays as it is.
+    const gia = named.prescriptions.find((p) => p.nameFrom === 'alert').ecwId;
+    assert.deepEqual(named.renamed.filter((r) => /before|ago/.test(r.from)), [{ from: 'ann-before', to: stableId('1001', 'Mito Boost', '2026-12-07') }, { from: 'gia-before', to: gia }]);
     assert.ok(named.renamed.some((r) => r.from === stableId('1001', UNNAMED_IV, '2026-12-07', 1) && r.to === stableId('1001', 'Detox Prime', '2026-12-07')));
     assert.ok(Object.values(named.reads['alpha, ann a'].visits).every((v) => v.orders.every((o) => o.nameFrom !== 'none'))); // and it is kept with its name
     assert.deepEqual(out.renamed.map((r) => r.to), Array(2).fill(stableId('1001', 'Mito Boost', '2026-12-07'))); // without a book: only what the notes' own texts name
+
+    // The alerts window shows another patient's name: nothing in it is used, and the chart is read as before.
+    await page.goto(pathToFileURL(fixture).href);
+    await page.evaluate(() => { window.alertsFor = 'Zeta, Zed'; });
+    const other = await readAll(page, today, { answerTimeoutMs: 50, only: 1, history: new Set(['alpha, ann a', 'gamma, gia']) });
+    assert.deepEqual([other.problems['alerts:patient-not-confirmed'], other.problems['read-but-no-prescription'], other.prescriptions.filter((p) => p.nameFrom === 'alert').length], [2, 1, 0]);
+    assert.equal(other.prescriptions.length, 4); // Ann's, from her notes
+    assert.equal(other.reads['gamma, gia'].alerts, undefined); // what was saved from her alerts before is left alone
+    // The window does not open: the row is chosen afresh, and the chart is read as before.
+    await page.goto(pathToFileURL(fixture).href);
+    await page.evaluate(() => { window.alertsBroken = true; });
+    const shut = await readAll(page, today, { answerTimeoutMs: 50, only: 1, history: new Set(['alpha, ann a', 'gamma, gia']) });
+    assert.deepEqual([shut.problems['alerts-not-read'], shut.prescriptions.length, shut.unreadPatients], [2, 4, 0]);
+    assert.deepEqual(await page.evaluate(() => window.forbidden), []); // the Hub was never asked for with no row, or two, selected
 
     // One column only, keeping PDF copies of the notes used.
     await page.goto(pathToFileURL(fixture).href);

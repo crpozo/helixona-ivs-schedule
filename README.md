@@ -96,6 +96,31 @@ Each morning the job signs in to eCW (web, V12) with a headless browser and:
    with nothing to go by, is taken as the usual 20 weeks, and the row says that its end date is assumed.
    An order still without a name is compared with the clinic's recipe book (below).
 
+#### Global Alerts
+
+Staff also keep the current prescription in the patient's Global Alerts in eCW, as an alert named “IV Rx”: its notes
+give the IV and the day it starts, and the end is in the notes too or in the alert's own “Expiry Date”
+(`Mito Boost 9/18/26` with expiry `02/05/2027`, `Foundational Flow 25 (Titrate) 12.07 - 04.26.27`...). The robot
+reads them for every patient it reads, before opening the Hub:
+
+- “Global Alert” on the visits screen, with the patient's row selected, opens the window; the patient's alerts are
+  its table at the right. That window is also where alerts are added and removed, so **only “Cancel” is pressed in
+  it**: never “OK” (it saves), never the practice's list at the left (a click there adds that alert to the
+  patient), never the pencils, the bins or “New”. The row stays selected, so the Hub opens without another click
+  (a second click would take the selection away).
+- The window's heading must carry the patient's name, or nothing in it is used.
+- An alert that is the same prescription as one read from the notes (same IV, start or end within 10 days) adds
+  nothing, except an end date where the note's own was only assumed.
+- One that no note shows becomes a prescription of its own. The row says “from the eCW Global Alert”, with the
+  alert's text, and has no note files. Where the alert writes no year, the latest such period that has begun is
+  taken and the row says so; where it writes no end, the usual 20 weeks.
+- When the alert is corrected, or the note with that prescription is found later, the prescription saved from the
+  alert gives way to it, and what staff had set on it goes over (`alerts` in the patient's `read` record remembers
+  what was saved).
+- “IV Rx Notes” alerts are remarks and are not read. An “IV Rx” alert with no date is counted
+  (`alert:not-made-out`), not guessed. If the window cannot be read, the chart is read as before
+  (`alerts-not-read`).
+
 #### The recipe book
 
 The clinic's recipe book says what goes into each IV. It is the clinic's own and is **not in this repository**:

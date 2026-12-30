@@ -8,13 +8,13 @@
 //   - read only: never type into or click anything that edits (Room field, patient-name links,
 //     calendar appointments, "View Orders" - opening that window makes eCW save by itself);
 //   - never log URLs (eCW puts patient details in some of them) or anything read from a screen.
-import { addDays, canonIv, isNonInfusion, norm, sameIv, sameLine } from '../shared/logic.mjs';
+import { addDays, canonIv, isNonInfusion, norm, sameIv, sameLine, titrateOf } from '../shared/logic.mjs';
 import { fmtDate } from '../shared/logic.mjs';
 import { EcwError, scrubbed } from './ecw.mjs';
 import { isTestChart } from '../shared/ecw-note.mjs';
 import { copyVisibleNote, orderHtml, pdfMaker } from './note-pdf.mjs';
 import {
-  isAdministeredStatus, isCancelledStatus, isGivenStatus, isIvResource, isIvReason, isPhoneVisit, isProviderVisit, nameOrder, noteMatch, noteHeader, parseIvNote, parseIvOrders, stableId, UNNAMED_IV, time12To24, usDateToIso,
+  alertsHeader, isAdministeredStatus, isCancelledStatus, isGivenStatus, isIvResource, isIvReason, isPhoneVisit, isProviderVisit, nameMatch, nameOrder, noteMatch, noteHeader, parseIvAlerts, parseIvNote, parseIvOrders, stableId, UNNAMED_IV, time12To24, usDateToIso,
 } from './ecw-parse.mjs';
 
 export const SCREENS_MAPPED = true;
@@ -204,9 +204,60 @@ const MAX_DAYS_ONE_BY_ONE = 120;
 const readRows = (page, selector) =>
   page.locator(selector).evaluateAll((trs) => trs.map((tr) => [...tr.children].map((td) => td.innerText.trim())));
 
+const ALERTS = '#global-alert-config'; // the Global Alerts window
+const ALERTS_CANCEL = '#billingGlobalDetailsBtn13';
+
+async function closeAlerts(page) {
+  const cancel = page.locator(`${ALERTS} ${ALERTS_CANCEL}`);
+  if (await cancel.isVisible().catch(() => false)) await cancel.click();
+  await page.locator(ALERTS).waitFor({ state: 'hidden', timeout: 10_000 });
+}
+
+/**
+ * The patient's Global Alerts: "Global Alert" on the visits screen, with the patient's row selected. Staff keep
+ * the current IV prescription there ("IV Rx", the IV and its dates). The window is also where alerts are added and
+ * taken away, so only "Cancel" is ever pressed in it: never "OK" (it saves), never the practice's list at its left
+ * (a click there adds that alert to the patient), never the pencils, the bins or "New".
+ * `read` is false when the window is for someone else or could not be read: the rest of the chart is still read.
+ * `selected`: the row is left selected, so the Hub opens for it without another click.
+ */
+async function readGlobalAlerts(page, rowIndex, patientName, at, problem) {
+  at('alerts');
+  try {
+    await page.locator('#this-tableOV tbody tr').nth(rowIndex).locator('td').nth(OV.visitType).click();
+    const listed = answer(page, 'getGlobalAlertDetail');
+    await page.locator('#officeVisitsLink39').click(); // "Global Alert"
+    const table = page.locator(`${ALERTS} #billingGlobalDetailsTbl2`);
+    await table.waitFor({ timeout: Math.min(15_000, Math.max(2_000, answerMs * 3)) });
+    await listed;
+    await steady(page, `${ALERTS} #billingGlobalDetailsTbl2`, 300, 4000);
+    const heading = await page.locator(`${ALERTS} .modal-title`).first().innerText();
+    const { heads, rows } = await table.evaluate((t) => ({
+      heads: [...t.querySelectorAll('thead th')].map((th) => th.innerText.trim()),
+      rows: [...t.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((td) => td.innerText.trim())),
+    }));
+    await closeAlerts(page);
+    const who = alertsHeader(heading);
+    if (!who.patient || nameMatch(patientName, who.patient) !== 'same') {
+      problem('alerts:patient-not-confirmed');
+      return { read: false, selected: true, alerts: [], accountNumber: '' };
+    }
+    const column = (re, usual) => { const i = heads.findIndex((h) => re.test(h)); return i >= 0 ? i : usual; };
+    const [name, notes, expiry] = [column(/^(alert\s*)?name$/i, 3), column(/^notes?$/i, 4), column(/expir/i, 5)];
+    return { read: true, selected: true, accountNumber: who.accountNumber, alerts: rows.map((c) => ({ name: c[name] ?? '', notes: c[notes] ?? '', expiry: c[expiry] ?? '' })) };
+  } catch (err) {
+    problem('alerts-not-read');
+    await closeAlerts(page).catch(() => {});
+    // Still open: the patient is left unread, and the caller starts from a clean screen.
+    if (await page.locator(ALERTS).isVisible().catch(() => false)) throw err;
+    return { read: false, selected: false, alerts: [], accountNumber: '' };
+  }
+}
+
 async function closePatientWindows(page) {
   if (await page.locator(PHONE_CLOSE).first().isVisible().catch(() => false)) await closePhone(page).catch(() => {});
   for (const sel of [
+    `${ALERTS} ${ALERTS_CANCEL}`,
     '#encounterPreviewApp button.close',
     '[id^="patientEncounter"] #Encounter-lookupBtn1',
     '#patient-hubBtn1',
@@ -215,7 +266,7 @@ async function closePatientWindows(page) {
     if (await btn.isVisible().catch(() => false)) await btn.click().catch(() => {});
     await page.waitForTimeout(300);
   }
-  return !(await page.locator('#phub_dialog').isVisible().catch(() => false));
+  return !(await page.locator(`#phub_dialog, ${ALERTS}`).first().isVisible().catch(() => false));
 }
 
 const PHONE = '#JellyBeanT-Telephone-Encounter-DetailView'; // telephone/web encounter window
@@ -247,10 +298,11 @@ const MAX_PHONE_ORDERS = 4;
 const MAX_PHONE_ORDERS_FIRST = 20;
 
 /** Opens Hub -> Encounters for a row of Office Visits. Returns its rows, newest first. */
-async function openEncounters(page, rowIndex, at) {
+async function openEncounters(page, rowIndex, at, selected = false) {
   at('hub');
   const row = page.locator('#this-tableOV tbody tr').nth(rowIndex);
-  await row.locator('td').nth(OV.visitType).click(); // a plain cell: selects the row without opening anything
+  // A plain cell: selects the row without opening anything. A second click would take the selection away again.
+  if (!selected) await row.locator('td').nth(OV.visitType).click();
   await page.locator('#officeVisitsBtnPH1').click(); // "Hub" (button.hub-btn also exists but is hidden)
   await page.locator('#phub_dialog').waitFor();
   at('encounters');
@@ -346,8 +398,8 @@ async function withNote(page, dom, use) {
 }
 
 /** Reads a patient's IV prescriptions, starting from their row of Office Visits. */
-async function readPatientPrescriptions(page, rowIndex, patientName, today, todaysIvs, at, problem, savePdf, deep = false, cache = {}, book = null) {
-  const rows = await openEncounters(page, rowIndex, at);
+async function readPatientPrescriptions(page, rowIndex, patientName, today, todaysIvs, at, problem, savePdf, deep = false, cache = {}, book = null, { noted = null, alertsBefore = [] } = {}) {
+  const rows = await openEncounters(page, rowIndex, at, Boolean(noted?.selected));
   const byIv = new Map();
   rows.forEach((cells, dom) => {
     if (cells.length !== 20) return;
@@ -537,7 +589,46 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
     if (!confirmed) { at('wrong-patient:surname-differs'); throw new Error('note is not for this patient'); }
     problem('note-under-another-surname');
   }
-  return { found: found.map((f) => countVisits(f, found)), complete: !phoneFailed, reads, blockedVisits, renamed };
+  // Prescriptions kept in the patient's Global Alerts. One that the notes show too adds nothing, except an end date
+  // where the note's own was only assumed. One the notes do not show is a prescription of its own, marked as such.
+  let alerts;
+  if (noted?.read) {
+    const { found: inAlerts, unread } = parseIvAlerts(noted.alerts, today);
+    if (unread) problem('alert:not-made-out');
+    const near = (x, y, days) => Math.abs(Date.parse(x) - Date.parse(y)) <= days * 86400e3;
+    const sameKind = (x, y) => sameIv(x, y) || sameIv(y, x) || Boolean(titrateOf(x) && titrateOf(x) === titrateOf(y));
+    const now = [];
+    for (const a of inAlerts) {
+      const id = stableId(noted.accountNumber || patientName, a.ivName, a.prescribedDate, 'alert');
+      const same = found.find((f) => f.nameFrom !== 'none' && f.nameFrom !== 'alert' && sameKind(f.ivName, a.ivName)
+        && (near(f.prescribedDate, a.prescribedDate, 10) || near(f.expDate, a.expDate, 10)));
+      if (same) {
+        if (same.endFrom === 'assumed' && a.endFrom === 'alert') { same.expDate = a.expDate; same.endFrom = 'alert'; }
+        same.asNeeded ||= a.asNeeded;
+        now.push({ ...a, id: same.ecwId, own: false });
+        problem('alert:same-as-note');
+        continue;
+      }
+      if (now.some((n) => n.id === id)) continue; // written twice
+      const given = [...byIv.values()].flat().filter((x) => x.administered && sameIv(x.type, a.ivName));
+      found.push({
+        ecwId: id, notes: [], patientName, ivName: a.ivName, nameFrom: 'alert', prescribedDate: a.prescribedDate, expDate: a.expDate,
+        prescriber: '', diagnoses: [], quantity: 0, used: 0, usedUnknown: true, usedAsOf: '', visitDates: given.map((x) => x.date),
+        asNeeded: a.asNeeded, endFrom: a.endFrom, yearGuessed: a.yearGuessed, alertText: a.text,
+      });
+      now.push({ ...a, id, own: true });
+      problem('alert:prescription');
+    }
+    // A prescription saved from an alert on an earlier run that the alerts no longer give: the same one with its
+    // dates put right, or one the notes show now. It gives way to that one. Any other stays as it was read.
+    for (const p of alertsBefore) {
+      if (now.some((n) => n.own && n.id === p.id)) continue;
+      const heir = now.find((n) => sameKind(n.ivName, p.ivName) && (near(n.prescribedDate, p.prescribedDate, 31) || n.expDate === p.expDate));
+      if (heir) renamed.push({ from: p.id, to: heir.id });
+    }
+    alerts = now.filter((n) => n.own).map(({ id, ivName, prescribedDate, expDate }) => ({ id, ivName, prescribedDate, expDate }));
+  }
+  return { found: found.map((f) => countVisits(f, found)), complete: !phoneFailed, reads, blockedVisits, renamed, alerts };
 }
 
 /**
@@ -566,7 +657,7 @@ function countVisits({ visitDates, ...rx }, all) {
  * Each appointment carries `rxRead`: whether that patient's prescriptions could be read, so the
  * site never presents "could not read" as "has no prescription".
  */
-export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTimeoutMs = 20_000, only, saveNote, daysBack = 0, known = new Set(), history = new Set(), cache = new Map(), deadline = Infinity, book = null } = {}) {
+export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTimeoutMs = 20_000, only, saveNote, daysBack = 0, known = new Set(), history = new Set(), cache = new Map(), deadline = Infinity, book = null, alertsBefore = new Map() } = {}) {
   const day = addDays(today, -daysBack); // whose schedule; prescriptions are always read as of today
   const openDay = async () => {
     await openOfficeVisits(page);
@@ -634,14 +725,22 @@ export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTim
       // "Filter" clears every selected row; eCW refuses the Hub unless exactly one is selected.
       await showResource(page, label, day);
       const rows = await readRows(page, '#this-tableOV tbody tr');
-      const at = rows.findIndex((c) => c[OV.patient] === patientName && time12To24(c[OV.time]) === appt.time);
+      const where = (list) => list.findIndex((c) => c[OV.patient] === patientName && time12To24(c[OV.time]) === appt.time);
+      let at = where(rows);
       if (at < 0) throw new Error('row moved');
       const todaysIvs = [...new Set(appointments
         .filter((a) => a.patientName === patientName && !isNonInfusion(a.ivName)).map((a) => squash(a.ivName)))];
-      const { found, complete, reads: visits, blockedVisits, renamed: named } = await readPatientPrescriptions(page, at, patientName, today, todaysIvs, (s) => { step = s; }, problem, savePdf, deep, cache.get(norm(patientName)), book);
+      const noted = await readGlobalAlerts(page, at, patientName, (s) => { step = s; }, problem);
+      if (!noted.selected) { // the alerts window did not open: start again from a list with nothing selected
+        await showResource(page, label, day);
+        at = where(await readRows(page, '#this-tableOV tbody tr'));
+        if (at < 0) throw new Error('row moved');
+      }
+      const { found, complete, reads: visits, blockedVisits, renamed: named, alerts } = await readPatientPrescriptions(page, at, patientName, today, todaysIvs, (s) => { step = s; }, problem, savePdf, deep, cache.get(norm(patientName)), book,
+        { noted, alertsBefore: alertsBefore.get(norm(patientName)) ?? [] });
       if (stopped) return;
       if (deep && complete) deepRead.add(squash(patientName));
-      reads[norm(patientName)] = { visits, blocked: blockedVisits };
+      reads[norm(patientName)] = { visits, blocked: blockedVisits, alerts };
       renamed.push(...named);
       prescriptions = [...prescriptions.filter((p) => p.patientName !== patientName), ...found];
       outcome.set(squash(patientName), true);

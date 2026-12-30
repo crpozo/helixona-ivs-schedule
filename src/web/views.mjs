@@ -174,7 +174,8 @@ export function rxListPage({ prescriptions, appointments = [], today, done }) {
   const TITRATE = { 'Flow 5-25': 'Titrate 5–25 g', MegaC: 'Titrate 25–100 g' };
   const hints = (rx) => [TITRATE[canonIv(rx.ivName)], rx.doses?.length && `given ${rx.doses.join(', ')} g`, esc(rx.prescriber),
     rx.nameFrom === 'contents' && '<span title="The order leaves the IV\'s name blank: it was named from what the order contains.">named from its contents</span>',
-    rx.endFrom === 'assumed' && !isPrn(rx) && '<span title="The order gives no length and no count: the usual 20 weeks were taken.">end date assumed, 20 weeks</span>'].filter(Boolean);
+    rx.nameFrom === 'alert' && `<span title="No eCW note with this prescription was found. It is what the patient\'s Global Alert in eCW says${rx.alertText ? `: ${esc(rx.alertText)}` : ''}.">from the eCW Global Alert${rx.yearGuessed ? ', which gives no year' : ''}</span>`,
+    rx.endFrom === 'assumed' && !isPrn(rx) && `<span title="${rx.nameFrom === 'alert' ? 'The alert gives no end date' : 'The order gives no length and no count'}: the usual 20 weeks were taken.">end date assumed, 20 weeks</span>`].filter(Boolean);
   // Starts with what needs attention: soonest to expire first, then the already expired, latest first.
   const gone = (rx) => ((rx.expDate || '') < today ? 1 : 0);
   const rows = [...prescriptions].sort((a, b) =>
@@ -265,6 +266,7 @@ export function rxFormPage({ rx = {}, row, prescriptions = [], appointments = []
   <span class="muted">${esc(displayIv(row.ivName))}${qty ? ` · IV ${givenCount(row)} of ${qty}` : ''} · ${fmtDate(row.prescribedDate)} – ${fmtDate(row.expDate)}${row.prescriber ? ` · ${esc(row.prescriber)}` : ''}</span></div>
   <div class="state">${statusTag(row, found)}${asked ? ` <span class="tag asked">Renewal requested ${fmtDate(dayOf(asked.at))}</span>` : ''}</div>
   ${row.notes?.length ? `<div class="files"><span class="muted small">eCW notes it was read from</span>${noteLinks(row)}</div>` : ''}
+  ${row.nameFrom === 'alert' ? `<div class="files"><span class="muted small">Read from the patient’s Global Alert in eCW${row.yearGuessed ? ' (it gives no year)' : ''}</span><span class="small">${esc(row.alertText || '')}</span></div>` : ''}
 </div>` : '';
   const acts = found ? `<div class="card rx-acts">
   <div class="act"><div><strong>Renewal request</strong>

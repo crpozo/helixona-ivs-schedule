@@ -5,7 +5,8 @@ import { isIsoDate, parseRx, parseAppt, STAFF_FIELDS } from '../shared/logic.mjs
  * Upserts by ecwId. Fields that staff type on the website (remarks / notes) are kept.
  * Prescriptions are not removed here: each pull only covers the patients on that day's
  * schedule, so an absent prescription just means the patient was not seen today. The one exception is
- * `renamed`: an order saved without a name that the same order, named now, replaces ({ from, to }, eCW ids).
+ * `renamed`: an order saved without a name that the same order, named now, replaces ({ from, to }, eCW ids), or a
+ * prescription saved from a Global Alert that the corrected alert, or the note it was written in, replaces.
  * What staff set on the unnamed one goes over to the named one, unless that one has its own.
  * Appointments that came from eCW earlier are removed only for the dates (and IV columns) the pull covered.
  * Manually entered records (no ecwId) are never touched.
@@ -20,14 +21,14 @@ export async function applySync(store, { prescriptions = [], appointments = [], 
     if (!p.ecwId || errors.length) { result.skipped++; continue; }
     const id = `ecw-${p.ecwId}`;
     const prev = existingRx.find((r) => r.id === id);
-    await store.put('rx', { ...rx, remarks: prev?.remarks ?? '', renewalRequest: prev?.renewalRequest, archived: prev?.archived, prn: prev?.prn, id, ecwId: String(p.ecwId), source: 'ecw', usedUnknown: Boolean(p.usedUnknown), usedAsOf: isIsoDate(p.usedAsOf) ? p.usedAsOf : '', visitCount: Number(p.visitCount) || 0, usedSince: Number(p.usedSince) || 0, nameFrom: p.nameFrom ?? '', asNeeded: Boolean(p.asNeeded), endFrom: p.endFrom ?? '', diagnoses: p.diagnoses?.length ? p.diagnoses.slice(0, 20) : prev?.diagnoses ?? [], notes: p.notes?.length ? p.notes : prev?.notes ?? [] });
+    await store.put('rx', { ...rx, remarks: prev?.remarks ?? '', renewalRequest: prev?.renewalRequest, archived: prev?.archived, prn: prev?.prn, id, ecwId: String(p.ecwId), source: 'ecw', usedUnknown: Boolean(p.usedUnknown), usedAsOf: isIsoDate(p.usedAsOf) ? p.usedAsOf : '', visitCount: Number(p.visitCount) || 0, usedSince: Number(p.usedSince) || 0, nameFrom: p.nameFrom ?? '', asNeeded: Boolean(p.asNeeded), endFrom: p.endFrom ?? '', yearGuessed: Boolean(p.yearGuessed), alertText: String(p.alertText ?? '').slice(0, 300), diagnoses: p.diagnoses?.length ? p.diagnoses.slice(0, 20) : prev?.diagnoses ?? [], notes: p.notes?.length ? p.notes : prev?.notes ?? [] });
     seenRx.add(id);
     result.rxUpserted++;
   }
   const gone = new Set();
   for (const { from, to } of renamed) {
     const old = existingRx.find((r) => r.id === `ecw-${from}`);
-    if (!old || gone.has(old.id) || old.nameFrom !== 'none' || from === to || !seenRx.has(`ecw-${to}`)) continue; // only once its replacement is saved
+    if (!old || gone.has(old.id) || !['none', 'alert'].includes(old.nameFrom) || from === to || !seenRx.has(`ecw-${to}`)) continue; // only once its replacement is saved
     gone.add(old.id);
     const now = await store.get('rx', `ecw-${to}`);
     const kept = Object.fromEntries(STAFF_FIELDS.filter((f) => old[f] && !now?.[f]).map((f) => [f, old[f]]));

@@ -1,6 +1,6 @@
 // Pure text handling for what the eCW screens show. No browser here, so it is easy to test.
 import { createHash } from 'node:crypto';
-import { addDays, canonIv } from '../shared/logic.mjs';
+import { addDays, canonIv, isIsoDate } from '../shared/logic.mjs';
 import { ivFromRecipes } from './recipes.mjs';
 
 // Labels that appear in an IV encounter note. A value runs from its label to the next label.
@@ -315,6 +315,67 @@ export function nameOrder(o, book) {
     ? ivFromFormText(formContents(body.trimStart())) || ivFromRecipes(formContents(body.trimStart()), book)
     : ivFromContents(body) || ivFromRecipes(ingredientsOf(body), book);
   return name ? { ...o, ivName: name, nameFrom: 'contents' } : o;
+}
+
+/**
+ * Prescriptions that staff keep in eCW's Global Alerts. Such an alert is named "IV Rx". Its notes give the IV and
+ * the day it starts; the end is in the notes too, or in the alert's own "Expiry Date":
+ *   IV Rx | Mito Boost 9/18/26                              | 02/05/2027
+ *   IV Rx | Foundational Flow 25 (Titrate) 12.07 - 04.26.27 |
+ *   IV Rx | Mega C Titrate 08/15 - 01/02                    |           (no year anywhere)
+ * An "IV Rx Notes" alert is a remark, not a prescription. `alerts`: [{ name, notes, expiry }].
+ * `endFrom`: 'alert', or 'assumed' where no end is written (the practice's usual 20 weeks).
+ * `yearGuessed`: no year is written, so it is taken as the latest such period that has begun.
+ * `unread`: how many "IV Rx" alerts could not be made out.
+ */
+export function parseIvAlerts(alerts, today) {
+  const found = [];
+  let unread = 0;
+  const iso = (y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  const year = (y) => (y === undefined ? 0 : Number(y) < 100 ? 2000 + Number(y) : Number(y));
+  for (const a of alerts ?? []) {
+    if (!/^IV\s*Rx$/i.test(String(a?.name ?? '').trim())) continue;
+    const notes = String(a.notes ?? '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+    const dates = [...notes.matchAll(/(?<!\d)(\d{1,2})[./](\d{1,2})(?:[./](\d{4}|\d{2}))?(?!\d)/g)];
+    const raw = (dates.length ? notes.slice(0, dates[0].index) : '').replace(/\b(prn|as[- ]needed)\b/gi, ' ').replace(/[\s\-–:,;(]+$/, '').trim();
+    // "Foundational Flow 25 (Titrate)" and "Flow (Titrate)" are the order for the whole titrate, not for one dose.
+    const dose = Number(/(\d+)/.exec(raw)?.[1]);
+    const ivName = /\bflow\b/i.test(raw) && /titrat/i.test(raw) && !/\d\s*g?\s*[-–]\s*\d/.test(raw) && !(dose > 25) ? 'Flow 5-25' : canonIv(raw);
+    if (!ivName || !dates.length) { unread++; continue; }
+    const [d1, d2] = dates;
+    const written = usDateToIso(a.expiry); // the alert's own expiry date, always with its year
+    let yearGuessed = false;
+    let end = written || (d2 && year(d2[3]) ? iso(year(d2[3]), d2[1], d2[2]) : '');
+    let start = year(d1[3]) ? iso(year(d1[3]), d1[1], d1[2]) : '';
+    if (!start && end) { // the start's year follows from the end
+      start = iso(end.slice(0, 4), d1[1], d1[2]);
+      if (start > end) start = iso(Number(end.slice(0, 4)) - 1, d1[1], d1[2]);
+    }
+    if (!start) { // no year at all: the latest year in which it has begun (or begins within a month)
+      yearGuessed = true;
+      const limit = addDays(today, 31);
+      start = iso(limit.slice(0, 4), d1[1], d1[2]);
+      if (start > limit) start = iso(Number(limit.slice(0, 4)) - 1, d1[1], d1[2]);
+    }
+    if (!end && d2) { // an end without a year: the first such day from the start on
+      end = iso(start.slice(0, 4), d2[1], d2[2]);
+      if (end < start) end = iso(Number(start.slice(0, 4)) + 1, d2[1], d2[2]);
+    }
+    const endFrom = end ? 'alert' : 'assumed';
+    if (!end && isIsoDate(start)) end = addDays(start, 20 * 7);
+    if (!isIsoDate(start) || !isIsoDate(end) || end < start || end > addDays(start, 2 * 366)) { unread++; continue; }
+    found.push({
+      ivName, prescribedDate: start, expDate: end, endFrom, yearGuessed, asNeeded: saysPrn(notes),
+      text: `IV Rx: ${notes}${written ? `. Expiry Date: ${String(a.expiry).trim()}` : ''}`.slice(0, 300),
+    });
+  }
+  return { found, unread };
+}
+
+/** The patient a Global Alerts window is for, from its heading ("Global Alerts  Alpha, Ann A  🎂 Jan 02, 1960 (66 yo F)  📁 Acct No. 1001"). */
+export function alertsHeader(heading) {
+  const t = String(heading ?? '').replace(/\u00a0/g, ' ').replace(/^\s*[×x]?\s*Global Alerts?\s*/i, '');
+  return { patient: t.split(/\p{Extended_Pictographic}|\d/u)[0].trim(), accountNumber: /No\.?\s*:?\s*(\d+)/i.exec(t)?.[1] ?? '' };
 }
 
 /** Visits where a provider writes or renews orders (not IVs, vitals, calls or devices). */

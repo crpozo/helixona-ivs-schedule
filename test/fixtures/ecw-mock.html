@@ -12,8 +12,15 @@
   <a id="officeVisitsLink9"><i>&lt;</i></a><input id="officeVisitsIpt3"><button id="officeVisitsBtn6">Filter</button>
   <button class="hub-btn" title="Open Patient Hub" style="display:none">Hub</button>
   <button id="officeVisitsBtnPH1">Hub</button>
+  <button id="officeVisitsLink39">Global Alert</button>
   <div id="officeVisitListWrapper"><table id="this-tableOV"><thead><tr><th>Visit Type</th></tr></thead><tbody></tbody></table></div>
 </div>
+<div id="global-alert-config" class="modal"><h4 class="modal-title">Global Alerts <span class="ml5 fs11"></span></h4>
+  <table id="billingGlobalDetailsTbl1"><thead><tr><th></th><th></th><th>Name</th><th>Description</th><th></th></tr></thead>
+    <tbody><tr data-forbidden="adds an alert to the patient"><td></td><td></td><td>IV Rx</td><td>Mito Boost</td><td><i data-forbidden="edits an alert">e</i><i data-forbidden="deletes an alert">d</i></td></tr></tbody></table>
+  <table id="billingGlobalDetailsTbl2"><thead><tr><th></th><th></th><th>Type</th><th>Name</th><th>Notes</th><th>Expiry Date</th><th></th></tr></thead><tbody></tbody></table>
+  <button id="billingGlobalDetailsBtn3" data-forbidden="New alert">New</button><button id="billingGlobalDetailsBtn4" data-forbidden="removes every alert"></button>
+  <button id="billingGlobalDetailsBtn12" data-forbidden="OK (saves the alerts)">OK</button><button id="billingGlobalDetailsBtn13">Cancel</button></div>
 <div id="patient_hub" class="modal"><div id="phub_dialog"><button id="patient-hubBtn1" class="close">x</button>
   <ul><li id="patient-hubLinkEncounters">Encounters</li></ul></div></div>
 <div id="patientEncounter9" class="modal patient-encounter"><div id="enc-modal"><button id="Encounter-lookupBtn1" class="close">x</button>
@@ -110,6 +117,24 @@ $('#officeVisitsBtn6').onclick = () => {
     tr.onclick = () => { picked.has(name) ? picked.delete(name) : picked.add(name); selected = [...picked][0]; }; $('#this-tableOV tbody').append(tr);
   }
 };
+// The patient's alerts: [type, name, notes, expiry date]. The window is for whoever's row is selected.
+const alertsOf = {
+  // Ann's is the order of her follow-up note, so it adds nothing; the others are not prescriptions.
+  'Alpha, Ann A': [['Clinical', 'G6PD Result', '12.3', ''], ['Appointment & Billing', 'IV Rx', 'Mito Boost 12/7/26', '04/26/2027'], ['Appointment & Billing', 'IV Rx Notes', 'NO NAD/GSH', '']],
+  // No note of Bob's has this one.
+  'Beta, Bob': [['Appointment & Billing', 'IV Rx', 'Detox Prime 12.10 - 04.29.27', ''], ['Appointment & Billing', 'IV Rx', 'see chart', '']],
+  // Gia has not had an IV yet: her prescription is only here.
+  'Gamma, Gia': [['Appointment & Billing', 'IV Rx', 'Foundational Flow 25 (Titrate) 12/20/26', '05/09/2027']],
+};
+$('#officeVisitsLink39').onclick = () => {
+  if (picked.size !== 1) { window.forbidden.push('ECW Alert: Please select one Encounter.'); return; }
+  if (window.alertsBroken) return; // the window does not open
+  const who = window.alertsFor || selected;
+  $('#global-alert-config .modal-title span').textContent = `${who} \u{1F382} Jan 02, 1960 (66 yo F) \u{1F4C1} Acct No. ${{ 'Alpha, Ann A': 1001, 'Beta, Bob': 1002 }[who] || 1003}`;
+  $('#billingGlobalDetailsTbl2 tbody').innerHTML = (alertsOf[selected] || []).map((r) => `<tr><td></td><td></td>${r.map((x) => `<td>${x}</td>`).join('')}<td></td></tr>`).join('');
+  $('#global-alert-config').classList.add('in');
+};
+$('#billingGlobalDetailsBtn13').onclick = () => $('#global-alert-config').classList.remove('in');
 $('#officeVisitsBtnPH1').onclick = () => { if (picked.size !== 1) { window.forbidden.push('ECW Alert: Please select one Encounter.'); return; } $('#patient_hub').classList.add('in'); };
 $('#patient-hubLinkEncounters').onclick = () => {
   $('#Encounter-lookupTbl2 tbody').innerHTML = '<tr><th>Date</th><th>Type</th></tr>';
