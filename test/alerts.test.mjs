@@ -13,6 +13,7 @@ import * as views from '../src/web/views.mjs';
 const today = '2026-12-30';
 const read = (notes, expiry = '', name = 'IV Rx') => parseIvAlerts([{ name, notes, expiry }], today);
 const one = (notes, expiry) => { const [f] = read(notes, expiry).found; return f && [f.ivName, f.prescribedDate, f.expDate, f.endFrom, f.yearGuessed]; };
+const flags = (notes, expiry) => { const [f] = read(notes, expiry).found; return f && [f.ivName, f.prescribedDate, f.expDate, f.startGuessed, f.undated, f.asNeeded]; };
 
 test('an "IV Rx" alert gives the IV and its dates, however the dates are written', () => {
   // The start in the notes, the end in the alert's own expiry date.
@@ -34,6 +35,12 @@ test('an "IV Rx" alert gives the IV and its dates, however the dates are written
   assert.deepEqual(one('Mito Boost 02/20 - 07/10'), ['Mito Boost', '2026-02-20', '2026-07-10', 'alert', true]);
   // No end at all: the usual 20 weeks, and the row says that it is assumed.
   assert.deepEqual(one('Cellular Boost 9/3/26'), ['Cell Boost', '2026-09-03', '2027-01-21', 'assumed', false]);
+  // Only the end is written: the start is put the usual 20 weeks before it, and the row says so.
+  assert.deepEqual(flags('Mito Boost', '02/05/2027'), ['Mito Boost', '2026-09-18', '2027-02-05', true, false, false]);
+  assert.deepEqual(flags('Mito Boost (Start with 50 mg NAD+ and titrate as tolerated. Max 500 mg)', '02/05/2027'), ['Mito Boost', '2026-09-18', '2027-02-05', true, false, false]);
+  // Only the IV is written: no dates are made up here.
+  assert.deepEqual(flags('Migraine PRN'), ['Migraine', '', '', false, true, true]);
+  assert.deepEqual(flags('Foundational Flow 25 (Titrate)'), ['Flow 5-25', '', '', false, true, false]);
   // As needed.
   assert.equal(read('Migraine prn 12/1/26', '12/01/2027').found[0].asNeeded, true);
   assert.equal(read('Migraine prn 12/1/26', '12/01/2027').found[0].ivName, 'Migraine');
@@ -44,7 +51,8 @@ test('only "IV Rx" alerts are prescriptions, and one that cannot be made out is 
   assert.deepEqual(read('NO NAD/GSH', '', 'IV Rx Notes'), { found: [], unread: 0 });
   assert.deepEqual(read('12.3', '', 'G6PD Result'), { found: [], unread: 0 });
   assert.deepEqual(read('Balance 2026 past due of $120', '', 'Billing'), { found: [], unread: 0 });
-  assert.deepEqual(read('see chart'), { found: [], unread: 1 });            // no date
+  assert.deepEqual(read('see chart'), { found: [], unread: 1 });            // no date, and not an IV the schedule knows
+  assert.deepEqual(read('see chart', '02/05/2027'), { found: [], unread: 1 });
   assert.deepEqual(read('9/18/26', '02/05/2027'), { found: [], unread: 1 }); // no IV
   assert.deepEqual(read('Mito Boost 13/45/26'), { found: [], unread: 1 });   // not a date
   assert.deepEqual(read('Mito Boost 9/18/26', '02/05/2026'), { found: [], unread: 1 }); // ends before it starts

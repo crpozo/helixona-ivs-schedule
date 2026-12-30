@@ -119,10 +119,12 @@ $('#officeVisitsBtn6').onclick = () => {
 };
 // The patient's alerts: [type, name, notes, expiry date]. The window is for whoever's row is selected.
 const alertsOf = {
-  // Ann's is the order of her follow-up note, so it adds nothing; the others are not prescriptions.
-  'Alpha, Ann A': [['Clinical', 'G6PD Result', '12.3', ''], ['Appointment & Billing', 'IV Rx', 'Mito Boost 12/7/26', '04/26/2027'], ['Appointment & Billing', 'IV Rx Notes', 'NO NAD/GSH', '']],
-  // No note of Bob's has this one.
-  'Beta, Bob': [['Appointment & Billing', 'IV Rx', 'Detox Prime 12.10 - 04.29.27', ''], ['Appointment & Billing', 'IV Rx', 'see chart', '']],
+  // Ann's are the order of her follow-up note and her Mega C, known by its end only: they add nothing. The others are not prescriptions.
+  'Alpha, Ann A': [['Clinical', 'G6PD Result', '12.3', ''], ['Appointment & Billing', 'IV Rx', 'Mito Boost 12/7/26', '04/26/2027'], ['Appointment & Billing', 'IV Rx Notes', 'NO NAD/GSH', ''],
+    ['Appointment & Billing', 'IV Rx', 'Mega C', '05/29/2026']],
+  // No note of Bob's has the first one. The others give no dates: the "as needed" one is still a prescription, the Core Restore is not.
+  'Beta, Bob': [['Appointment & Billing', 'IV Rx', 'Detox Prime 12.10 - 04.29.27', ''], ['Appointment & Billing', 'IV Rx', 'see chart', ''],
+    ['Appointment & Billing', 'IV Rx', 'Migraine PRN', ''], ['Appointment & Billing', 'IV Rx', 'Core Restore', '']],
   // Gia has not had an IV yet: her prescription is only here.
   'Gamma, Gia': [['Appointment & Billing', 'IV Rx', 'Foundational Flow 25 (Titrate) 12/20/26', '05/09/2027']],
 };

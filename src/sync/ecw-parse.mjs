@@ -317,15 +317,22 @@ export function nameOrder(o, book) {
   return name ? { ...o, ivName: name, nameFrom: 'contents' } : o;
 }
 
+// The IVs the schedule knows. An alert with no start date is believed only when it names one of them.
+const KNOWN_IV = /^(Mito Boost|Mini MB|Mini Cust|Core Restore|Detox Prime|Cell Boost|Cog Supp|Chelation|Ess Amino|MastC|EBOO Boost|Hydration|Migraine|Flow( \d+(-\d+)?)?|MegaC( \d+g)?)$/;
+
 /**
- * Prescriptions that staff keep in eCW's Global Alerts. Such an alert is named "IV Rx". Its notes give the IV and
- * the day it starts; the end is in the notes too, or in the alert's own "Expiry Date":
+ * Prescriptions that staff keep in eCW's Global Alerts. Such an alert is named "IV Rx". Its notes give the IV and,
+ * most often, the day it starts; the end is in the notes too, or in the alert's own "Expiry Date":
  *   IV Rx | Mito Boost 9/18/26                              | 02/05/2027
  *   IV Rx | Foundational Flow 25 (Titrate) 12.07 - 04.26.27 |
  *   IV Rx | Mega C Titrate 08/15 - 01/02                    |           (no year anywhere)
+ *   IV Rx | Mito Boost                                      | 02/05/2027   (no start)
+ *   IV Rx | Migraine PRN                                    |           (no dates at all)
  * An "IV Rx Notes" alert is a remark, not a prescription. `alerts`: [{ name, notes, expiry }].
  * `endFrom`: 'alert', or 'assumed' where no end is written (the practice's usual 20 weeks).
  * `yearGuessed`: no year is written, so it is taken as the latest such period that has begun.
+ * `startGuessed`: only the end is written; the start is put the usual 20 weeks before it.
+ * `undated`: nothing but the IV is written, so there are no dates here (the caller decides what that is worth).
  * `unread`: how many "IV Rx" alerts could not be made out.
  */
 export function parseIvAlerts(alerts, today) {
@@ -337,16 +344,23 @@ export function parseIvAlerts(alerts, today) {
     if (!/^IV\s*Rx$/i.test(String(a?.name ?? '').trim())) continue;
     const notes = String(a.notes ?? '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
     const dates = [...notes.matchAll(/(?<!\d)(\d{1,2})[./](\d{1,2})(?:[./](\d{4}|\d{2}))?(?!\d)/g)];
-    const raw = (dates.length ? notes.slice(0, dates[0].index) : '').replace(/\b(prn|as[- ]needed)\b/gi, ' ').replace(/[\s\-–:,;(]+$/, '').trim();
+    // The IV is what stands before the first date, without "prn" and without a remark in brackets ("(Titrate)" is part of the name).
+    const raw = (dates.length ? notes.slice(0, dates[0].index) : notes).replace(/\((?!\s*titrat)[^)]*\)?/gi, ' ')
+      .replace(/\b(prn|as[- ]needed)\b/gi, ' ').replace(/\s+/g, ' ').replace(/[\s\-–:,;(]+$/, '').trim();
     // "Foundational Flow 25 (Titrate)" and "Flow (Titrate)" are the order for the whole titrate, not for one dose.
     const dose = Number(/(\d+)/.exec(raw)?.[1]);
     const ivName = /\bflow\b/i.test(raw) && /titrat/i.test(raw) && !/\d\s*g?\s*[-–]\s*\d/.test(raw) && !(dose > 25) ? 'Flow 5-25' : canonIv(raw);
-    if (!ivName || !dates.length) { unread++; continue; }
-    const [d1, d2] = dates;
     const written = usDateToIso(a.expiry); // the alert's own expiry date, always with its year
+    const asNeeded = saysPrn(notes);
+    const text = `IV Rx: ${notes}${written ? `. Expiry Date: ${String(a.expiry).trim()}` : ''}`.slice(0, 300);
+    if (!ivName || (!dates.length && !KNOWN_IV.test(ivName))) { unread++; continue; }
+    if (!dates.length && !written) { found.push({ ivName, prescribedDate: '', expDate: '', endFrom: '', yearGuessed: false, startGuessed: false, undated: true, asNeeded, text }); continue; }
+    const [d1, d2] = dates;
     let yearGuessed = false;
     let end = written || (d2 && year(d2[3]) ? iso(year(d2[3]), d2[1], d2[2]) : '');
-    let start = year(d1[3]) ? iso(year(d1[3]), d1[1], d1[2]) : '';
+    let start = d1 && year(d1[3]) ? iso(year(d1[3]), d1[1], d1[2]) : '';
+    const startGuessed = !d1;
+    if (!d1) start = isIsoDate(end) ? addDays(end, -20 * 7) : '';
     if (!start && end) { // the start's year follows from the end
       start = iso(end.slice(0, 4), d1[1], d1[2]);
       if (start > end) start = iso(Number(end.slice(0, 4)) - 1, d1[1], d1[2]);
@@ -364,10 +378,7 @@ export function parseIvAlerts(alerts, today) {
     const endFrom = end ? 'alert' : 'assumed';
     if (!end && isIsoDate(start)) end = addDays(start, 20 * 7);
     if (!isIsoDate(start) || !isIsoDate(end) || end < start || end > addDays(start, 2 * 366)) { unread++; continue; }
-    found.push({
-      ivName, prescribedDate: start, expDate: end, endFrom, yearGuessed, asNeeded: saysPrn(notes),
-      text: `IV Rx: ${notes}${written ? `. Expiry Date: ${String(a.expiry).trim()}` : ''}`.slice(0, 300),
-    });
+    found.push({ ivName, prescribedDate: start, expDate: end, endFrom, yearGuessed, startGuessed, undated: false, asNeeded, text });
   }
   return { found, unread };
 }

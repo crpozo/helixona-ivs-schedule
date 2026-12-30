@@ -599,10 +599,23 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
     const near = (x, y, days) => Math.abs(Date.parse(x) - Date.parse(y)) <= days * 86400e3;
     const sameKind = (x, y) => sameIv(x, y) || sameIv(y, x) || Boolean(titrateOf(x) && titrateOf(x) === titrateOf(y));
     const now = [];
+    const fromNotes = (a) => found.filter((f) => f.nameFrom !== 'none' && f.nameFrom !== 'alert' && sameKind(f.ivName, a.ivName));
     for (const a of inAlerts) {
-      const id = stableId(noted.accountNumber || patientName, a.ivName, a.prescribedDate, 'alert');
-      const same = found.find((f) => f.nameFrom !== 'none' && f.nameFrom !== 'alert' && sameKind(f.ivName, a.ivName)
-        && (near(f.prescribedDate, a.prescribedDate, 10) || near(f.expDate, a.expDate, 10)));
+      let id = stableId(noted.accountNumber || patientName, a.ivName, a.prescribedDate, 'alert');
+      let same;
+      if (a.undated) {
+        // Only the IV is written. It is the latest prescription of that IV in the notes, if there is one. If not, it is
+        // worth a prescription only when it is "as needed": that one has no dates to go by, so it counts from the day
+        // the alert was first seen. Any other is left: nothing says when it starts or ends.
+        same = fromNotes(a).sort((x, y) => y.prescribedDate.localeCompare(x.prescribedDate))[0];
+        if (!same && !a.asNeeded) { problem('alert:no-dates'); continue; }
+        id = stableId(noted.accountNumber || patientName, a.ivName, 'alert', 'no dates');
+        const before = alertsBefore.find((p) => p.id === id);
+        Object.assign(a, { prescribedDate: before?.prescribedDate ?? today, expDate: before?.expDate ?? addDays(today, 52 * 7), endFrom: 'assumed' });
+      } else {
+        // With only its end written, it is the one in the notes that ends then.
+        same = fromNotes(a).find((f) => (!a.startGuessed && near(f.prescribedDate, a.prescribedDate, 10)) || near(f.expDate, a.expDate, 10));
+      }
       if (same) {
         if (same.endFrom === 'assumed' && a.endFrom === 'alert') { same.expDate = a.expDate; same.endFrom = 'alert'; }
         same.asNeeded ||= a.asNeeded;
@@ -615,7 +628,7 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
       found.push({
         ecwId: id, notes: [], patientName, ivName: a.ivName, nameFrom: 'alert', prescribedDate: a.prescribedDate, expDate: a.expDate,
         prescriber: '', diagnoses: [], quantity: 0, used: 0, usedUnknown: true, usedAsOf: '', visitDates: given.map((x) => x.date),
-        asNeeded: a.asNeeded, endFrom: a.endFrom, yearGuessed: a.yearGuessed, alertText: a.text,
+        asNeeded: a.asNeeded, endFrom: a.endFrom, yearGuessed: a.yearGuessed, startGuessed: a.startGuessed, undated: a.undated, alertText: a.text,
       });
       now.push({ ...a, id, own: true });
       problem('alert:prescription');

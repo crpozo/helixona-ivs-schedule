@@ -109,6 +109,7 @@ test('screen steps read the day and the prescriptions from the stand-in eCW page
     const fixture = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures/ecw-mock.html');
     await page.goto(pathToFileURL(fixture).href);
     const today = todayPT();
+    const { addDays } = await import('../src/shared/logic.mjs');
     const out = await readAll(page, today, { answerTimeoutMs: 50 });
 
     assert.deepEqual(out.appointments.map((a) => [a.column, a.time, a.patientName, a.ivName, a.status]), [
@@ -141,18 +142,21 @@ test('screen steps read the day and the prescriptions from the stand-in eCW page
       ['Beta, Bob', 'MastC', '2026-12-03', '2027-04-22', 0, 60, true, '', 'Sample, Sam'],
       // Only in Bob's Global Alerts, with its dates in the alert's notes.
       ['Beta, Bob', 'Detox Prime', '2026-12-10', '2027-04-29', 0, 0, true, '', ''],
+      // "Migraine PRN", with no dates: as needed, counted from the day the alert was first seen.
+      ['Beta, Bob', 'Migraine', today, addDays(today, 364), 0, 0, true, '', ''],
     ]);
     // Visits given under each prescription: 11/30 for Ann's first Mito Boost, 12/14 for its renewal,
     // none for the MegaC (its only visit was after it expired).
-    assert.deepEqual(out.prescriptions.map((p) => p.visitCount), [2, 0, 1, 0, 0, 2, 0, 0]); // Ann's: the visit it was renewed in, and the one of 11/30
+    assert.deepEqual(out.prescriptions.map((p) => p.visitCount), [2, 0, 1, 0, 0, 2, 0, 0, 0]); // Ann's: the visit it was renewed in, and the one of 11/30
     // Given after the last written number: Bob's note of 11/24 says 2, and he had another on 12/2.
-    assert.deepEqual(out.prescriptions.map((p) => p.usedSince), [0, 0, 0, 0, 0, 1, 0, 0]);
-    assert.deepEqual(out.prescriptions.map((p) => p.nameFrom ?? ''), ['', '', 'contents', 'none', 'alert', '', 'note', 'alert']);
+    assert.deepEqual(out.prescriptions.map((p) => p.usedSince), [0, 0, 0, 0, 0, 1, 0, 0, 0]);
+    assert.deepEqual(out.prescriptions.map((p) => p.nameFrom ?? ''), ['', '', 'contents', 'none', 'alert', '', 'note', 'alert', 'alert']);
     assert.deepEqual(out.prescriptions.filter((p) => p.nameFrom === 'alert').map((p) => [p.alertText, p.endFrom]), [
-      ['IV Rx: Foundational Flow 25 (Titrate) 12/20/26. Expiry Date: 05/09/2027', 'alert'], ['IV Rx: Detox Prime 12.10 - 04.29.27', 'alert'],
+      ['IV Rx: Foundational Flow 25 (Titrate) 12/20/26. Expiry Date: 05/09/2027', 'alert'], ['IV Rx: Detox Prime 12.10 - 04.29.27', 'alert'], ['IV Rx: Migraine PRN', 'assumed'],
     ]);
+    assert.deepEqual(out.prescriptions.filter((p) => p.asNeeded).map((p) => [p.ivName, p.undated]), [['Migraine', true]]);
     // What was saved from each patient's alerts is remembered. Ann's alert is the order of her follow-up note: nothing of its own.
-    assert.deepEqual(Object.entries(out.reads).map(([who, r]) => [who, r.alerts.map((a) => a.ivName)]), [['alpha, ann a', []], ['gamma, gia', ['Flow 5-25']], ['beta, bob', ['Detox Prime']]]);
+    assert.deepEqual(Object.entries(out.reads).map(([who, r]) => [who, r.alerts.map((a) => a.ivName)]), [['alpha, ann a', []], ['gamma, gia', ['Flow 5-25']], ['beta, bob', ['Detox Prime', 'Migraine']]]);
     // Gia's only visit has not happened yet, so there is no note to read: no failure.
     assert.equal(out.unreadPatients, 0);
     // Gia's Flow 10 and Bob's Flow 25 have never been given before.
@@ -161,8 +165,9 @@ test('screen steps read the day and the prescriptions from the stand-in eCW page
       'order-from-provider-note:name-from-contents': 2, 'order-from-provider-note:name-from-none': 2,
       'order-from-provider-note:name-from-note': 2,
       'phone:inactive-user': 2, // a call about an IV with no order in it
-      'alert:same-as-note': 2, 'alert:prescription': 4,
-      'alert:not-made-out': 2, // Bob's second "IV Rx" alert says "see chart"
+      'alert:same-as-note': 4, 'alert:prescription': 6,
+      'alert:not-made-out': 2, // one of Bob's "IV Rx" alerts says "see chart"
+      'alert:no-dates': 2,     // and one names an IV with no dates, which is not "as needed"
     });
     // In the alerts window only "Cancel" was pressed.
     assert.deepEqual(await page.evaluate(() => window.forbidden), []);
@@ -236,7 +241,6 @@ test('screen steps read the day and the prescriptions from the stand-in eCW page
     // A day far back is reached through the calendar the date box opens (it cannot be typed in): the day after it
     // is chosen there, and eCW's own "previous day" makes the last step, which proves where eCW was. One click, not forty.
     await page.goto(pathToFileURL(fixture).href);
-    const { addDays } = await import('../src/shared/logic.mjs');
     const far = await readAll(page, today, { answerTimeoutMs: 50, only: 1, daysBack: 40 });
     assert.deepEqual([far.covered, far.appointments.length, far.problems, await page.evaluate(() => window.previousClicks)],
       [{ date: addDays(today, -40), columns: [1] }, 0, {}, 1]);

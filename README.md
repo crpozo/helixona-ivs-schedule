@@ -113,7 +113,12 @@ reads them for every patient it reads, before opening the Hub:
   nothing, except an end date where the note's own was only assumed.
 - One that no note shows becomes a prescription of its own. The row says “from the eCW Global Alert”, with the
   alert's text, and has no note files. Where the alert writes no year, the latest such period that has begun is
-  taken and the row says so; where it writes no end, the usual 20 weeks.
+  taken and the row says so; where it writes no end, the usual 20 weeks; where it writes only its end
+  (`Mito Boost` with an expiry date), the start is put 20 weeks before it and the row says so.
+- An alert with only the IV (`Migraine PRN`, `Mito Boost`) has no dates. It is the latest prescription of that IV
+  in the notes, if there is one (and marks it “as needed” when it says PRN). With no such note, an “as needed” one
+  is still a prescription, counted from the day the alert was first seen; any other is counted
+  (`alert:no-dates`) and left, since nothing says when it starts or ends.
 - When the alert is corrected, or the note with that prescription is found later, the prescription saved from the
   alert gives way to it, and what staff had set on it goes over (`alerts` in the patient's `read` record remembers
   what was saved).
