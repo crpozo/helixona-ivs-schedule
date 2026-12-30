@@ -9,6 +9,7 @@ import { buildNote, mayWrite } from '../shared/ecw-note.mjs';
 import { withChosenIv } from '../shared/log.mjs';
 import { applySync } from './apply.mjs';
 import { FIRST_READ_DAYS, MAX_PROVIDER_NOTES_FIRST } from './ecw-screens.mjs';
+import { loadBook } from './recipes.mjs';
 
 async function loadCredentials() {
   if (!process.env.ECW_SECRET_ARN) return null;
@@ -23,7 +24,7 @@ async function loadCredentials() {
 // their prescriptions. What was read of each patient, and when, is kept with the patient (`read` records).
 export const KEEP_VISITS_DAYS = 75; // a little more than the 60 days over which the site counts a prescription's use
 
-export async function runSync({ store, fetch = fetchEcwData, credentials, column, daysBack = 0, readSince = '', saveNote = putNote, deadline } = {}) {
+export async function runSync({ store, fetch = fetchEcwData, credentials, column, daysBack = 0, readSince = '', saveNote = putNote, deadline, book } = {}) {
   const id = column ? `lastSync-${column}` : 'lastSync';
   store ??= await getStore();
   const startedAt = new Date().toISOString();
@@ -49,10 +50,12 @@ export async function runSync({ store, fetch = fetchEcwData, credentials, column
     for (const r of readItems) readAt(r.patient, r.readAt);
     const known = new Set(daysBack ? [...lastRead].filter(([patient, at]) => at > (readSince || weekAgo) && (!readSince || history.has(patient))).map(([patient]) => patient) : []);
     const cache = new Map(readItems.map((r) => [r.patient, r.visits ?? {}]));
-    const data = await fetch({ credentials, today: todayPT(), only: column, saveNote, daysBack, known, history, cache, deadline });
+    // The clinic's recipe book names orders whose note leaves the IV's name blank. Without it the run goes on, and those stay unnamed.
+    book = book === undefined ? await loadBook() : book;
+    const data = await fetch({ credentials, today: todayPT(), only: column, saveNote, daysBack, known, history, cache, deadline, book });
     const fullNow = new Set(data.appointments.filter((a) => a.fullRead).map((a) => norm(a.patientName)));
     const tooOld = daysBack > KEEP_VISITS_DAYS;
-    const result = { ...await applySync(store, tooOld ? { ...data, appointments: [], covered: undefined } : data), unreadPatients: data.unreadPatients ?? 0, problems: data.problems ?? {} };
+    const result = { ...await applySync(store, tooOld ? { ...data, appointments: [], covered: undefined } : data), unreadPatients: data.unreadPatients ?? 0, problems: { ...data.problems, ...(book || !(process.env.NOTES_BUCKET || process.env.RECIPES_FILE) ? {} : { 'recipe-book-not-read': 1 }) } };
     for (const [patient, { visits, blocked }] of Object.entries(data.reads ?? {})) {
       const full = fullNow.has(patient);
       await store.put('read', { id: createHash('sha256').update(patient).digest('hex').slice(0, 24), patient, visits: { ...cache.get(patient), ...visits }, blocked,

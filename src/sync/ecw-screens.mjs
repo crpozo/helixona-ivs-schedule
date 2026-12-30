@@ -14,7 +14,7 @@ import { EcwError, scrubbed } from './ecw.mjs';
 import { isTestChart } from '../shared/ecw-note.mjs';
 import { copyVisibleNote, orderHtml, pdfMaker } from './note-pdf.mjs';
 import {
-  isAdministeredStatus, isCancelledStatus, isGivenStatus, isIvResource, isIvReason, isPhoneVisit, isProviderVisit, noteMatch, noteHeader, parseIvNote, parseIvOrders, stableId, time12To24, usDateToIso,
+  isAdministeredStatus, isCancelledStatus, isGivenStatus, isIvResource, isIvReason, isPhoneVisit, isProviderVisit, nameOrder, noteMatch, noteHeader, parseIvNote, parseIvOrders, stableId, UNNAMED_IV, time12To24, usDateToIso,
 } from './ecw-parse.mjs';
 
 export const SCREENS_MAPPED = true;
@@ -346,7 +346,7 @@ async function withNote(page, dom, use) {
 }
 
 /** Reads a patient's IV prescriptions, starting from their row of Office Visits. */
-async function readPatientPrescriptions(page, rowIndex, patientName, today, todaysIvs, at, problem, savePdf, deep = false, cache = {}) {
+async function readPatientPrescriptions(page, rowIndex, patientName, today, todaysIvs, at, problem, savePdf, deep = false, cache = {}, book = null) {
   const rows = await openEncounters(page, rowIndex, at);
   const byIv = new Map();
   rows.forEach((cells, dom) => {
@@ -457,16 +457,21 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
   const blockedVisits = []; // encounters eCW does not open until someone reassigns them
   const settled = addDays(today, -REREAD_DAYS);
   const seenOrders = new Set();
+  // Orders that had no name on an earlier run and have one now: the prescription saved then, and the one that replaces it.
+  const renamed = [];
+  const savedAs = new Map();
   let phoneFailed = false;
   for (const v of toOpen) {
     const visitKey = [v.date, v.cells[ENC.date + 1], v.cells[ENC.type], v.cells[ENC.provider]].join('|');
     const read = async (content) => {
       const text = await content.innerText();
-      return { header: noteHeader(text), orders: parseIvOrders(text), match: noteMatch(patientName, text) };
+      return { header: noteHeader(text), orders: parseIvOrders(text, { book }), match: noteMatch(patientName, text) };
     };
     let blockedNote = false;
     let got = v.date < settled ? cache[visitKey] : undefined;
-    if (got) { /* read before */ } else if (!v.phone) got = await withNote(page, v.dom, read);
+    // read before; what was left without a name is looked at again, for what has been learnt about contents since
+    if (got) got = { ...got, orders: (got.orders ?? []).map((o) => nameOrder(o, book)) };
+    else if (!v.phone) got = await withNote(page, v.dom, read);
     else {
       if (phoneFailed) continue;
       let step = '';
@@ -491,7 +496,12 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
     else reads[visitKey] = { header: { accountNumber: header.accountNumber ?? '' }, match, orders };
     for (const [i, o] of orders.entries()) {
       const id = stableId(header.accountNumber || patientName, o.ivName, o.prescribedDate, ...(o.nameFrom === 'none' ? [i] : []));
-      if (seenOrders.has(id)) continue; // the same order copied forward into an older note
+      // Named from its contents: while it had no name it was saved under this other id.
+      const unnamedId = o.nameFrom === 'contents' ? stableId(header.accountNumber || patientName, UNNAMED_IV, o.prescribedDate, i) : '';
+      if (seenOrders.has(id)) { // the same order copied forward into an older note
+        if (unnamedId) renamed.push({ from: unnamedId, to: savedAs.get(id) ?? id });
+        continue;
+      }
       seenOrders.add(id);
       const copies = o.copies ?? [];
       if (savePdf && !copies.length) {
@@ -503,6 +513,8 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
       }
       const known = found.find((f) => f.ecwId === id
         || (o.nameFrom !== 'none' && f.prescribedDate === o.prescribedDate && norm(canonIv(f.ivName)) === norm(o.ivName)));
+      savedAs.set(id, known?.ecwId ?? id);
+      if (unnamedId) renamed.push({ from: unnamedId, to: known?.ecwId ?? id });
       if (known) { // already read from an IV note: the provider's order decides the end date, unless its own is only assumed
         if (o.endFrom !== 'assumed') known.expDate = o.expDate;
         known.asNeeded ||= Boolean(o.asNeeded);
@@ -525,7 +537,7 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
     if (!confirmed) { at('wrong-patient:surname-differs'); throw new Error('note is not for this patient'); }
     problem('note-under-another-surname');
   }
-  return { found: found.map((f) => countVisits(f, found)), complete: !phoneFailed, reads, blockedVisits };
+  return { found: found.map((f) => countVisits(f, found)), complete: !phoneFailed, reads, blockedVisits, renamed };
 }
 
 /**
@@ -554,7 +566,7 @@ function countVisits({ visitDates, ...rx }, all) {
  * Each appointment carries `rxRead`: whether that patient's prescriptions could be read, so the
  * site never presents "could not read" as "has no prescription".
  */
-export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTimeoutMs = 20_000, only, saveNote, daysBack = 0, known = new Set(), history = new Set(), cache = new Map(), deadline = Infinity } = {}) {
+export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTimeoutMs = 20_000, only, saveNote, daysBack = 0, known = new Set(), history = new Set(), cache = new Map(), deadline = Infinity, book = null } = {}) {
   const day = addDays(today, -daysBack); // whose schedule; prescriptions are always read as of today
   const openDay = async () => {
     await openOfficeVisits(page);
@@ -573,6 +585,7 @@ export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTim
   const started = Date.now();
   const appointments = [];
   let prescriptions = [];
+  const renamed = []; // unnamed orders that have a name now: { from, to } (ids)
   const outcome = new Map(); // patient -> read successfully?
   const problems = {}; // step name -> count; step names only, never anything from the screen
   const problem = (step) => { problems[step] = (problems[step] || 0) + 1; };
@@ -625,10 +638,11 @@ export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTim
       if (at < 0) throw new Error('row moved');
       const todaysIvs = [...new Set(appointments
         .filter((a) => a.patientName === patientName && !isNonInfusion(a.ivName)).map((a) => squash(a.ivName)))];
-      const { found, complete, reads: visits, blockedVisits } = await readPatientPrescriptions(page, at, patientName, today, todaysIvs, (s) => { step = s; }, problem, savePdf, deep, cache.get(norm(patientName)));
+      const { found, complete, reads: visits, blockedVisits, renamed: named } = await readPatientPrescriptions(page, at, patientName, today, todaysIvs, (s) => { step = s; }, problem, savePdf, deep, cache.get(norm(patientName)), book);
       if (stopped) return;
       if (deep && complete) deepRead.add(squash(patientName));
       reads[norm(patientName)] = { visits, blocked: blockedVisits };
+      renamed.push(...named);
       prescriptions = [...prescriptions.filter((p) => p.patientName !== patientName), ...found];
       outcome.set(squash(patientName), true);
       if (!found.length) problem('read-but-no-prescription');
@@ -679,7 +693,7 @@ export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTim
     a.fullRead = deepRead.has(squash(a.patientName));
   }
   return {
-    prescriptions, appointments: mine, problems, reads, covered: { date: day, columns: only ? [only] : IV_RESOURCES.map((x) => x.column) },
+    prescriptions, appointments: mine, problems, reads, renamed, covered: { date: day, columns: only ? [only] : IV_RESOURCES.map((x) => x.column) },
     unreadPatients: [...outcome.values()].filter((ok) => !ok).length,
   };
 }

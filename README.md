@@ -94,6 +94,25 @@ Each morning the job signs in to eCW (web, V12) with a headless browser and:
    writes the IV's name, so the IV is told from the fixed text each of its choices writes (`docs/ecw-iv-note.md`).
    Where `Duration` is left blank the length follows from the count (60 IVs at up to 3 a week are 20 weeks) or,
    with nothing to go by, is taken as the usual 20 weeks, and the row says that its end date is assumed.
+   An order still without a name is compared with the clinic's recipe book (below).
+
+#### The recipe book
+
+The clinic's recipe book says what goes into each IV. It is the clinic's own and is **not in this repository**:
+the robot reads it when it runs, from `reference/iv-recipes.json` in the private notes bucket (the site has no
+access to that folder). Here is only how to compare (`src/sync/recipes.mjs`):
+
+- The file lists substances, each with its spellings, and recipes: an IV's name on the schedule, what it contains
+  and what it may contain. One IV can have several recipes (one per dose).
+- An order's IV is the one whose recipe has everything the order names. Among several, the one the order covers
+  best; a recipe is not used when the order names less than 70% of it, and two IVs about as close give no name.
+  Foundational Flow at its different doses has one list of contents, so those are never told apart this way.
+- It comes after the name written in the note and after the texts the notes always use. The row says
+  “named from its contents”.
+- An order saved earlier as “IV not named in note” is looked at again each time its patient is read. When it gets
+  a name, the unnamed prescription is replaced by the named one, and what staff had set on it goes over.
+- Without the file the run goes on, and those orders stay unnamed (`recipe-book-not-read` in the run's counts).
+- For development, `RECIPES_FILE` points to a file of the same shape. The tests use a made-up book.
    A prescription written to be given as needed (“prn” where the IV is named or its frequency is said, never in a
    standing order about another medicine) is marked so, and the site shows it as PRN.
    The note of the IV visit on the day a prescription starts, where it was written or renewed, is kept as the first

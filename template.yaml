@@ -137,6 +137,9 @@ Resources:
             - Effect: Allow
               Action: s3:PutObject
               Resource: !Sub '${NotesBucket.Arn}/notes/*'
+            - Effect: Allow   # the clinic's recipe book: read by the robot only, never served by the site
+              Action: s3:GetObject
+              Resource: !Sub '${NotesBucket.Arn}/reference/*'
             - Effect: Allow
               Action: secretsmanager:GetSecretValue
               Resource: !Sub 'arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${EcwSecretName}-??????'

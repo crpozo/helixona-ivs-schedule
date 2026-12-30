@@ -62,7 +62,8 @@ test('screen capture masks every name, number and typed value', { skip: !chromiu
 // ---- eCW screen steps ---------------------------------------------------------
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { isIvResource, ivFromFormText, parseIvNote, parseIvOrders, noteMatch, samePatient, time12To24, usDateToIso } from '../src/sync/ecw-parse.mjs';
+import { isIvResource, ivFromFormText, parseIvNote, parseIvOrders, noteMatch, samePatient, stableId, time12To24, UNNAMED_IV, usDateToIso } from '../src/sync/ecw-parse.mjs';
+import { readBook } from '../src/sync/recipes.mjs';
 import { readAll } from '../src/sync/ecw-screens.mjs';
 import { todayPT } from '../src/shared/logic.mjs';
 
@@ -153,6 +154,20 @@ test('screen steps read the day and the prescriptions from the stand-in eCW page
       'phone:inactive-user': 2, // a call about an IV with no order in it
     });
     assert.deepEqual(out.appointments.map((a) => a.rxRead), [null, true, true, true, true, true]);
+
+    // With a recipe book (a made-up one), the order that gave no clue has a name, also when it is taken from what
+    // was kept of the note on an earlier run, and the run says which unnamed prescription it stands in for.
+    await page.goto(pathToFileURL(fixture).href);
+    const book = readBook({ substances: [{ name: 'sterile water' }, { name: 'ascorbic acid' }], recipes: [{ iv: 'Detox Prime', contains: ['sterile water', 'ascorbic acid'] }] });
+    const kept = new Map([['alpha, ann a', out.reads['alpha, ann a'].visits]]);
+    assert.ok(Object.values(kept.get('alpha, ann a')).some((v) => v.orders.some((o) => o.nameFrom === 'none')));
+    const named = await readAll(page, today, { answerTimeoutMs: 50, only: 1, book, cache: kept, history: new Set(['alpha, ann a', 'gamma, gia']) });
+    assert.deepEqual(named.prescriptions.map((p) => [p.ivName, p.prescribedDate, p.nameFrom ?? '']), [
+      ['Mito Boost', '2026-09-18', ''], ['MegaC 75g', '2026-01-09', ''], ['Mito Boost', '2026-12-07', 'contents'], ['Detox Prime', '2026-12-07', 'contents'],
+    ]);
+    assert.ok(named.renamed.some((r) => r.from === stableId('1001', UNNAMED_IV, '2026-12-07', 1) && r.to === stableId('1001', 'Detox Prime', '2026-12-07')));
+    assert.ok(Object.values(named.reads['alpha, ann a'].visits).every((v) => v.orders.every((o) => o.nameFrom !== 'none'))); // and it is kept with its name
+    assert.deepEqual(out.renamed.map((r) => r.to), Array(2).fill(stableId('1001', 'Mito Boost', '2026-12-07'))); // without a book: only what the notes' own texts name
 
     // One column only, keeping PDF copies of the notes used.
     await page.goto(pathToFileURL(fixture).href);

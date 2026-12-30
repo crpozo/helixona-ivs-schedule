@@ -1,6 +1,7 @@
 // Pure text handling for what the eCW screens show. No browser here, so it is easy to test.
 import { createHash } from 'node:crypto';
 import { addDays, canonIv } from '../shared/logic.mjs';
+import { ivFromRecipes } from './recipes.mjs';
 
 // Labels that appear in an IV encounter note. A value runs from its label to the next label.
 const NOTE_LABELS = [
@@ -150,9 +151,14 @@ export const noteHeader = (text) => {
  * against the texts seen in notes that do carry the name. '' when none fits: never a guess from a
  * single ingredient (NAD, for one, is in Mito Boost, Mini Mito Boost and Core Restore).
  */
+/** What an order is called while nothing says which IV it is. */
+export const UNNAMED_IV = 'IV not named in note';
+
+// Only the ingredients: later instructions can mention other IVs.
+const ingredientsOf = (block) => String(block || '').split(/Glutathione\s*:|IV\s*Rx\s*Start|\d+\s+\w+\s+IVs? in a row/i)[0].replace(/\s+/g, ' ');
+
 export function ivFromContents(block) {
-  // Only the ingredients: later instructions can mention other IVs.
-  const t = String(block || '').split(/Glutathione\s*:|IV\s*Rx\s*Start|\d+\s+\w+\s+IVs? in a row/i)[0].replace(/\s+/g, ' ');
+  const t = ingredientsOf(block);
   const has = (...all) => all.every((re) => re.test(t));
   const NAD = /\bNAD\b/, SALINE = /normal saline 0\.9%/i, AA = /ascorbic acid/i, PLEN = /plenamine/i, TAUR = /taurine/i;
   if (has(/EDTA/)) return 'Chelation';
@@ -221,21 +227,23 @@ export function ivFromFormText(contents) {
  *   Start Date: 10/13/2026
  *   Non-Ascorbic Acid - IV Infusion: IV infusion of Normal Saline 0.9% with ...
  */
-function parseFormOrders(text) {
+const START = /^[ \t]*(?:Non-)?Ascorbic Acid - IV Infusion[ \t]*[-:]/im;
+// The IV's own text runs up to the next label ("Concurrent Infusion:", "Primary Diagnoses:", ...).
+const formContents = (part) => part.replace(START, '').split(/\n[ \t]*[A-Z][A-Za-z /]{2,40}:/)[0];
+
+function parseFormOrders(text, book) {
   const orders = [];
-  const START = /^[ \t]*(?:Non-)?Ascorbic Acid - IV Infusion[ \t]*[-:]/im;
   for (const section of text.split(/^[ \t]*IV Prescription[ \t]*$/im).slice(1)) {
     const body = section.split(/^[ \t]*(?:Erchonia Laser|BioCharger Protocols|Care Plan Details|IV Prescription[ \t]*:)/im)[0];
     for (const part of body.split(new RegExp(`(?=${START.source})`, 'im')).filter((p) => START.test(p.split('\n')[0]))) {
       const prescribedDate = usDateToIso(/^[ \t]*Start Date[ \t]*:[ \t]*([\d/-]+)/im.exec(part)?.[1]);
       const [, weeks, quantity] = /Frequency\/Duration[ \t]*:[^\n]*?x[ \t]*(\d{1,3})[ \t]*w(?:ee)?ks?[ \t]*\((\d{1,3})/i.exec(part) ?? [];
       if (!prescribedDate || !weeks) continue;
-      // The IV's own text runs up to the next label ("Concurrent Infusion:", "Primary Diagnoses:", ...).
-      const contents = part.replace(START, '').split(/\n[ \t]*[A-Z][A-Za-z /]{2,40}:/)[0];
-      const name = ivFromFormText(contents);
+      const contents = formContents(part);
+      const name = ivFromFormText(contents) || ivFromRecipes(contents, book);
       const diagnoses = parseDiagnoses(part);
       orders.push({
-        ivName: name || 'IV not named in note', nameFrom: name ? 'contents' : 'none',
+        ivName: name || UNNAMED_IV, nameFrom: name ? 'contents' : 'none',
         prescribedDate, expDate: addDays(prescribedDate, Number(weeks) * 7), quantity: Number(quantity),
         diagnoses: diagnoses.length ? diagnoses : parseDiagnoses(body),
         text: `IV Prescription\n${part}`.trim(),
@@ -254,8 +262,9 @@ function parseFormOrders(text) {
  *   Duration: 20 weeks                      (the end date is not written: start + weeks)
  *   Total number of IVs: 60
  * `nameFrom`: 'note', 'contents' (blank name, but the contents are those of a known IV) or 'none'.
+ * `book`: the clinic's recipe book (recipes.mjs), for the contents that the notes' usual texts do not cover.
  */
-export function parseIvOrders(text) {
+export function parseIvOrders(text, { book } = {}) {
   const whole = String(text || '').replace(/\u00a0/g, ' ');
   const blocks = whole.split(/IV Prescription[ \t]*:/i).slice(1);
   const orders = [];
@@ -274,9 +283,9 @@ export function parseIvOrders(text) {
     const endFrom = written20 ? 'duration' : fromCount >= 1 && fromCount <= 104 ? 'count' : 'assumed';
     const firstLine = canonIv(block.split('\n')[0].replace(/\b(prn|as[- ]needed)\b.*$/i, ''));
     const written = /^(iv)?\W*$/i.test(firstLine) ? '' : firstLine; // "=" or "IV" is not a name
-    const fromContents = written ? '' : ivFromContents(block);
+    const fromContents = written ? '' : ivFromContents(block) || ivFromRecipes(ingredientsOf(block), book);
     orders.push({
-      ivName: written || fromContents || 'IV not named in note',
+      ivName: written || fromContents || UNNAMED_IV,
       nameFrom: written ? 'note' : fromContents ? 'contents' : 'none',
       prescribedDate,
       expDate: addDays(prescribedDate, weeks * 7),
@@ -287,10 +296,25 @@ export function parseIvOrders(text) {
     });
   }
   // The newer form, unless the same order (same IV, same start) is already there, written the older way.
-  for (const o of parseFormOrders(whole)) {
+  for (const o of parseFormOrders(whole, book)) {
     if (!orders.some((x) => x.prescribedDate === o.prescribedDate && x.ivName === o.ivName && o.nameFrom !== 'none')) orders.push(o);
   }
   return orders;
+}
+
+/**
+ * An order kept from an earlier run without a name, named now if its contents say which IV it is (they are
+ * looked at again because what is known about contents grows: the recipe book). Anything else comes back as it is.
+ */
+export function nameOrder(o, book) {
+  if (o?.nameFrom !== 'none') return o;
+  const text = String(o.text ?? '');
+  const form = /^IV Prescription[ \t]*\n/i.test(text); // the newer form's copy starts with the bare heading
+  const body = text.replace(/^IV Prescription[ \t]*:?/i, '');
+  const name = form
+    ? ivFromFormText(formContents(body.trimStart())) || ivFromRecipes(formContents(body.trimStart()), book)
+    : ivFromContents(body) || ivFromRecipes(ingredientsOf(body), book);
+  return name ? { ...o, ivName: name, nameFrom: 'contents' } : o;
 }
 
 /** Visits where a provider writes or renews orders (not IVs, vitals, calls or devices). */
