@@ -113,8 +113,9 @@ test('traffic light: red and yellow always say why', async () => {
   assert.deepEqual(light(null, { ivName: 'Lab Draw' }), ['', '']);
 });
 
-test('a vitamin C prescription is one row whatever doses were given under it, and a Flow 25 visit can be given under the Mega C titrate', async () => {
-  const { givenCount, sameLine, trafficLight } = await import('../src/shared/logic.mjs');
+test('a titrate is one row whatever doses were given under it, other prescriptions stay their own, and a Flow 25 visit can be given under the Mega C titrate', async () => {
+  const { givenCount, sameLine, titrateOf, trafficLight } = await import('../src/shared/logic.mjs');
+  assert.deepEqual(['Flow 5', 'Foundational Flow 25g', 'Flow 5-25', 'Flow 50', 'MegaC', 'Mega C 75 g', 'Mito Boost'].map(titrateOf), ['Flow 5-25', 'Flow 5-25', 'Flow 5-25', '', 'MegaC', 'MegaC', '']);
   // The Mega C titrate starts at 25 g: a Flow 25 visit counts under it, the lower doses do not.
   assert.ok(sameIv('Flow 25', 'MegaC') && !sameIv('Flow 20', 'MegaC') && !sameIv('MegaC 25g', 'Flow 5-25') && !sameIv('Flow 50', 'MegaC'));
   // For renewals the clinic follows vitamin C as one line: a Flow 50 is renewed as a Flow titrate, a Flow titrate as Mega C.
@@ -144,14 +145,17 @@ test('a vitamin C prescription is one row whatever doses were given under it, an
   const counted = mergeSameOrders([row('a', 'Flow 5', { usedUnknown: true, visitCount: 2 }), row('b', 'Flow 10', { usedUnknown: true, visitCount: 5 })])[0];
   assert.deepEqual([counted.ivName, givenCount(counted), counted.usedUnknown], ['Flow 5-25', 5, true]);
 
-  // A Flow 50 order under which Flow 25 visits were given too (the treatment number runs on): one row, named as the doctor
-  // wrote it, that covers both kinds of visit. Two different orders written the same day stay two.
+  // Doses of different prescriptions are never put together, whatever dates they share: Flow 50 is no titrate, so a
+  // Flow 50 prescription and the Flow 25 visits documented with its dates are two rows, each with its own count.
   const fifty = mergeSameOrders([row('o', 'Flow 50', { nameFrom: 'note', usedUnknown: true, visitCount: 15 }), row('n50', 'Flow 50', { expDate: '2030-12-23', used: 15, usedAsOf: '2030-10-31' }), row('n25', 'Flow 25', { used: 16, usedAsOf: '2030-11-05', usedSince: 1 })]);
-  assert.deepEqual(fifty.map((r) => [r.id, r.ivName, givenCount(r), r.names, r.doses]), [['o', 'Flow 50', 17, ['Flow 50', 'Flow 25'], [25, 50]]]);
+  assert.deepEqual(fifty.map((r) => [r.ivName, r.doses]), [['Flow 50', undefined], ['Flow 50', undefined], ['Flow 25', undefined]]);
   const day = (ivName) => trafficLight({ id: 'v', patientName: 'Tess Titrate', ivName, date: '2030-11-20', status: 'scheduled' }, fifty);
-  assert.deepEqual([day('Flow 25').dose, day('Flow 50').dose, day('Flow 10').level], ['IV 18 of 60', 'IV 18 of 60', 'red']); // a dose never given under it is still questioned
+  assert.deepEqual([day('Flow 25').rx.id, day('Flow 50').rx.ivName, day('Flow 10').level], ['n25', 'Flow 50', 'red']);
+  // Nor a Flow titrate with Mega C, nor Flow 25 with Flow 50 when no order was read.
   assert.equal(mergeSameOrders([row('x', 'Flow 5-25', { nameFrom: 'note' }), row('y', 'MegaC', { nameFrom: 'contents' })]).length, 2);
-  assert.deepEqual(mergeSameOrders([row('p', 'Flow 25', { used: 3, usedAsOf: '2030-09-01' }), row('q', 'Flow 50', { used: 5, usedAsOf: '2030-10-01' })]).map((r) => [r.id, r.ivName]), [['q', 'Flow']]); // no order read: plain "Flow"
+  assert.deepEqual(mergeSameOrders([row('p', 'Flow 25', { used: 3, usedAsOf: '2030-09-01' }), row('q', 'Flow 50', { used: 5, usedAsOf: '2030-10-01' })]).map((r) => [r.id, r.ivName]), [['p', 'Flow 25'], ['q', 'Flow 50']]);
+  // A Flow 50 visit is not checked against a Mega C prescription.
+  assert.equal(trafficLight({ id: 'v', patientName: 'Tess Titrate', ivName: 'Flow 50', date: '2030-09-01', status: 'scheduled', rxRead: true }, [row('mg', 'MegaC', { nameFrom: 'note' })]).rx, null);
 
   // Every dose of the titrate is checked against the one prescription, with the whole count.
   const visit = (ivName, date) => ({ id: 'v', patientName: 'Tess Titrate', ivName, date, status: 'scheduled' });
@@ -161,4 +165,18 @@ test('a vitamin C prescription is one row whatever doses were given under it, an
   const after = trafficLight(visit('Flow 25', '2031-01-10'), renewed.filter((r) => r.id !== 'later'));
   assert.deepEqual([after.level, after.rx.id, after.dose], ['green', 'mega', 'IV 4 of 60']);
   assert.equal(trafficLight(visit('Flow 20', '2031-01-10'), renewed.filter((r) => r.id !== 'later')).level, 'red');
+});
+
+test('a prescription given as needed (PRN) does not expire and is not counted down', async () => {
+  const { isPrn, rxStatus, trafficLight, mergeSameOrders: merge } = await import('../src/shared/logic.mjs');
+  const rx = (more) => ({ id: 'm', patientName: 'Pia Prn', ivName: 'Migraine', prescribedDate: '2029-01-10', expDate: '2029-05-30', quantity: 20, used: 3, source: 'ecw', ...more });
+  assert.equal(rxStatus(rx(), '2030-01-01'), 'expired');
+  // What the robot read in the order, or staff's word, which decides either way.
+  assert.deepEqual([rx({ asNeeded: true }), rx({ prn: { at: '2030-01-01T00:00:00Z', by: 'a@b' } }), rx({ asNeeded: true, prn: { at: '2030-01-01T00:00:00Z', by: 'a@b', off: true } }), rx({ prn: null }), rx({ prn: '' })].map(isPrn), [true, true, false, false, false]);
+  assert.equal(rxStatus(rx({ asNeeded: true }), '2030-01-01'), 'prn');
+  const light = trafficLight({ id: 'v', patientName: 'Pia Prn', ivName: 'Migraine', date: '2030-01-01', status: 'scheduled' }, [rx({ asNeeded: true })]);
+  assert.deepEqual([light.level, light.dose, light.warning], ['green', 'PRN', '']);
+  // Marked on one of the records a row stands for, it holds for the row.
+  const [row] = merge([rx({ id: 'a', nameFrom: 'note', usedUnknown: true }), rx({ id: 'b', nameFrom: '', prn: { at: '2030-01-01T00:00:00Z', by: 'a@b' } })]);
+  assert.equal(isPrn(row), true);
 });

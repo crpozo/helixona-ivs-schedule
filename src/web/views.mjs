@@ -1,5 +1,5 @@
 import {
-  canonIv, givenCount, isNonInfusion, markOf, matchRx, sameLine,
+  PAST_STATUSES, USABLE_STATUSES, canonIv, givenCount, isNonInfusion, isPrn, markOf, matchRx, sameLine,
   IV_COLUMNS, STATUS_LABEL, addDays, trafficLight, fmtDate, fmtLongDate, fmtTime, norm, rxStatus, todayPT,
 } from '../shared/logic.mjs';
 
@@ -29,7 +29,14 @@ const noteFile = (rx, n, short) => {
 };
 
 /** The PDF copies of the eCW notes a prescription was read from. */
-const noteLinks = (rx, short) => (rx?.notes ?? []).map((n) => noteFile(rx, n, short)).join('');
+// The note the prescription was written in (a provider's visit, a telephone or web encounter) comes first, then the IV
+// notes its dates and count were read from. The same note saved under two of the row's records shows once.
+const noteLinks = (rx, short) => {
+  const seen = new Set();
+  return [...(rx?.notes ?? [])].sort((a, b) => (a.kind ? 0 : 1) - (b.kind ? 0 : 1))
+    .filter((n) => !seen.has(`${n.kind ?? ''}|${n.date}`) && seen.add(`${n.kind ?? ''}|${n.date}`))
+    .map((n) => noteFile(rx, n, short)).join('');
+};
 
 const tag = (status) => `<span class="tag ${status}">${esc(STATUS_LABEL[status] ?? 'No Rx')}</span>`;
 
@@ -54,7 +61,7 @@ export function layout({ title, active, user, lastSync, body, version = '' }) {
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="stylesheet" href="/app.css?v=13"></head>
+<link rel="stylesheet" href="/app.css?v=14"></head>
 <body>
 <svg class="sprite" aria-hidden="true"><symbol id="pdf-file" viewBox="0 0 24 28"><path d="M4.5 1.5h10l6 6v18a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1v-23a1 1 0 0 1 1-1z" fill="#fff" stroke="#8d8570"/><path d="M14.5 1.5v6h6" fill="none" stroke="#8d8570"/><rect x="0" y="13" width="19" height="10" rx="2" fill="#b3261e"/><text x="9.5" y="20.6" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="700" fill="#fff">PDF</text></symbol><symbol id="open-new" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 9.5v3a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1h3"/><path d="M9.5 2.5h4v4"/><path d="M13.5 2.5 7.5 8.5"/></symbol></svg>
 <header class="top">
@@ -67,7 +74,7 @@ ${lastSync && !lastSync.ok ? `<div class="note warn no-print">${syncLine(lastSyn
 ${body}
 <footer>${!lastSync || lastSync.ok ? syncLine(lastSync) : ''}</footer>
 </main>
-<script src="/app.js?v=10"></script>
+<script src="/app.js?v=11"></script>
 </body></html>`;
 }
 
@@ -76,11 +83,15 @@ const errorBox = (errors) =>
 
 // ---- Prescriptions -----------------------------------------------------------
 
-const RECENT_DAYS = 30; // "IVs last 30 days"
+const RECENT_DAYS = 60; // "IVs last 60 days": how far back a prescription's use is counted
 // The list's columns. Who prescribed is said under the IV's name, not in a column of its own: it is nearly always
 // the same doctor, and the table reads better with room between its columns. The last column is the eCW notes the
 // prescription was read from, each by the day of its visit.
 const RX_COLUMNS = ['Patient', 'IV Rx', 'Prescribed', 'Expires', 'IVs given', `Last ${RECENT_DAYS} days`, 'Status', 'Renewal request', 'Staff notes', 'eCW notes'];
+
+/** An IV's name as the clinic's recipe book has it, whatever short form the schedule or a note used ("Core Rest", "Cell Boost"). */
+const FULL_NAME = { 'Mini MB': 'Mini Mito Boost', MastC: 'Mast Cell', 'Cog Supp': 'Cognitive Support', 'Ess Amino': 'Essential Aminos', 'Cell Boost': 'Cellular Boost', 'EBOO Boost': 'Eboo Boost' };
+export const displayIv = (name) => { const c = canonIv(name); return FULL_NAME[c] ?? c; };
 
 /** The clinic's date of a moment, and the name staff know a colleague by on the site: their email up to the @. */
 const dayOf = (iso) => todayPT(new Date(iso));
@@ -100,7 +111,7 @@ export const renewalCell = (rx, canAsk) => (markOf(rx.renewalRequest)
  * nothing from anyone: it is "Renewed" (`next` is the one that replaced it), and "Expired" is left for those
  * nobody renewed. One that staff archived is "Archived" whatever its dates.
  */
-function statusFinder(prescriptions, today) {
+function statusFinder(prescriptions, today, recent) {
   const ofPatient = new Map();
   for (const r of prescriptions) ofPatient.set(norm(r.patientName), [...(ofPatient.get(norm(r.patientName)) ?? []), r]);
   const renewal = (rx) => (ofPatient.get(norm(rx.patientName)) ?? []).filter((o) => o !== rx && o.id !== rx.id && o.nameFrom !== 'none'
@@ -109,16 +120,39 @@ function statusFinder(prescriptions, today) {
   return (rx) => {
     const own = rxStatus(rx, today);
     const next = ['expired', 'expiring'].includes(own) ? renewal(rx) : null;
-    return { own, next, status: markOf(rx.archived) ? 'archived' : next ? 'renewed' : own };
+    let status = markOf(rx.archived) ? 'archived' : next ? 'renewed' : own;
+    // Ended long ago, and no IV given under it since: the patient no longer comes for it, so nothing is due.
+    if (status === 'expired' && recent && !recent.get(rx.id) && rx.expDate < addDays(today, -RECENT_DAYS)) status = 'unused';
+    return { own, next, status };
   };
 }
+/**
+ * How much each prescription is in use: the visits of the last 60 days that the site checks against it.
+ * One that has ended and still has visits is the first to need a renewal; one with none needs nothing.
+ */
+function recentVisits(prescriptions, appointments, today) {
+  const ofPatient = new Map();
+  for (const r of prescriptions) ofPatient.set(norm(r.patientName), [...(ofPatient.get(norm(r.patientName)) ?? []), r]);
+  const recent = new Map();
+  for (const a of appointments) {
+    if (!(a.date >= addDays(today, -RECENT_DAYS) && a.date <= today) || isNonInfusion(a.ivName)) continue;
+    const rx = matchRx(a, ofPatient.get(norm(a.patientName)) ?? []);
+    if (rx) recent.set(rx.id, (recent.get(rx.id) ?? 0) + 1);
+  }
+  return recent;
+}
+const STATUS_TITLE = {
+  prn: 'Given as needed: it has no end date to renew.',
+  unused: `It ended more than ${RECENT_DAYS} days ago and no IV was given under it in the last ${RECENT_DAYS} days: nothing to renew.`,
+};
 const statusTag = (rx, { status, next }) => (status === 'archived' ? `<span class="tag archived" title="Archived ${fmtDate(dayOf(rx.archived.at))} by ${esc(shortName(rx.archived.by))}">Archived</span>`
-  : status === 'renewed' ? `<span class="tag renewed">Renewed ${fmtDate(next.prescribedDate)}</span>` : tag(status));
+  : status === 'renewed' ? `<span class="tag renewed" title="A later prescription took over on this date. Nothing to renew.">Renewed ${fmtDate(next.prescribedDate)}</span>`
+  : STATUS_TITLE[status] ? `<span class="tag ${status}" title="${STATUS_TITLE[status]}">${STATUS_LABEL[status]}</span>` : tag(status));
 /** In the row, beside "Edit": takes the prescription off the list (the page asks first), or puts an archived one back. */
 const archiveButton = (status) => `<button type="button" class="link small" data-archive="${status === 'archived' ? '0' : '1'}">${status === 'archived' ? 'Put back' : 'Archive'}</button>`;
 /** What changes in a row of the list when staff archive it or put it back. */
-export function rxRowState(rx, prescriptions, today) {
-  const found = statusFinder(prescriptions, today)(rx);
+export function rxRowState(rx, prescriptions, appointments, today) {
+  const found = statusFinder(prescriptions, today, recentVisits(prescriptions, appointments, today))(rx);
   return { status: found.status, label: STATUS_LABEL[found.status], statusHtml: statusTag(rx, found), askHtml: renewalCell(rx, renewalDue(rx, found.status)), archiveHtml: archiveButton(found.status) };
 }
 /** A renewal is due, or nearly: the prescription has ended or is about to, or only two IVs are left on it. */
@@ -132,22 +166,13 @@ export function rxListPage({ prescriptions, appointments = [], today, done }) {
     const who = norm(a.patientName);
     if (!isNonInfusion(a.ivName) && a.date > (lastVisit.get(who) ?? '')) lastVisit.set(who, a.date);
   }
-  const canGet = new Set(prescriptions.filter((r) => ['active', 'expiring'].includes(rxStatus(r, today))).map((r) => norm(r.patientName)));
-  const statusOf = statusFinder(prescriptions, today);
-  // How much each prescription is in use: the visits of the last 30 days that the site checks against it. One that has
-  // ended and still has visits is the first to need a renewal; one with none may only need archiving.
-  const ofPatient = new Map();
-  for (const r of prescriptions) ofPatient.set(norm(r.patientName), [...(ofPatient.get(norm(r.patientName)) ?? []), r]);
-  const recent = new Map();
-  for (const a of appointments) {
-    if (!(a.date >= addDays(today, -RECENT_DAYS) && a.date <= today) || isNonInfusion(a.ivName)) continue;
-    const rx = matchRx(a, ofPatient.get(norm(a.patientName)) ?? []);
-    if (rx) recent.set(rx.id, (recent.get(rx.id) ?? 0) + 1);
-  }
-  const TITRATE = { 'Flow 5-25': 'titrate, 5 g to 25 g', MegaC: 'titrate, 25 g to 100 g' };
-  // Said in small print beside the IV's name: that it is a titrate (and the doses given so far), and when the name is the robot's reading.
-  const hints = (rx) => [[TITRATE[canonIv(rx.ivName)], rx.doses?.length && `given so far: ${rx.doses.join(', ')} g`].filter(Boolean).join('; '),
-    rx.nameFrom === 'contents' && 'name blank in the order; taken from its contents'].filter(Boolean);
+  const canGet = new Set(prescriptions.filter((r) => USABLE_STATUSES.includes(rxStatus(r, today))).map((r) => norm(r.patientName)));
+  const recent = recentVisits(prescriptions, appointments, today);
+  const statusOf = statusFinder(prescriptions, today, recent);
+  // Under the IV's name, in small print: that it is a titrate and the doses given so far, who prescribed it, and when the name is the robot's reading.
+  const TITRATE = { 'Flow 5-25': 'Titrate 5–25 g', MegaC: 'Titrate 25–100 g' };
+  const hints = (rx) => [TITRATE[canonIv(rx.ivName)], rx.doses?.length && `given ${rx.doses.join(', ')} g`, esc(rx.prescriber),
+    rx.nameFrom === 'contents' && '<span title="The order leaves the IV\'s name blank: it was named from what the order contains.">named from its contents</span>'].filter(Boolean);
   // Starts with what needs attention: soonest to expire first, then the already expired, latest first.
   const gone = (rx) => ((rx.expDate || '') < today ? 1 : 0);
   const rows = [...prescriptions].sort((a, b) =>
@@ -169,7 +194,7 @@ export function rxListPage({ prescriptions, appointments = [], today, done }) {
     const sort = [norm(rx.patientName), norm(rx.ivName), rx.prescribedDate, rx.expDate, String(given).padStart(5, '0'), String(lately).padStart(5, '0'), STATUS_LABEL[status], markOf(rx.renewalRequest)?.at ?? '', norm(rx.remarks), rx.notes?.map((n) => n.date).sort().at(-1) ?? ''];
     return `<tr data-search="${search}" data-id="${esc(rx.id)}" data-status="${status}"${markOf(rx.renewalRequest) ? ' data-asked' : ''} data-recent="${lately}"${canGet.has(norm(rx.patientName)) ? ' data-valid' : ''} data-visit="${lastVisit.get(norm(rx.patientName)) ?? ''}" data-exp="${esc(rx.expDate)}" data-sort="${esc(JSON.stringify(sort.map((v) => v ?? '')))}">
 <td class="patient">${displayName(rx.patientName)}</td>
-<td data-label="IV Rx"><span>${esc(rx.ivName)}${hints(rx).length ? ` <span class="muted small">${hints(rx).join(' · ')}</span>` : ''}${rx.prescriber ? `<span class="by muted small">${esc(rx.prescriber)}</span>` : ''}</span></td>
+<td data-label="IV Rx" class="iv"><span><span class="name">${esc(displayIv(rx.ivName))}</span>${hints(rx).length ? `<span class="sub muted small">${hints(rx).join(' · ')}</span>` : ''}</span></td>
 <td data-label="Prescribed" class="num">${fmtDate(rx.prescribedDate)}</td>
 <td data-label="Expires" class="num exp ${status === 'expired' ? 'expired' : ''}">${fmtDate(rx.expDate)}</td>
 <td data-label="IVs given" class="num" title="${rx.usedAsOf ? `Treatment number in the eCW note of ${fmtDate(rx.usedAsOf)}, plus the visits given after it` : rx.usedUnknown ? 'Visits given in eCW under this prescription' : ''}">${qty ? `${given} of ${qty}` : `${given} given`}</td>
@@ -182,7 +207,7 @@ export function rxListPage({ prescriptions, appointments = [], today, done }) {
 </tr>`;
   }).join('\n');
 
-  const summary = ['active', 'expiring', 'expired', 'completed']
+  const summary = ['active', 'expiring', 'expired', 'completed', 'prn']
     .filter((s) => counts[s]).map((s) => `${counts[s]} ${STATUS_LABEL[s].toLowerCase()}`).join(' · ');
 
   return `${done === 'archived' ? '<div class="note ok no-print" role="status">Archived. It is off this list: choose <strong>Status: Archived</strong> to see it or to put it back.</div>' : ''}<div class="bar">
@@ -193,9 +218,10 @@ export function rxListPage({ prescriptions, appointments = [], today, done }) {
   <a class="btn primary no-print" href="/rx/new">Add prescription</a>
 </div>
 <div class="filters no-print">
-  <div><label for="f-status">Status</label><select id="f-status"><option value="">All</option>${Object.entries(STATUS_LABEL).filter(([k]) => counts[k] || k === 'archived').map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select></div>
+  <div><label for="f-status">Status</label><select id="f-status"><option value="">All current</option>${Object.entries(STATUS_LABEL).filter(([k]) => counts[k] || k === 'archived').map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select></div>
   <div><label for="f-asked">Renewal request</label><select id="f-asked"><option value="">Any</option><option value="yes">Requested</option><option value="no">Not requested</option></select></div>
   <div><label for="f-recent">IVs last ${RECENT_DAYS} days</label><select id="f-recent"><option value="">Any</option><option value="1">1 or more</option><option value="4">4 or more</option><option value="8">8 or more</option><option value="0">None</option></select></div>
+  <label class="check" title="Renewed ones (a later prescription took over), those no longer in use, and archived ones."><input type="checkbox" id="f-past"> Show past ones</label>
   <div><label for="f-pat">Patients</label><select id="f-pat"><option value="">All patients</option><optgroup label="Active patients">${[7, 14, 30].map((d) => `<option value="${addDays(today, -d)}">IV visit in the last ${d} days</option>`).join('')}</optgroup><optgroup label="Prescription"><option value="valid">Has an active Rx</option><option value="novalid">No active Rx</option></optgroup></select></div>
   <div><label for="f-exp">Expiration date</label><select id="f-exp">
     <option value="">Any date</option>
@@ -211,7 +237,7 @@ export function rxListPage({ prescriptions, appointments = [], today, done }) {
 </div>
 <div class="card scroll">
 ${rows.length ? `<table class="stack" id="rx-table">
-<thead><tr>${RX_COLUMNS.map((c, i) => `<th${i === 9 ? ' class="no-print" title="The eCW notes this prescription was read from. The date on each is the day of that visit, not the day the prescription starts."' : i === 5 ? ' title="IVs in the last 30 days: the visits that the site checks against this prescription."' : ''}><button type="button" class="sort" data-col="${i}">${c}</button></th>`).join('')}<th class="no-print"></th></tr></thead>
+<thead><tr>${RX_COLUMNS.map((c, i) => `<th${i === 9 ? ' class="no-print" title="The eCW notes this prescription was read from. The date on each is the day of that visit, not the day the prescription starts."' : i === 5 ? ` title="IVs in the last ${RECENT_DAYS} days: the visits that the site checks against this prescription."` : ''}><button type="button" class="sort" data-col="${i}">${c}</button></th>`).join('')}<th class="no-print"></th></tr></thead>
 <tbody>${trs}</tbody></table>`
     : '<div class="empty">No prescriptions yet. They will appear here after the eCW sync, or add one by hand.</div>'}
 </div>`;
@@ -221,18 +247,20 @@ ${rows.length ? `<table class="stack" id="rx-table">
  * Add or edit a prescription. `row` is the prescription as the list shows it (status, count, eCW notes, what
  * staff set on it): shown at the top, with the buttons that ask for a renewal and archive it.
  */
-export function rxFormPage({ rx = {}, row, prescriptions = [], today, errors, isNew }) {
+export function rxFormPage({ rx = {}, row, prescriptions = [], appointments = [], today, errors, isNew }) {
   const f = (name, label, type = 'text', extra = '', cls = '') => `<div${cls ? ` class="${cls}"` : ''}><label for="${name}">${label}</label>
 <input id="${name}" name="${name}" type="${type}" value="${esc(rx[name] ?? '')}" ${extra}></div>`;
-  const found = row && today ? statusFinder(prescriptions, today)(row) : null;
+  const found = row && today ? statusFinder(prescriptions, today, recentVisits(prescriptions, appointments, today))(row) : null;
   const qty = Number(row?.quantity) || 0;
   const hidden = `<input type="hidden" name="id" value="${esc(rx.id ?? '')}">`;
   const asked = markOf(row?.renewalRequest);
   const archived = markOf(row?.archived);
   const stillValid = found && ['active', 'expiring'].includes(found.own);
+  const prn = row ? isPrn(row) : false;
+  const prnBy = prn && markOf(row.prn) ? row.prn : null;
   const summary = found ? `<div class="card pad rx-head">
   <div class="who"><strong>${displayName(row.patientName)}</strong>
-  <span class="muted">${esc(row.ivName)}${qty ? ` · IV ${givenCount(row)} of ${qty}` : ''} · ${fmtDate(row.prescribedDate)} – ${fmtDate(row.expDate)}${row.prescriber ? ` · ${esc(row.prescriber)}` : ''}</span></div>
+  <span class="muted">${esc(displayIv(row.ivName))}${qty ? ` · IV ${givenCount(row)} of ${qty}` : ''} · ${fmtDate(row.prescribedDate)} – ${fmtDate(row.expDate)}${row.prescriber ? ` · ${esc(row.prescriber)}` : ''}</span></div>
   <div class="state">${statusTag(row, found)}${asked ? ` <span class="tag asked">Renewal requested ${fmtDate(dayOf(asked.at))}</span>` : ''}</div>
   ${row.notes?.length ? `<div class="files"><span class="muted small">eCW notes it was read from</span>${noteLinks(row)}</div>` : ''}
 </div>` : '';
@@ -240,6 +268,10 @@ export function rxFormPage({ rx = {}, row, prescriptions = [], today, errors, is
   <div class="act"><div><strong>Renewal request</strong>
     <div class="muted small">${asked ? `Requested ${fmtDate(dayOf(asked.at))} ${byWhom(asked)}.` : 'Not requested yet. Press when the doctor has been asked to renew it, so nobody asks twice.'}</div></div>
     <form method="post" action="/rx/renewal">${hidden}<input type="hidden" name="on" value="${asked ? '0' : '1'}"><button type="submit" class="${asked ? '' : 'strong'}">${asked ? 'Undo request' : 'Request IV renewal'}</button></form></div>
+  <div class="act"><div><strong>PRN (as needed)</strong>
+    <div class="muted small">${prn ? `${prnBy ? `Marked PRN ${fmtDate(dayOf(prnBy.at))} ${byWhom(prnBy)}.` : 'The order in eCW says PRN.'} It does not expire and is not renewed.`
+    : 'For a prescription given only as needed. It stops counting as expired and is not renewed.'}</div></div>
+    <form method="post" action="/rx/prn">${hidden}<input type="hidden" name="on" value="${prn ? '0' : '1'}"><button type="submit">${prn ? 'Not PRN' : 'Mark as PRN'}</button></form></div>
   <div class="act"><div><strong>Archive</strong>
     <div class="muted small">${archived ? `Archived ${fmtDate(dayOf(archived.at))} ${byWhom(archived)}. It is off the list; it shows under Status: Archived.`
     : 'For a prescription the doctor is not renewing. It leaves the list, and can be seen or put back under Status: Archived.'}</div></div>

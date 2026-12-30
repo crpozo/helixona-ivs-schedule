@@ -26,10 +26,10 @@ and **Request renewal** records, with one click, who asked the doctor for a rene
 request” column; it sorts and filters, so nobody asks twice). **Archive**, in the row (the page asks “are you
 sure”) or on the Edit page, takes a prescription the doctor is not renewing off the list: it shows only under
 *Status: Archived*, where it can be put back. Archiving changes nothing else: a visit of that IV is still checked
-against it. **IVs last 30 days** counts the visits of the last 30 days that the site checks against each
+against it. **IVs last 60 days** counts the visits of the last 60 days that the site checks against each
 prescription, so the ended ones a patient still comes for can be sorted to the top.
 
-These three (`remarks`, `renewalRequest`, `archived`) are the staff's: the robot's reading of eCW never replaces
+These (`remarks`, `renewalRequest`, `archived`, `prn`) are the staff's: the robot's reading of eCW never replaces
 them. A row that stands for several stored records carries them on each (`membersOf`). Each saved eCW note shows
 as a PDF file with the “open” sign: one click opens it in a new tab, where the browser's viewer also saves it.
 
@@ -108,14 +108,18 @@ Each morning the job signs in to eCW (web, V12) with a headless browser and:
 IVs the patient is not scheduled for today and has not had in 180 days are skipped (their
 prescriptions have expired).
 
-**Vitamin C prescriptions.** The schedule names each visit by its dose (`Flow 5` … `Flow 50`, `MegaC 25g` …), but
-the doctor writes one prescription, and eCW's IV notes are filed under each dose. The site shows the doses given
-under one prescription (same patient, same start date) as the one row they are, named as the doctor's order when it
-was read (`Flow 5-25`, `Flow 50`, `MegaC`), with the whole count: the treatment number in the notes runs on from one
-dose to the next. That row covers every visit type given under it. The Mega C titrate starts at 25 g, where the
-Foundational Flow one ends, so a `Flow 25` visit can be given under either. A prescription at or past its end date
-that a later one has taken over shows as “Renewed”, with the date; for renewals vitamin C is one line (a Flow 50
-is renewed as a Flow titrate, a Flow titrate as Mega C). “Expired” is left for those nobody has renewed. The stored records are not changed by any of this (`mergeSameOrders`).
+**Titrates.** The schedule names each visit by its dose (`Flow 5` … `Flow 25`, `MegaC 25g` …), but the doctor
+writes one prescription for the titrate, and eCW's IV notes are filed under each dose. The site shows the doses of
+one titrate (same patient, same start date) as the one row they are, `Flow 5-25` or `MegaC`, with the whole count:
+the treatment number in the notes runs on from one dose to the next. Only the doses of one titrate are put
+together: `Flow 50` is its own prescription, and so is Mega C beside a Flow titrate, whatever dates they share. The
+Mega C titrate starts at 25 g, where the Foundational Flow one ends, so a `Flow 25` visit can be given under either.
+
+**What is current and what is past.** A prescription at or past its end date that a later one has taken over
+(the same IV, or the next step in vitamin C: a finished Flow titrate is followed, not renewed) is “Renewed”. One
+that ended more than 60 days ago with no IV given under it in the last 60 days is “Not active”. One written to be
+given as needed is “PRN” (read in the order, or said by staff on the Edit page) and never expires. Renewed, not
+active and archived ones are history: the list leaves them out unless “Show past ones” is ticked. “Expired” is left for those nobody has renewed. The stored records are not changed by any of this (`mergeSameOrders`).
 
 So prescriptions are picked up patient by patient as they appear on the schedule; eCW has no screen
 listing every patient's IV prescriptions at once. A prescription whose first IV has not been given

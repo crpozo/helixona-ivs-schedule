@@ -59,6 +59,7 @@ export const norm = (s) => String(s ?? '').trim().toLowerCase().replace(/\s+/g, 
 export const givenCount = (rx) => (Number(rx.used) || 0) + (Number(rx.usedUnknown ? rx.visitCount : rx.usedSince) || 0);
 
 export function rxStatus(rx, onDate) {
+  if (isPrn(rx)) return 'prn';
   const qty = Number(rx.quantity) || 0;
   const used = givenCount(rx);
   if (qty > 0 && used >= qty) return 'completed';
@@ -75,19 +76,31 @@ export const STATUS_LABEL = {
   renewed: 'Renewed', // past or nearly past its end date, but a later prescription has taken over
   completed: 'All doses given',
   pending: 'Not started',
+  prn: 'PRN', // given as needed: it has no end to renew
+  unused: 'Not active', // ended long ago and the patient no longer comes for it: nothing to renew
   archived: 'Archived', // taken off the list by staff: the doctor is not renewing it
 };
+/** Statuses that are history: nothing is due on them, and the list leaves them out unless asked. */
+export const PAST_STATUSES = ['renewed', 'unused', 'archived'];
+/** Statuses under which an IV may be given. */
+export const USABLE_STATUSES = ['active', 'expiring', 'prn'];
 
 /**
  * What staff add to a prescription on the site: their notes, that a renewal was asked for ({ at, by }),
  * that it is archived ({ at, by }). The robot's reading of eCW never replaces these.
  */
-export const STAFF_FIELDS = ['remarks', 'renewalRequest', 'archived'];
+export const STAFF_FIELDS = ['remarks', 'renewalRequest', 'archived', 'prn'];
 
 /** The stored records a prescription row stands for (mergeSameOrders): what staff set on the row is set on each. */
 export const membersOf = (rx) => rx.members ?? [rx.id];
 /** A staff mark ({ at, by }) that is set, or null: a cleared one is stored empty. */
 export const markOf = (mark) => (mark && typeof mark === 'object' && typeof mark.at === 'string' && mark.at ? mark : null);
+/**
+ * Given as needed ("PRN"): such a prescription is not renewed and does not expire. Staff's word decides
+ * ({ at, by }, or with `off` to say it is not one); otherwise what the robot read in the order (`asNeeded`).
+ */
+export const isPrn = (rx) => (markOf(rx.prn) ? !rx.prn.off : Boolean(rx.asNeeded));
+const latestMark = (rows, field) => rows.map((r) => markOf(r[field])).filter(Boolean).sort((a, b) => b.at.localeCompare(a.at))[0] ?? null;
 const latestRequest = (rows) => rows.map((r) => markOf(r.renewalRequest)).filter(Boolean).sort((a, b) => b.at.localeCompare(a.at))[0] ?? null;
 
 /**
@@ -132,26 +145,37 @@ export function sameIv(scheduled, prescribed) {
 
 /** Vitamin C IVs: Foundational Flow at any dose, and Mega C. The clinic follows them as one line of treatment. */
 const vitaminC = (name) => /^(flow|megac)\b/.test(norm(canonIv(name)));
+/**
+ * The titrate a vitamin C visit or order belongs to: "Flow 5-25" (Foundational Flow at 25 g or less, or the
+ * order for its range), "MegaC" (the Mega C titrate, 25 g to 100 g), or '' for what is no titrate (Flow 50).
+ */
+export function titrateOf(name) {
+  const c = norm(canonIv(name));
+  if (/^megac\b/.test(c)) return 'MegaC';
+  const dose = Number(/^flow (\d+)$/.exec(c)?.[1]);
+  return /^flow \d+-\d+$/.test(c) || (dose > 0 && dose <= 25) ? 'Flow 5-25' : '';
+}
 
 /**
- * Could one of these prescriptions be the renewal of the other? The same IV, or both vitamin C:
- * a Flow 50 prescription is renewed as a Flow titrate, a Flow titrate as a Mega C one.
+ * Could one of these prescriptions be the renewal of the other, or what the patient moved on to? The same
+ * IV, or both vitamin C: a finished Flow titrate is followed by Mega C or by Flow 50, not renewed.
  */
 export const sameLine = (x, y) => (vitaminC(x) && vitaminC(y)) || sameIv(x, y) || sameIv(y, x);
 
 /**
- * One prescription, one row. eCW's IV notes are filed under each visit's dose, so a vitamin C
- * prescription is read as "Flow 5", "Flow 10", "Flow 25"... (or "Flow 50" and "Flow 25") with the same
- * start date, beside the doctor's own order. Those are one prescription: the treatment number in the
- * notes runs on from one dose to the next. The row kept is the doctor's order when it was read (its
- * name and end date decide), else the note with the latest treatment number, and the highest count
- * among them is the count. `names` are the visit types given under it, `doses` their grams.
+ * One titrate, one row. eCW's IV notes are filed under each visit's dose, so one titrate prescription is
+ * read as "Flow 5", "Flow 10", "Flow 25"... with the same start date, beside the doctor's own order. Those
+ * are one prescription: the treatment number in the notes runs on from one dose to the next. The row kept is
+ * the doctor's order when it was read (its end date decides), else the note with the latest treatment
+ * number, and the highest count among them is the count. `names` are the visit types given under it, `doses`
+ * their grams. Only the doses of one titrate are put together: Flow 50 is its own prescription, and so is
+ * Mega C beside a Flow titrate, whatever dates they share.
  */
 function foldDoses(prescriptions) {
   const groups = new Map();
   const order = [];
   for (const rx of prescriptions) {
-    const key = rx.source === 'ecw' && rx.nameFrom !== 'none' && rx.prescribedDate && vitaminC(rx.ivName) && [norm(rx.patientName), rx.prescribedDate].join('|');
+    const key = rx.source === 'ecw' && rx.nameFrom !== 'none' && rx.prescribedDate && titrateOf(rx.ivName) && [norm(rx.patientName), titrateOf(rx.ivName), rx.prescribedDate].join('|');
     if (!key) { order.push(rx); continue; }
     if (!groups.has(key)) { groups.set(key, []); order.push(key); }
     groups.get(key).push(rx);
@@ -166,8 +190,7 @@ function foldDoses(prescriptions) {
     const latest = rows.filter((r) => r.usedAsOf).sort((a, b) => b.usedAsOf.localeCompare(a.usedAsOf))[0];
     const base = orders[0] ?? latest ?? rows[0];
     const doses = [...new Set(names.map((n) => Number(/^flow (\d+)$|^megac (\d+)g$/i.exec(n)?.slice(1).find(Boolean))).filter(Boolean))].sort((a, b) => a - b);
-    // Without the doctor's order: the titrate the doses belong to, or plain "Flow" when they do not fit one.
-    const name = orders[0] ? canonIv(orders[0].ivName) : names.every((n) => /^megac/i.test(n)) ? 'MegaC' : doses.at(-1) <= 25 && names.every((n) => /^flow/i.test(n)) ? 'Flow 5-25' : 'Flow';
+    const name = orders[0] ? canonIv(orders[0].ivName) : titrateOf(rows[0].ivName); // without the doctor's order: the titrate the doses belong to
     const given = Math.max(...rows.map(givenCount));
     const notes = [];
     for (const n of [base, ...rows].flatMap((r) => r.notes ?? [])) if (!notes.some((m) => m.key === n.key)) notes.push(n); // the kept record's own first
@@ -181,6 +204,7 @@ function foldDoses(prescriptions) {
       remarks: [...new Set(rows.map((r) => r.remarks).filter(Boolean))].join(' · '),
       // Asked for or archived on any of them is asked for or archived: they are one prescription.
       renewalRequest: latestRequest(rows), archived: rows.map((r) => markOf(r.archived)).find(Boolean) ?? null, members: rows.flatMap(membersOf),
+      prn: latestMark(rows, 'prn'), asNeeded: rows.some((r) => r.asNeeded),
     }];
   });
 }
@@ -201,7 +225,8 @@ export function mergeSameOrders(prescriptions) {
     const notes = [...(keep.notes ?? [])];
     for (const n of drop.notes ?? []) if (!notes.some((m) => m.key === n.key)) notes.push(n);
     byOrder.set(key, { ...keep, notes, remarks: keep.remarks || drop.remarks || '', renewalRequest: latestRequest([keep, drop]),
-      archived: markOf(keep.archived) ?? markOf(drop.archived), members: [...membersOf(other), ...membersOf(rx)] });
+      archived: markOf(keep.archived) ?? markOf(drop.archived), members: [...membersOf(other), ...membersOf(rx)],
+      prn: latestMark([keep, drop], 'prn'), asNeeded: Boolean(keep.asNeeded || drop.asNeeded) });
   }
   return foldDoses([...byOrder.values()]);
 }
@@ -218,7 +243,7 @@ export function matchRx(appt, prescriptions) {
   );
   if (!candidates.length) return null;
   const usable = candidates
-    .filter((rx) => ['active', 'expiring'].includes(rxStatus(rx, appt.date)))
+    .filter((rx) => USABLE_STATUSES.includes(rxStatus(rx, appt.date)))
     .sort((a, b) => (b.prescribedDate || '').localeCompare(a.prescribedDate || '')); // a renewal replaces the one before it
   if (usable.length) return usable[0];
   return candidates.sort((a, b) => (b.expDate || '').localeCompare(a.expDate || ''))[0];
@@ -239,7 +264,7 @@ export function describeAppt(appt, prescriptions) {
     else if (appt.rxRead) {
       // One prescription can cover several kinds of IV, so point at the patient's other current ones.
       const others = [...new Set(prescriptions
-        .filter((r) => norm(r.patientName) === norm(appt.patientName) && ['active', 'expiring'].includes(rxStatus(r, appt.date)))
+        .filter((r) => norm(r.patientName) === norm(appt.patientName) && USABLE_STATUSES.includes(rxStatus(r, appt.date)))
         .map((r) => r.ivName))];
       warning = `No ${appt.ivName} prescription found in recent eCW notes${others.length ? ` (current Rx: ${others.join(', ')})` : ''}`;
     }
@@ -251,14 +276,14 @@ export function describeAppt(appt, prescriptions) {
   const given = appt.status === 'given';
   // If this visit is already counted, it *is* dose `used`; otherwise it is the next one.
   const n = given ? used : used + 1;
-  const dose = qty ? `IV ${Math.max(n, 1)} of ${qty}` : `IV #${Math.max(n, 1)}`;
+  const dose = status === 'prn' ? 'PRN' : qty ? `IV ${Math.max(n, 1)} of ${qty}` : `IV #${Math.max(n, 1)}`;
   let warning = '';
   if (!given) {
     if (status === 'expired') {
       warning = `Rx expired ${fmtDate(rx.expDate)}`;
       // A newer order that could be its renewal, but whose note does not clearly say for which IV.
       const newer = prescriptions.find((r) => r.nameFrom === 'none' && r.prescribedDate > rx.prescribedDate
-        && norm(r.patientName) === norm(appt.patientName) && ['active', 'expiring'].includes(rxStatus(r, appt.date)));
+        && norm(r.patientName) === norm(appt.patientName) && USABLE_STATUSES.includes(rxStatus(r, appt.date)));
       if (newer) warning += `. A newer Rx (${fmtDate(newer.prescribedDate)} – ${fmtDate(newer.expDate)}) does not name its IV: check the F/U note`;
     }
     else if (status === 'completed') warning = `All ${qty} prescribed IVs already given`;
@@ -280,7 +305,7 @@ export function trafficLight(appt, prescriptions) {
   const reasons = [];
   if (d.status === 'expiring') reasons.push(`Rx expires ${fmtDate(d.rx.expDate)}`);
   const left = (Number(d.rx.quantity) || 0) - givenCount(d.rx);
-  if (Number(d.rx.quantity) > 2 && left > 0 && left <= 2) reasons.push(left === 1 ? 'Last IV of this Rx' : 'Only 2 IVs left on this Rx');
+  if (d.status !== 'prn' && Number(d.rx.quantity) > 2 && left > 0 && left <= 2) reasons.push(left === 1 ? 'Last IV of this Rx' : 'Only 2 IVs left on this Rx');
   return reasons.length ? light('yellow', reasons.join('. ')) : light('green');
 }
 

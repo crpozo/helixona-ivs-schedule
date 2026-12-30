@@ -177,16 +177,17 @@ export async function handle(event) {
     await setOnRow(row, { archived: mark(on) });
     audit(user, `rx.archive.${on === '1' ? 'set' : 'undo'}`, row.id);
     const now = await rowOf(id);
-    return json(views.rxRowState(now, await listRx(), today));
+    return json(views.rxRowState(now, await listRx(), await list('appt'), today));
   }
   // The same, and archiving, from the Edit page.
-  if (method === 'POST' && ['/rx/renewal', '/rx/archive'].includes(path)) {
+  if (method === 'POST' && ['/rx/renewal', '/rx/archive', '/rx/prn'].includes(path)) {
     const { id, on } = parseForm(event);
     const row = await rowOf(id);
     if (!row) return page('Not found', 'rx', '<p>That prescription no longer exists.</p>', 404);
-    const what = path === '/rx/archive' ? 'archived' : 'renewalRequest';
-    await setOnRow(row, { [what]: mark(on) });
-    audit(user, `rx.${what === 'archived' ? 'archive' : 'renewal'}.${on === '1' ? 'set' : 'undo'}`, row.id);
+    const what = { '/rx/archive': 'archived', '/rx/renewal': 'renewalRequest', '/rx/prn': 'prn' }[path];
+    // "Not PRN" is staff's word too: it stands against what the robot read in the order, so it is kept, not cleared.
+    await setOnRow(row, { [what]: what === 'prn' && on !== '1' ? { ...mark('1'), off: true } : mark(on) });
+    audit(user, `rx.${path.slice(4)}.${on === '1' ? 'set' : 'undo'}`, row.id);
     return redirect(what === 'archived' && on === '1' ? '/?done=archived' : `/rx/edit?id=${encodeURIComponent(id)}`);
   }
   if (method === 'GET' && path === '/rx/note') {
@@ -212,7 +213,7 @@ export async function handle(event) {
     if (!rx) return page('Not found', 'rx', '<p>That prescription no longer exists.</p>', 404);
     // The fields are those of the stored record; the notes, the count and what staff set are the row's, as the list shows them.
     const row = await rowOf(rx.id);
-    return page('Edit prescription', 'rx', views.rxFormPage({ rx: { ...rx, used: givenCount(rx), remarks: row?.remarks ?? rx.remarks }, row, prescriptions: await listRx(), today }));
+    return page('Edit prescription', 'rx', views.rxFormPage({ rx: { ...rx, used: givenCount(rx), remarks: row?.remarks ?? rx.remarks }, row, prescriptions: await listRx(), appointments: await list('appt'), today }));
   }
   if (method === 'POST' && path === '/rx') {
     const form = parseForm(event);

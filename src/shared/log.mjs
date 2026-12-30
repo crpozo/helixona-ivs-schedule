@@ -1,7 +1,7 @@
 // The IV treatment log: what staff write down while giving each IV. Same columns as their sheet.
 // Patient and time come from eCW and cannot be changed here. The IV can be corrected, never blanked.
 // It is typed by people and kept only here; nothing is sent to eCW yet (docs/ecw-iv-note.md).
-import { norm, rxStatus } from './logic.mjs';
+import { norm, rxStatus, USABLE_STATUSES } from './logic.mjs';
 
 const time = (v) => !v || /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 const short = (n) => (v) => v.length <= n;
@@ -71,7 +71,7 @@ export const withChosenIv = (appt, log) => (log?.visitType && log.visitType !== 
 
 /** The IVs this patient has a valid prescription for on a date: the choices for "Visit Type". */
 export const validIvs = (patientName, date, prescriptions) => [...new Set(prescriptions
-  .filter((r) => r.nameFrom !== 'none' && norm(r.patientName) === norm(patientName) && ['active', 'expiring'].includes(rxStatus(r, date)))
+  .filter((r) => r.nameFrom !== 'none' && norm(r.patientName) === norm(patientName) && USABLE_STATUSES.includes(rxStatus(r, date)))
   .map((r) => r.ivName))].sort();
 
 /**

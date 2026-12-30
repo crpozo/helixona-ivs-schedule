@@ -28,7 +28,7 @@ const rxOf = (id, patientName, more = {}) => store.put('rx', { id, patientName, 
 await rxOf('ended', 'Erin Ended');
 await rxOf('lapsed', 'Lana Lapsed', { expDate: addDays(today, -40) });
 await rxOf('current', 'Cora Current', { prescribedDate: addDays(today, -20), expDate: addDays(today, 120), used: 2 });
-for (const [id, n] of [['c1', -3], ['c2', -12], ['c3', -40]]) await store.put('appt', { id, date: addDays(today, n), time: '11:00', column: 2, patientName: 'Cora Current', ivName: 'Mito Boost', notes: '', status: 'given', source: 'manual' });
+for (const [id, n] of [['c1', -3], ['c2', -12], ['c3', -70]]) await store.put('appt', { id, date: addDays(today, n), time: '11:00', column: 2, patientName: 'Cora Current', ivName: 'Mito Boost', notes: '', status: 'given', source: 'manual' });
 for (const [id, date, patientName] of [['y', yesterday, 'Sample Yesterday'], ['t', today, 'Sample Today'], ['w', tomorrow, 'Sample Tomorrow'], ['b', addDays(today, -2), 'Sample Before']]) {
   await store.put('appt', { id, date, time: '09:00', column: 1, patientName, ivName: 'Mito Boost', notes: '', status: 'scheduled', source: 'manual' });
 }
@@ -253,7 +253,7 @@ test('prescriptions: a note typed in the row is saved, a renewal is asked for wi
     assert.equal(await row('Lana Lapsed').locator('td.status').innerText(), 'Expired');
     assert.equal((await store.get('rx', 'lapsed')).archived, null);
 
-    // "IVs last 30 days": the visits checked against each prescription. It filters, and sorts as a number.
+    // "IVs last 60 days": the visits checked against each prescription. It filters, and sorts as a number.
     assert.equal(await row('Cora Current').locator('td.recent').innerText(), '2');
     await page.selectOption('#f-recent', '1');
     assert.deepEqual(await visible(), ['Cora Current']);

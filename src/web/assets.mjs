@@ -52,7 +52,10 @@ td.num{white-space:nowrap}
 .tag.active{background:var(--okbg);color:var(--ok)}
 .tag.expiring{background:var(--warnbg);color:var(--warn)}
 .tag.expired,.tag.none{background:var(--badbg);color:var(--bad)}
-.tag.completed,.tag.pending,.tag.renewed,.tag.archived{background:var(--idle);color:var(--muted)}
+.tag.completed,.tag.pending,.tag.renewed,.tag.archived,.tag.unused{background:var(--idle);color:var(--muted)}
+.tag.prn{background:var(--card2);color:var(--brand-hi);box-shadow:inset 0 0 0 1px var(--line-gold)}
+.filters label.check{display:flex;align-items:center;gap:7px;margin:0 0 9px;text-transform:none;letter-spacing:0;font-size:14.5px;font-weight:400;color:var(--ink);cursor:pointer}
+.filters label.check input{width:16px;height:16px;margin:0;accent-color:var(--brand)}
 .tag.asked{background:var(--card2);color:var(--brand-hi);box-shadow:inset 0 0 0 1px var(--line-gold)}
 td.exp.expired{color:var(--bad);font-weight:600}
 .btn,button{font:inherit;border:1px solid var(--line-gold);background:transparent;color:var(--brand);padding:7px 14px;border-radius:4px;cursor:pointer;text-decoration:none;display:inline-block}
@@ -86,13 +89,14 @@ td.recent{font-weight:600}
 td.ask-cell .asked strong{font-weight:600}td.ask-cell .asked .muted{display:block;font-size:12.5px}
 button.ask{padding:4px 11px;font-size:13.5px;white-space:nowrap}
 td.remark{min-width:160px;max-width:280px;white-space:normal}
-/* The list is a wide table: it uses the width of the window, its headings stay on one line, and its rows have room. */
+/* The list is a wide table. Patient, IV and staff notes share the room; every other column is as wide as what it holds, so no space is scattered between them. */
 main:has(#rx-table){max-width:1840px}
+td.iv .name{display:block}td.iv .sub{display:block;margin-top:2px;line-height:1.4}
 @media (min-width:861px){
-#rx-table{font-size:15px}#rx-table th,#rx-table td{padding:13px 14px}
+#rx-table{font-size:15px}#rx-table th,#rx-table td{padding:12px 14px}
 #rx-table th{font-size:12px;white-space:nowrap;vertical-align:bottom;padding-top:14px;padding-bottom:12px}
-#rx-table td.patient{min-width:150px;max-width:250px}#rx-table td[data-label="IV Rx"]{min-width:170px;max-width:320px}
-#rx-table td[data-label="IV Rx"] .by{display:block;margin-top:3px}
+#rx-table th:nth-child(n+3):not(:nth-child(9)),#rx-table td:nth-child(n+3):not(.remark){width:1%;white-space:nowrap}
+#rx-table td.patient{min-width:160px}#rx-table td.iv{min-width:240px}#rx-table td.remark{min-width:220px;max-width:none}
 #rx-table th:nth-child(6),#rx-table td.recent{text-align:center}
 #rx-table td.files .file{font-size:13.5px;gap:6px}
 /* On a narrower window the table scrolls sideways: "Edit" and "Archive" stay in view at its right edge. */
@@ -101,7 +105,7 @@ main:has(#rx-table){max-width:1840px}
 }
 /* A laptop's width: a little tighter, and the note files say only their kind and date. */
 .file .narrow{display:none}
-@media (min-width:861px) and (max-width:1599px){#rx-table{font-size:14px}#rx-table th,#rx-table td{padding:11px 8px}#rx-table th{font-size:11px}#rx-table td.remark{min-width:150px}#rx-table td.remark textarea{font-size:14px}#rx-table td[data-label="IV Rx"]{min-width:150px}
+@media (min-width:861px) and (max-width:1599px){#rx-table{font-size:14px}#rx-table th,#rx-table td{padding:11px 8px}#rx-table th{font-size:11px}#rx-table td.remark{min-width:150px}#rx-table td.remark textarea{font-size:14px}#rx-table td.iv{min-width:190px}
 td.ask-cell,button.ask{font-size:13.5px}#rx-table .tag{font-size:12px;padding:1px 9px}#rx-table td.files .file{font-size:13px}#rx-table .file .wide{display:none}#rx-table .file .narrow{display:inline}}
 td.remark textarea{display:block;width:100%;min-height:34px;padding:6px 8px;border-color:transparent;background:transparent;resize:none;field-sizing:content;font-size:14.5px;line-height:1.35}
 tr:hover td.remark textarea{border-color:var(--line)}
@@ -358,14 +362,15 @@ document.addEventListener('submit', function (e) {
   var $ = function (id) { return document.getElementById(id); };
   var body = table.tBodies[0], original = Array.prototype.slice.call(body.rows), heads = table.querySelectorAll('button.sort');
   original.forEach(function (tr) { tr.sortValues = JSON.parse(tr.getAttribute('data-sort')); tr.note = tr.querySelector('[data-remark]'); });
-  var state = { sort: '', status: '', asked: '', recent: '', pat: '', exp: '', from: '', to: '' };
+  var state = { sort: '', status: '', past: '', asked: '', recent: '', pat: '', exp: '', from: '', to: '' };
+  var PAST = ['renewed', 'unused', 'archived']; // history: nothing is due on these
   // Going to Edit and back keeps the view. Only these choices are kept, never the search text.
   try { Object.assign(state, JSON.parse(sessionStorage.getItem('rx-view') || '{}')); } catch (e) {}
   function apply() {
     var q = $('filter').value.trim().toLowerCase(), shown = 0, total = 0;
     var range = state.exp === 'custom' ? [state.from, state.to] : state.exp ? state.exp.split('|') : ['', ''];
-    // Archived ones show only when asked for: "All" is all that is still on the list.
-    var is = function (tr, status) { var s = tr.getAttribute('data-status'); return status ? s === status : s !== 'archived'; };
+    // Past ones (renewed, no longer in use, archived) show only when asked for: "All current" leaves them out.
+    var is = function (tr, status) { var s = tr.getAttribute('data-status'); return status ? s === status : (!!state.past || PAST.indexOf(s) < 0); };
     var options = Array.prototype.slice.call($('f-status').options, 1), counts = options.map(function () { return 0; });
     original.forEach(function (tr) {
       var exp = tr.getAttribute('data-exp');
@@ -390,18 +395,19 @@ document.addEventListener('submit', function (e) {
     heads.forEach(function (h, i) {
       if (s && s[0] === i) h.parentNode.setAttribute('aria-sort', s[1] > 0 ? 'ascending' : 'descending'); else h.parentNode.removeAttribute('aria-sort');
     });
-    $('f-status').value = state.status; $('f-asked').value = state.asked; $('f-recent').value = state.recent; $('f-pat').value = state.pat; $('f-exp').value = state.exp; $('f-from').value = state.from; $('f-to').value = state.to; $('f-sort').value = state.sort;
+    $('f-status').value = state.status; $('f-past').checked = !!state.past; $('f-asked').value = state.asked; $('f-recent').value = state.recent; $('f-pat').value = state.pat; $('f-exp').value = state.exp; $('f-from').value = state.from; $('f-to').value = state.to; $('f-sort').value = state.sort;
     document.querySelectorAll('.filters .custom').forEach(function (d) { d.hidden = state.exp !== 'custom'; });
-    $('f-clear').hidden = !(q || state.status || state.asked || state.recent || state.pat || state.exp || state.sort);
+    $('f-clear').hidden = !(q || state.status || state.past || state.asked || state.recent || state.pat || state.exp || state.sort);
     $('f-count').textContent = 'Showing ' + shown + ' of ' + total;
     try { sessionStorage.setItem('rx-view', JSON.stringify(state)); } catch (e) {}
   }
   // A saved choice that this page no longer offers (yesterday's dates, a status nobody has) is dropped.
   ['status', 'asked', 'recent', 'pat', 'exp', 'sort'].forEach(function (k) { $('f-' + k).value = state[k] || ''; if ($('f-' + k).selectedIndex < 0) state[k] = ''; });
   $('filter').addEventListener('input', apply);
+  $('f-past').addEventListener('change', function () { state.past = this.checked ? '1' : ''; apply(); });
   ['status', 'asked', 'recent', 'pat', 'exp', 'from', 'to', 'sort'].forEach(function (k) { $('f-' + k).addEventListener('change', function () { state[k] = this.value; apply(); }); });
   heads.forEach(function (h, i) { h.addEventListener('click', function () { state.sort = i + '|' + (state.sort === i + '|1' ? -1 : 1); apply(); }); });
-  $('f-clear').addEventListener('click', function () { $('filter').value = ''; state = { sort: '', status: '', asked: '', recent: '', pat: '', exp: '', from: '', to: '' }; apply(); });
+  $('f-clear').addEventListener('click', function () { $('filter').value = ''; state = { sort: '', status: '', past: '', asked: '', recent: '', pat: '', exp: '', from: '', to: '' }; apply(); });
   apply();
 
   // ---- in the row itself: staff notes save as they are typed, and one click records that a renewal was asked for ----
