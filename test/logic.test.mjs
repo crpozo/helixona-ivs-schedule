@@ -148,9 +148,12 @@ test('a titrate is one row whatever doses were given under it, other prescriptio
   // Doses of different prescriptions are never put together, whatever dates they share: Flow 50 is no titrate, so a
   // Flow 50 prescription and the Flow 25 visits documented with its dates are two rows, each with its own count.
   const fifty = mergeSameOrders([row('o', 'Flow 50', { nameFrom: 'note', usedUnknown: true, visitCount: 15 }), row('n50', 'Flow 50', { expDate: '2030-12-23', used: 15, usedAsOf: '2030-10-31' }), row('n25', 'Flow 25', { used: 16, usedAsOf: '2030-11-05', usedSince: 1 })]);
-  assert.deepEqual(fifty.map((r) => [r.ivName, r.doses]), [['Flow 50', undefined], ['Flow 50', undefined], ['Flow 25', undefined]]);
+  // (The Flow 50 order and its IV note, whose typed end date is a day off the order's, are the one prescription they are.)
+  assert.deepEqual(fifty.map((r) => [r.id, r.ivName, r.doses, r.members]), [['n50', 'Flow 50', undefined, ['o', 'n50']], ['n25', 'Flow 25', undefined, undefined]]);
   const day = (ivName) => trafficLight({ id: 'v', patientName: 'Tess Titrate', ivName, date: '2030-11-20', status: 'scheduled' }, fifty);
-  assert.deepEqual([day('Flow 25').rx.id, day('Flow 50').rx.ivName, day('Flow 10').level], ['n25', 'Flow 50', 'red']);
+  assert.deepEqual([day('Flow 25').rx.id, day('Flow 50').rx.id, day('Flow 10').level], ['n25', 'n50', 'red']);
+  // End dates far apart are two prescriptions, even from the same start.
+  assert.equal(mergeSameOrders([row('e1', 'Mito Boost', { expDate: '2030-12-24' }), row('e2', 'Mito Boost', { expDate: '2031-03-01' })]).length, 2);
   // Nor a Flow titrate with Mega C, nor Flow 25 with Flow 50 when no order was read.
   assert.equal(mergeSameOrders([row('x', 'Flow 5-25', { nameFrom: 'note' }), row('y', 'MegaC', { nameFrom: 'contents' })]).length, 2);
   assert.deepEqual(mergeSameOrders([row('p', 'Flow 25', { used: 3, usedAsOf: '2030-09-01' }), row('q', 'Flow 50', { used: 5, usedAsOf: '2030-10-01' })]).map((r) => [r.id, r.ivName]), [['p', 'Flow 25'], ['q', 'Flow 50']]);

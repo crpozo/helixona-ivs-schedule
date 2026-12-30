@@ -88,8 +88,15 @@ export function parseIvNote(text) {
     used: nth ? Number(nth[1]) : null,
     accountNumber: field(t, 'Account Number'),
     diagnoses: parseDiagnoses(t),
+    asNeeded: saysPrn(field(t, 'IV Prescription'), /Frequency(?:\/Duration)?\s*:\s*([^\n]*)/i.exec(t)?.[1]),
   };
 }
+
+/**
+ * Is this prescription written to be given as needed? Only where the IV is named and where its frequency is
+ * said: standing orders and add-ons say "prn" of other medicines ("Zofran 4 mg prn nausea").
+ */
+export const saysPrn = (...parts) => /\bprn\b|\bas[- ]needed\b/i.test(parts.filter(Boolean).join(' '));
 
 /**
  * Is the note's "Ann Alpha" the schedule's "Alpha, Ann A"? True when either name is missing or
@@ -255,9 +262,17 @@ export function parseIvOrders(text) {
   for (const raw of blocks) {
     const block = raw.split(/\n\s*_{10,}/)[0];
     const prescribedDate = usDateToIso(/IV\s*Rx\s*Start\s*Date\s*:\s*([\d/-]+)/i.exec(block)?.[1]);
-    const weeks = Number(/Duration\s*:\s*(\d{1,3})\s*w(?:ee)?ks?/i.exec(block)?.[1]);
-    if (!prescribedDate || !weeks) continue;
-    const firstLine = canonIv(block.split('\n')[0]);
+    if (!prescribedDate) continue;
+    // The length is often left blank. Then it follows from the count ("Total number of IVs: 60", "per week: 2-3": 20 weeks);
+    // failing that, the practice's usual 20 weeks, and the prescription says that its end is assumed.
+    const written20 = Number(/Duration\s*:\s*(\d{1,3})\s*w(?:ee)?ks?/i.exec(block)?.[1]);
+    const total = Number(/Total\s+number\s+of\s+IVs\s*:\s*(\d+)/i.exec(block)?.[1]) || 0;
+    const perWeek = /Number\s+of\s+IVs\s+per\s+week\s*:\s*(\d+)(?:\s*(?:-|–|to)\s*(\d+))?/i.exec(block);
+    const fromCount = total && perWeek ? Math.ceil(total / Number(perWeek[2] || perWeek[1])) : 0;
+    const asNeeded = saysPrn(block.split('\n')[0], /Duration\s*:\s*([^\n]*)/i.exec(block)?.[1], /Number\s+of\s+IVs\s+per\s+week\s*:\s*([^\n]*)/i.exec(block)?.[1]);
+    const weeks = written20 || (fromCount >= 1 && fromCount <= 104 ? fromCount : 0) || (asNeeded ? 52 : 20);
+    const endFrom = written20 ? 'duration' : fromCount >= 1 && fromCount <= 104 ? 'count' : 'assumed';
+    const firstLine = canonIv(block.split('\n')[0].replace(/\b(prn|as[- ]needed)\b.*$/i, ''));
     const written = /^(iv)?\W*$/i.test(firstLine) ? '' : firstLine; // "=" or "IV" is not a name
     const fromContents = written ? '' : ivFromContents(block);
     orders.push({
@@ -265,8 +280,9 @@ export function parseIvOrders(text) {
       nameFrom: written ? 'note' : fromContents ? 'contents' : 'none',
       prescribedDate,
       expDate: addDays(prescribedDate, weeks * 7),
-      quantity: Number(/Total\s+number\s+of\s+IVs\s*:\s*(\d+)/i.exec(block)?.[1]) || 0,
+      quantity: total,
       diagnoses: parseDiagnoses(block),
+      endFrom, asNeeded,
       text: `IV Prescription:${block}`.trim(),
     });
   }

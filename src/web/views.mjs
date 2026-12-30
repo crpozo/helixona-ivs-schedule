@@ -21,8 +21,9 @@ const noteHref = (rx, n) => `/rx/note?id=${encodeURIComponent(rx.id)}&amp;k=${en
  * also saves and prints it. (`short`: in the list's narrow column.)
  */
 const noteFile = (rx, n, short) => {
-  const what = `${{ fu: 'F/U note', tel: 'Tel/Web note' }[n.kind] ?? 'IV note'} ${fmtDate(n.date)}`;
-  const label = short ? `<span class="wide">${what.replace(' note', '')}</span><span class="narrow">${{ fu: 'F/U', tel: 'Tel' }[n.kind] ?? 'IV'} ${fmtDate(n.date).replace(/\/20(\d\d)$/, '/$1')}</span>` : what;
+  // "Rx": the note of the IV visit on the day the prescription starts, where it was written or renewed.
+  const what = `${{ fu: 'F/U note', tel: 'Tel/Web note', rx: 'Rx note' }[n.kind] ?? 'IV note'} ${fmtDate(n.date)}`;
+  const label = short ? `<span class="wide">${what.replace(' note', '')}</span><span class="narrow">${{ fu: 'F/U', tel: 'Tel', rx: 'Rx' }[n.kind] ?? 'IV'} ${fmtDate(n.date).replace(/\/20(\d\d)$/, '/$1')}</span>` : what;
   return `<a class="file" href="${noteHref(rx, n)}" target="_blank" rel="noopener" title="Open the ${what} from eCW (PDF) in a new tab. It can be downloaded from there.">`
     + `<svg class="pdf" width="18" height="21" aria-hidden="true"><use href="#pdf-file"/></svg><span>${label}<span class="sr"> (PDF, opens in a new tab)</span></span>`
     + '<svg class="go" width="15" height="15" aria-hidden="true"><use href="#open-new"/></svg></a>';
@@ -172,7 +173,8 @@ export function rxListPage({ prescriptions, appointments = [], today, done }) {
   // Under the IV's name, in small print: that it is a titrate and the doses given so far, who prescribed it, and when the name is the robot's reading.
   const TITRATE = { 'Flow 5-25': 'Titrate 5–25 g', MegaC: 'Titrate 25–100 g' };
   const hints = (rx) => [TITRATE[canonIv(rx.ivName)], rx.doses?.length && `given ${rx.doses.join(', ')} g`, esc(rx.prescriber),
-    rx.nameFrom === 'contents' && '<span title="The order leaves the IV\'s name blank: it was named from what the order contains.">named from its contents</span>'].filter(Boolean);
+    rx.nameFrom === 'contents' && '<span title="The order leaves the IV\'s name blank: it was named from what the order contains.">named from its contents</span>',
+    rx.endFrom === 'assumed' && !isPrn(rx) && '<span title="The order gives no length and no count: the usual 20 weeks were taken.">end date assumed, 20 weeks</span>'].filter(Boolean);
   // Starts with what needs attention: soonest to expire first, then the already expired, latest first.
   const gone = (rx) => ((rx.expDate || '') < today ? 1 : 0);
   const rows = [...prescriptions].sort((a, b) =>

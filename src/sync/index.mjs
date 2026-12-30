@@ -21,7 +21,7 @@ async function loadCredentials() {
 
 // Visits older than this are not kept on the site: a day that far back is read only to find its patients and
 // their prescriptions. What was read of each patient, and when, is kept with the patient (`read` records).
-export const KEEP_VISITS_DAYS = 45;
+export const KEEP_VISITS_DAYS = 75; // a little more than the 60 days over which the site counts a prescription's use
 
 export async function runSync({ store, fetch = fetchEcwData, credentials, column, daysBack = 0, readSince = '', saveNote = putNote, deadline } = {}) {
   const id = column ? `lastSync-${column}` : 'lastSync';

@@ -92,6 +92,12 @@ Each morning the job signs in to eCW (web, V12) with a headless browser and:
    has the full contents of a known IV (and shown as such); otherwise it is listed as “IV not named in note”.
    Prescriptions written with the newer eCW form “Helixona Treatments Prescriptions” are read too: it never
    writes the IV's name, so the IV is told from the fixed text each of its choices writes (`docs/ecw-iv-note.md`).
+   Where `Duration` is left blank the length follows from the count (60 IVs at up to 3 a week are 20 weeks) or,
+   with nothing to go by, is taken as the usual 20 weeks, and the row says that its end date is assumed.
+   A prescription written to be given as needed (“prn” where the IV is named or its frequency is said, never in a
+   standing order about another medicine) is marked so, and the site shows it as PRN.
+   The note of the IV visit on the day a prescription starts, where it was written or renewed, is kept as the first
+   of its sources (“Rx note”): staff check a prescription against that note.
    The diagnoses written with a prescription are kept: they are what the IV note's assessment needs.
    The first time a patient is read, and when past days are loaded (`scripts/backfill.sh`), the robot goes back
    **two years**: every IV had in that time, up to 60 provider visits and 20 telephone or web orders. Later

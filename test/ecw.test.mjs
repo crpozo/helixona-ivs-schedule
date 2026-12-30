@@ -75,8 +75,12 @@ Primary Diagnosis: R53.83 Treatment #: 4/10
 Start Time: 09:00`);
   assert.deepEqual(note, {
     ivName: '', prescriber: 'Sam Sample, MD', prescribedDate: '2026-02-23', expDate: '2026-07-13',
-    quantity: 10, used: 4, accountNumber: '1001', patient: 'Ann Alpha', diagnoses: [{ code: 'R53.83', name: '' }],
+    quantity: 10, used: 4, accountNumber: '1001', patient: 'Ann Alpha', diagnoses: [{ code: 'R53.83', name: '' }], asNeeded: false,
   });
+  // Written to be given as needed: said where the IV is named or where its frequency is, not where a standing order says it of another medicine.
+  assert.equal(parseIvNote('IV Prescription: Migraine Mag prn +/- Rocephin prn\nIV Rx Start Date: 1/9/2026 IV Rx End Date: 5/29/2026').asNeeded, true);
+  assert.equal(parseIvNote('IV Prescription: Migraine\nIVRx Start Date: 1/9/2026 IVRx End Date: 5/29/2026\nFrequency/Duration: PRN').asNeeded, true);
+  assert.equal(parseIvNote('IV Prescription: Mito Boost\nIVRx Start Date: 1/9/2026 IVRx End Date: 5/29/2026\nStanding Orders: Zofran 4 mg IV prn nausea').asNeeded, false);
   // "tbd" and no ordering provider (as on Mito Boost notes): number unknown, not zero.
   const tbd = parseIvNote('Account Number: 7 IVRx Start Date: 09-18-2026 IVRx End Date: 02-05-2027 Total Infusion Time: 45 min Treatment #: tbd');
   assert.deepEqual([tbd.prescribedDate, tbd.expDate, tbd.used, tbd.quantity, tbd.prescriber], ['2026-09-18', '2027-02-05', null, 0, '']);
@@ -135,7 +139,7 @@ test('screen steps read the day and the prescriptions from the stand-in eCW page
     ]);
     // Visits given under each prescription: 11/30 for Ann's first Mito Boost, 12/14 for its renewal,
     // none for the MegaC (its only visit was after it expired).
-    assert.deepEqual(out.prescriptions.map((p) => p.visitCount), [1, 0, 1, 0, 2, 0]);
+    assert.deepEqual(out.prescriptions.map((p) => p.visitCount), [2, 0, 1, 0, 2, 0]); // Ann's: the visit it was renewed in, and the one of 11/30
     // Given after the last written number: Bob's note of 11/24 says 2, and he had another on 12/2.
     assert.deepEqual(out.prescriptions.map((p) => p.usedSince), [0, 0, 0, 0, 1, 0]);
     assert.deepEqual(out.prescriptions.map((p) => p.nameFrom ?? ''), ['', '', 'contents', 'none', '', 'note']);
@@ -157,7 +161,10 @@ test('screen steps read the day and the prescriptions from the stand-in eCW page
     assert.deepEqual(one.covered, { date: today, columns: [1] });
     assert.ok(one.appointments.length === 3 && one.appointments.every((a) => a.column === 1));
     const ann = one.prescriptions.find((p) => p.ivName === 'Mito Boost');
-    assert.deepEqual(ann.notes.map((n) => n.date), ['2026-12-14', '2026-11-30', '2026-12-08']); // dates note, number note, provider's order
+    // The note of the IV visit on the day the prescription starts (where it was renewed) comes first, marked as the
+    // prescription's own; then the note the dates were read from, the one with the number, and the provider's order.
+    assert.deepEqual(ann.notes.map((n) => [n.kind ?? 'iv', n.date]), [['rx', '2026-09-18'], ['iv', '2026-12-14'], ['iv', '2026-11-30'], ['fu', '2026-12-08']]);
+    assert.match(ann.notes[0].key, /^notes\/[0-9a-f]+\/2026-09-18-rx\.pdf$/);
     for (const n of ann.notes) assert.equal(Buffer.from(pdfs.get(n.key)).subarray(0, 5).toString(), '%PDF-');
     if (process.env.KEEP_PDF) (await import('node:fs')).writeFileSync(process.env.KEEP_PDF, pdfs.get(ann.notes[1].key));
     assert.equal(one.problems['pdf-not-saved'], undefined);
@@ -242,6 +249,23 @@ test('a note is matched to the scheduled patient', () => {
   assert.ok(samePatient('Alpha, Ann', ''));
   assert.ok(!samePatient('Alpha, Ann', 'Bob Alpha'));
   assert.ok(!samePatient('Alpha, Ann', 'Bob Beta'));
+});
+
+test('an order that leaves its length blank is still read, and one written as needed says so', () => {
+  const order = (lines) => parseIvOrders(`IV Prescription: Mito Boost Rx\nIV infusion of things\nIV Rx Start Date: 12/07/2026\n${lines}`)[0];
+  // The length as written.
+  assert.deepEqual([order('Duration: 12 weeks\nTotal number of IVs: 60').expDate, order('Duration: 12 weeks').endFrom], ['2027-03-01', 'duration']);
+  // Left blank: it follows from the count (60 IVs at up to 3 a week are 20 weeks)...
+  const counted = order('Duration:\nNumber of IVs per week: 2-3\nTotal number of IVs: 60');
+  assert.deepEqual([counted.expDate, counted.endFrom, counted.quantity, counted.asNeeded], ['2027-04-26', 'count', 60, false]);
+  // ...or, with nothing to go by, the usual 20 weeks, and the prescription says that its end is assumed.
+  const assumed = order('Duration:\nTotal number of IVs:');
+  assert.deepEqual([assumed.expDate, assumed.endFrom], ['2027-04-26', 'assumed']);
+  assert.equal(parseIvOrders('IV Prescription: Mito Boost\nDuration: 20 weeks').length, 0); // no start date: not a prescription to follow
+  // As needed: said in the IV's name or its frequency, never taken from a standing order about another medicine.
+  const prn = parseIvOrders('IV Prescription: Migraine Mag prn +/- Rocephin prn\nIV Rx Start Date: 12/07/2026\nDuration:\nNumber of IVs per week: PRN')[0];
+  assert.deepEqual([prn.ivName, prn.asNeeded, prn.expDate], ['Migraine', true, '2027-12-06']);
+  assert.equal(order('Duration: 20 weeks\nStanding Orders: Zofran 4 mg IV prn nausea').asNeeded, false);
 });
 
 test('an order with a blank name is named only from the full contents of a known IV', () => {

@@ -121,6 +121,7 @@ export function canonIv(name) {
   if (/\bmast\s*(c|cell)\b/i.test(s)) return 'MastC';
   if (/eboo\s*boost/i.test(s)) return 'EBOO Boost';
   if (/^hyd(ration)?\b/i.test(s)) return 'Hydration';
+  if (/^migraine\b/i.test(s)) return 'Migraine'; // written "Migraine Mag", "Migraine Mag +/- Rocephin"...
   // "Foundational Flow Titrate (5g - 25g)" is one order for the whole range, not for 5 g.
   const range = /\bflow\b.*?(\d+)\s*g?\s*[-–]\s*(\d+)\s*g?\b/i.exec(s);
   if (range) return `Flow ${range[1]}-${range[2]}`;
@@ -215,20 +216,28 @@ function foldDoses(prescriptions) {
  * under one vitamin C prescription are shown as the one prescription they are (foldDoses).
  */
 export function mergeSameOrders(prescriptions) {
+  // The same patient, IV and start date is the same order when the end dates agree to within a week: an IV note has
+  // the end typed in, a provider's order only a length to work it out from, and the two can be a day or two apart.
+  const sameEnd = (a, b) => a === b || (isIsoDate(a) && isIsoDate(b) && Math.abs(Date.parse(a) - Date.parse(b)) <= 7 * 86400e3);
+  const slots = []; // one per row of the result, in the order first seen
   const byOrder = new Map();
   for (const rx of prescriptions) {
-    const key = rx.source !== 'ecw' || rx.nameFrom === 'none' || !rx.prescribedDate ? rx
-      : [norm(rx.patientName), norm(canonIv(rx.ivName)), rx.prescribedDate, rx.expDate].join('|');
-    const other = byOrder.get(key);
-    if (!other) { byOrder.set(key, rx); continue; }
+    if (rx.source !== 'ecw' || rx.nameFrom === 'none' || !rx.prescribedDate) { slots.push({ row: rx }); continue; }
+    const key = [norm(rx.patientName), norm(canonIv(rx.ivName)), rx.prescribedDate].join('|');
+    const slot = (byOrder.get(key) ?? []).find((x) => sameEnd(x.row.expDate, rx.expDate));
+    if (!slot) { const mine = { row: rx }; slots.push(mine); byOrder.set(key, [...(byOrder.get(key) ?? []), mine]); continue; }
+    const other = slot.row;
     const [keep, drop] = other.usedUnknown && !rx.usedUnknown ? [rx, other] : [other, rx];
     const notes = [...(keep.notes ?? [])];
     for (const n of drop.notes ?? []) if (!notes.some((m) => m.key === n.key)) notes.push(n);
-    byOrder.set(key, { ...keep, notes, remarks: keep.remarks || drop.remarks || '', renewalRequest: latestRequest([keep, drop]),
+    slot.row = { ...keep, notes, remarks: keep.remarks || drop.remarks || '', renewalRequest: latestRequest([keep, drop]),
+      prescriber: keep.prescriber || drop.prescriber || '',
+      // An end that was only assumed gives way to one that was written.
+      ...(keep.endFrom === 'assumed' && drop.endFrom !== 'assumed' && drop.expDate ? { expDate: drop.expDate, endFrom: drop.endFrom ?? '' } : {}),
       archived: markOf(keep.archived) ?? markOf(drop.archived), members: [...membersOf(other), ...membersOf(rx)],
-      prn: latestMark([keep, drop], 'prn'), asNeeded: Boolean(keep.asNeeded || drop.asNeeded) });
+      prn: latestMark([keep, drop], 'prn'), asNeeded: Boolean(keep.asNeeded || drop.asNeeded) };
   }
-  return foldDoses([...byOrder.values()]);
+  return foldDoses(slots.map((x) => x.row));
 }
 
 /**

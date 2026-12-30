@@ -388,6 +388,9 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
   const found = [];
   const isToday = (key) => todaysIvs.includes(key);
   for (const key of todaysIvs) if (!byIv.has(key)) problem('todays-iv:never-given-before');
+  // IV visits by day, whatever the IV: a prescription is often written or renewed in the note of the IV visit of the day it starts.
+  const ivVisitOn = new Map();
+  for (const v of [...byIv.values()].flat()) if (!ivVisitOn.has(v.date)) ivVisitOn.set(v.date, v);
   const wanted = [...byIv].filter(([key, visits]) => isToday(key) || visits[0].date >= addDays(today, deep ? -FIRST_READ_DAYS : -RECENT_DAYS));
   for (const [key, visits] of wanted) {
     // The newest note that has prescription dates gives the prescription. The treatment number is
@@ -407,19 +410,27 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
       }
     }
     if (!rx) { if (isToday(key)) problem('todays-iv:notes-have-no-rx-dates'); continue; }
+    // Staff check a prescription against the note of the day it starts, where it was written or renewed. When that
+    // day was an IV visit, its note is kept as the first of the sources, marked as the prescription's own ("rx").
+    const first = sources.find((s) => s.date === rx.prescribedDate);
+    if (first) first.kind = 'rx';
+    else if (ivVisitOn.has(rx.prescribedDate)) {
+      const note = await viewNote(ivVisitOn.get(rx.prescribedDate).dom);
+      if (note?.prescribedDate === rx.prescribedDate) sources.unshift({ html: note.html, date: rx.prescribedDate, kind: 'rx' });
+    }
     const ecwId = stableId(rx.accountNumber || patientName, canonIv(rx.type), rx.prescribedDate);
     const notes = [];
-    for (const { html, date } of savePdf ? sources : []) {
+    for (const { html, date, kind } of savePdf ? sources : []) {
       try {
         if (!html) throw new Error('empty');
-        notes.push({ key: await savePdf(ecwId, html, date), date });
+        notes.push({ key: await savePdf(ecwId, html, date, kind), date, ...(kind ? { kind } : {}) });
       } catch { problem('pdf-not-saved'); } // the prescription itself is still good
     }
     found.push({
       ecwId, notes,
       patientName,
       ivName: rx.type, // the visit type, so it matches the name on the schedule
-      prescribedDate: rx.prescribedDate, expDate: rx.expDate, prescriber: rx.prescriber, diagnoses: rx.diagnoses ?? [],
+      prescribedDate: rx.prescribedDate, expDate: rx.expDate, prescriber: rx.prescriber, diagnoses: rx.diagnoses ?? [], asNeeded: Boolean(rx.asNeeded),
       used: number?.used ?? 0, quantity: number?.quantity ?? rx.quantity ?? 0,
       usedUnknown: !number, usedAsOf: number?.asOf ?? '',
       visitDates: visits.filter((v) => v.administered).map((v) => v.date),
@@ -492,8 +503,9 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
       }
       const known = found.find((f) => f.ecwId === id
         || (o.nameFrom !== 'none' && f.prescribedDate === o.prescribedDate && norm(canonIv(f.ivName)) === norm(o.ivName)));
-      if (known) { // already read from an IV note: the provider's order decides the end date
-        known.expDate = o.expDate;
+      if (known) { // already read from an IV note: the provider's order decides the end date, unless its own is only assumed
+        if (o.endFrom !== 'assumed') known.expDate = o.expDate;
+        known.asNeeded ||= Boolean(o.asNeeded);
         known.prescriber ||= v.cells[ENC.provider];
         if (o.diagnoses?.length) known.diagnoses = o.diagnoses;
         known.notes.push(...copies);
@@ -504,6 +516,7 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
         ecwId: id, notes: copies, patientName, ivName: o.ivName, nameFrom: o.nameFrom,
         prescribedDate: o.prescribedDate, expDate: o.expDate, prescriber: v.cells[ENC.provider], diagnoses: o.diagnoses ?? [],
         quantity: o.quantity, used: 0, usedUnknown: true, usedAsOf: '', visitDates: given.map((x) => x.date),
+        asNeeded: Boolean(o.asNeeded), endFrom: o.endFrom ?? '',
       });
       problem(`order-from-provider-note:name-from-${o.nameFrom}`);
     }
@@ -589,8 +602,10 @@ export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTim
   const pdf = saveNote ? await pdfMaker(page.context().browser()) : null;
   const savePdf = pdf && (async (ecwId, content, date, kind) => {
     const key = `notes/${ecwId}/${date}${kind ? `-${kind}` : ''}.pdf`;
-    const html = kind ? orderHtml(content) : content;
-    await saveNote(key, await pdf.make(html, { part: kind === 'tel' ? 'IV order in the telephone/web encounter' : kind ? 'IV order in the provider’s note' : 'note', visitDate: fmtDate(date), capturedAt: fmtDate(today) }));
+    // 'rx' is a whole IV note, as the plain ones are: the one of the day the prescription starts. 'fu' and 'tel' are the order alone.
+    const whole = !kind || kind === 'rx';
+    const html = whole ? content : orderHtml(content);
+    await saveNote(key, await pdf.make(html, { part: whole ? 'note' : kind === 'tel' ? 'IV order in the telephone/web encounter' : 'IV order in the provider’s note', visitDate: fmtDate(date), capturedAt: fmtDate(today) }));
     return key;
   });
   const mine = appointments.filter((a) => !only || a.column === only);
