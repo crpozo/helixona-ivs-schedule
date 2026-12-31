@@ -328,7 +328,7 @@ table.log tbody.away td{background:var(--card2);color:var(--muted)}table.log tbo
 @media screen{main.v-one{padding-top:16px;padding-bottom:12px}main.v-one>:not(.logwrap){display:none}}
 .logwrap.one{max-height:none;overflow:visible;border:0;background:none;border-radius:0;--gap:14px}
 /* A low window: a little less air, so a step still fits it. */
-@media screen and (max-height:760px){.logwrap.one{--gap:9px}table.log.one .site-hint{display:none}.stepper{padding-top:6px;padding-bottom:6px}}
+@media screen and (max-height:820px){.logwrap.one{--gap:9px}table.log.one .site-hint{display:none}.stepper{padding-top:6px;padding-bottom:6px}}
 @media screen and (min-width:901px) and (min-height:520px){
  body.v-one{height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
  body.v-one>.masthead{flex:0 0 auto}
@@ -341,6 +341,13 @@ table.log tbody.away td{background:var(--card2);color:var(--muted)}table.log tbo
  .logwrap.one>table.log.one tr.on{flex:0 0 auto}
  .logwrap.one>table.log.one tr.on+tr.more{flex:0 0 auto;margin-top:auto}
  .logwrap.one>.review:not([hidden]){flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+ /* Where the IV went in: the drawing is as large as the window lets it be. Its row takes the height that the step's
+    other boxes leave, and the drawing the width up to what is beside it. */
+ .logwrap.one>table.log.one[data-at="1"] tr.on{flex:1 1 auto;grid-template-rows:minmax(min-content,1fr) auto}
+ .logwrap.one>table.log.one tr.on>td.f-ivLocation{display:flex;flex-direction:column;min-height:0}
+ .logwrap.one>table.log.one td.f-ivLocation .sites{flex:1 1 auto;min-height:0}
+ .logwrap.one>table.log.one td.f-ivLocation .sites .figure{flex:1 1 0;max-width:1180px;min-height:140px;position:relative}
+ .logwrap.one>table.log.one td.f-ivLocation .sites .figure svg{position:absolute;inset:0;width:100%;height:100%}
  /* A step of few boxes gives them more room: the vital signs spread over the card. */
  .logwrap.one>table.log.one[data-at="0"] tr.on{flex:1 1 auto;align-content:space-evenly}
 }
@@ -431,7 +438,7 @@ table.log.one td .choices input{width:18px;min-width:18px;height:18px}
 table.log.one .sites{gap:12px 28px;align-items:stretch;flex-wrap:nowrap}
 table.log.one .site-hint{margin:-2px 0 6px}
 table.log.one tr.on>td.f-ivLocation{padding-bottom:var(--gap);border-bottom:1px solid var(--line)}
-table.log.one .sites .figure{flex:1 1 600px;max-width:min(720px,(100vh - 728px) * 4.05);min-width:300px}table.log.one .sites .figure svg{display:block;width:100%;height:auto}
+table.log.one .sites .figure{flex:1 1 600px;max-width:860px;min-width:300px}table.log.one .sites .figure svg{display:block;width:100%;height:auto}
 table.log.one .sites .more{flex:0 0 auto;width:330px;display:flex;flex-direction:column;justify-content:center;gap:12px;padding-left:28px;border-left:1px solid var(--line)}
 table.log.one .sites .site-now{padding-bottom:12px;border-bottom:1px solid var(--line)}
 table.log.one .sites .picked{display:flex;gap:9px;align-items:center;margin-top:3px;font-size:21px;line-height:1.3;color:var(--strong)}table.log.one .sites .picked strong{font-weight:600}
@@ -1348,7 +1355,7 @@ function startLog() {
   // the other kinds of access (Port, PICC, "Other…"). The value is kept in the sheet's own list.
   var HAND = 'M85 80L79 79.4L71.8 66Q70.2 62.6 67 63.8Q64.2 65.1 65.3 68L68.5 76.6L36 71.8Q32 71.2 31.5 74.2Q31.3 77 35 77.4L54 81.2L30.5 79.8Q26.2 79.6 26 82.8Q26 85.8 30 85.8L54 86.2L31.5 88.6Q27.6 89 27.8 91.8Q28.2 94.6 32 94.2L55 91.4L37.5 96Q33.9 96.8 34.5 99.4Q35.3 102 38.9 101.2L59 96.9Q72 98.6 85 96Z';
   var ARM = [ // the patient's right arm, as drawn (on our left): the place, its shapes, where its name goes, its middle's height, its name, how far it reaches, where its tick goes
-    ['upper arm', '<path class="shape" d="M300 72L238 74.3L238 98.8L300 100Z"/>', 269, 86.3, 'Upper arm', 238, 300],
+    ['upper arm', '<path class="shape" d="M300 72L238 74.3L238 98.8L300 100Z"/>', 266, 86.3, 'Upper arm', 238, 300, 269], // its name keeps clear of the chest
     ['AC', '<path class="shape" d="M238 74.3L195 75.9L195 98L238 98.8Z"/>', 216.5, 86.8, 'AC', 195, 238],
     ['forearm', '<path class="shape" d="M195 75.9L131 78.3L131 96.9L195 98Z"/>', 163, 87.3, 'Forearm', 131, 195],
     ['wrist', '<path class="shape" d="M131 78.3L85 80L85 96L131 96.9Z"/>', 108, 87.8, 'Wrist', 85, 131],
@@ -1367,7 +1374,7 @@ function startLog() {
       + '<text class="zt" x="180" y="46" font-size="12.5" text-anchor="middle">RIGHT ARM</text><text class="zt" x="520" y="46" font-size="12.5" text-anchor="middle">LEFT ARM</text>';
     ARM.forEach(function (z) { out += zone('R ' + z[0], z, false) + zone('L ' + z[0], z, true); });
     out += '<g class="zone port" data-site="Port" tabindex="0" role="button" aria-label="Port"><circle class="shape" cx="332" cy="94" r="7.5"/><path class="ok" d="M328.3 94.3l2.6 2.6 4.8-5.4"/><text class="zl" x="345" y="98.8" font-size="14">Port</text><rect class="hit" x="320" y="80" width="62" height="28"/></g>';
-    return '<svg viewBox="14 0 672 166" role="group" aria-label="The patient, seen from the front">' + out + '</svg>';
+    return '<svg viewBox="14 2 672 144" role="group" aria-label="The patient, seen from the front">' + out + '</svg>';
   }
   function sitePicker(td, list2, who) {
     var box2 = el('div', 'sites'), figure = el('div', 'figure'), more = el('div', 'more'), now = el('div', 'site-now'), kinds = el('div', 'tiles'), tiles = [];
