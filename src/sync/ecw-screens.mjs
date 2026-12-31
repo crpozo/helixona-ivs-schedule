@@ -1075,4 +1075,4 @@ export async function probeFollowUps(page, today, { column = 3, daysBack = 0, pa
 }
 
 // For src/sync/ecw-note.mjs, which finds the visit the same way before it writes its note.
-export { openOfficeVisits, showResource, previousDay, readRows, OV, IV_RESOURCES };
+export { openOfficeVisits, showResource, previousDay, jumpToDay, JUMP_FROM_DAYS, readRows, OV, IV_RESOURCES };

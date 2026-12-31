@@ -108,6 +108,24 @@ test('note writer: Medicare and Anthem get their own form, and an older visit is
   });
 });
 
+test('note writer: a visit of weeks ago is reached through the calendar, and the list is looked at again before giving up', { skip: !chromium }, async () => {
+  await withEcw(async (page, write, steps) => {
+    const out = await write(planFor('Test, Pat,(Patty Demo...)', '09:00', {}, { date: addDays(today, -29), column: 1 }));
+    assert.equal(out.form, 'IV Infusion - OVC/ONVC');
+    // Not twenty-nine times "previous day": the day after it in the calendar, then eCW's own step back.
+    assert.equal(await page.evaluate(() => window.previousClicks), 1);
+    // Of the patient's two visits at that time, the one of this IV. (Logged: how many the list has, of this patient, at this time, of this IV.)
+    assert.ok(steps.includes('visit:list:2:2:2:1'), steps.join(' '));
+    assert.match((await state(page)).charts.pat.form, new RegExp(`Start Date/Time: ${addDays(today, -29).slice(5, 7)}/${addDays(today, -29).slice(8)}/\\d{4} 08:00 AM`));
+  });
+  // A visit that is not there is looked for three times, then said so; nothing is written.
+  await withEcw(async (page, write, steps) => {
+    await stops(write(planFor('Test, Pat,(Patty Demo...)', '09:30', {}, { date: addDays(today, -29), column: 1 })), /no longer on the eCW schedule/, false);
+    assert.equal(steps.filter((s) => s === 'visit:list:2:2:0:0').length, 3);
+    assert.deepEqual((await state(page)).saves, []);
+  });
+});
+
 test('note writer: stops before typing when the visit, the chart or the form is not the expected one', { skip: !chromium }, async () => {
   const untouched = async (who, time, reason, changes, more, options) => withEcw(async (page, write) => {
     await stops(write(planFor(who, time, changes, more), options), reason, false);
@@ -172,7 +190,7 @@ test('note writer: looking at a form lists what it offers, on a test chart, and 
   await withEcw(async (page) => {
     const steps = [];
     const seen = await lookAtForm(page, today, { date: today, time: '08:00', column: 2, patientName: 'Test, Pat,(Patty Demo...)', visitType: 'Mito Boost' }, { waits: 0.01, at: (s) => steps.push(s) });
-    assert.deepEqual([seen.form, seen.hasForm, steps], ['IV Infusion - OVC/ONVC', false, ['visit', 'form:open', 'form:read']]);
+    assert.deepEqual([seen.form, seen.hasForm, steps], ['IV Infusion - OVC/ONVC', false, ['visit', 'visit:list:10:1:1:1', 'form:open', 'form:read']]);
     const of = (kind) => seen.items.filter((i) => i.kind === kind);
     assert.deepEqual(of('section').map((s) => s.text).slice(0, 3), ['Rocephin Infusion', 'Primary Infusion - Ascorbic Acid', 'Primary Infusion - Non-Ascorbic Acid']);
     // Every list's choices, each with the form's wording before it: a list that is not on screen yet too.

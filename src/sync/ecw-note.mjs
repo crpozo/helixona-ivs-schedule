@@ -14,7 +14,7 @@
 import { addDays, norm } from '../shared/logic.mjs';
 import { clock12, formFor, isTestChart, mayWrite } from '../shared/ecw-note.mjs';
 import { nameMatch, time12To24 } from './ecw-parse.mjs';
-import { openOfficeVisits, showResource, previousDay, readRows, OV, IV_RESOURCES } from './ecw-screens.mjs';
+import { openOfficeVisits, showResource, previousDay, jumpToDay, JUMP_FROM_DAYS, readRows, OV, IV_RESOURCES } from './ecw-screens.mjs';
 
 /** Why a note was not written, in words for the nurse. `saved`: part of it may already be in eCW. */
 export class NoteStop extends Error {
@@ -36,17 +36,31 @@ const wait = (page, ms) => page.waitForTimeout(Math.max(20, ms * pause));
 const notices = (page) => page.evaluate(() => [...document.querySelectorAll('.bootstrap-dialog,.bootbox,.modal.in:not(#pn)')]
   .filter((e) => e.getBoundingClientRect().width > 0 && e.innerText.trim()).map((e) => e.innerText.trim().replace(/\s+/g, ' ')));
 
-async function openVisit(page, today, plan, { realPatients, look = false }) {
+async function openVisit(page, today, plan, { realPatients, look = false, at = () => {} }) {
   const back = dayDiff(today, plan.date);
   if (back < 0 || back > MAX_DAYS_BACK) throw new NoteStop(`Notes can be sent for visits of the last ${MAX_DAYS_BACK} days only.`);
   const resource = IV_RESOURCES.find((r) => r.column === plan.column);
   if (!resource) throw new NoteStop('The visit is not in an IV column.');
   await openOfficeVisits(page);
-  for (let i = 0; i < back; i++) await previousDay(page);
-  await showResource(page, resource.label, addDays(today, -back));
-  const rows = (await readRows(page, '#this-tableOV tbody tr')).map((c, i) => ({ c, i }))
-    .filter(({ c }) => norm(c[OV.patient]) === norm(plan.patientName) && time12To24(c[OV.time]) === plan.time);
-  const same = rows.length > 1 ? rows.filter(({ c }) => norm(c[OV.visitType]) === norm(plan.visitType)) : rows;
+  const day = addDays(today, -back);
+  // A day far back is reached through the calendar, as the reading robot reaches it. One "previous day" at a time,
+  // eCW is asked for a list at every step: they come back late, and the list on screen is then not that day's.
+  if (back >= JUMP_FROM_DAYS) {
+    if (!(await jumpToDay(page, day))) throw new NoteStop('eCW did not go to the day of the visit. Nothing was written. Try again in a few minutes.');
+  } else for (let i = 0; i < back; i++) await previousDay(page);
+  // A list that is late shows the one before it, or nothing: it is looked at more than once before the visit is said
+  // not to be there. (What is logged: how many visits the list has, how many of this patient, how many at this time.)
+  let same = [];
+  for (let look2 = 0; look2 < 3; look2++) {
+    if (look2) await wait(page, 4000);
+    await showResource(page, resource.label, day);
+    const all = (await readRows(page, '#this-tableOV tbody tr')).map((c, i) => ({ c, i })).filter(({ c }) => c.length > OV.patient);
+    const hers = all.filter(({ c }) => norm(c[OV.patient]) === norm(plan.patientName));
+    const rows = hers.filter(({ c }) => time12To24(c[OV.time]) === plan.time);
+    same = rows.length > 1 ? rows.filter(({ c }) => norm(c[OV.visitType]) === norm(plan.visitType)) : rows;
+    at(`visit:list:${all.length}:${hers.length}:${rows.length}:${same.length}`);
+    if (same.length) break;
+  }
   if (same.length !== 1) throw new NoteStop(same.length ? 'eCW has more than one visit like this one. Write the note in eCW by hand.' : 'The visit is no longer on the eCW schedule at that time.');
 
   await page.locator('#this-tableOV tbody tr').nth(same[0].i).locator('td').nth(OV.patient).locator('.spanName').click();
@@ -387,7 +401,7 @@ export async function lookAtForm(page, today, visit, { form = 'IV Infusion - OVC
   pause = waits;
   if (!isTestChart(visit.patientName)) throw new NoteStop('The forms are looked at on eCW test charts only.');
   at('visit');
-  const { hasForm } = await openVisit(page, today, visit, { realPatients: false, look: true });
+  const { hasForm } = await openVisit(page, today, visit, { realPatients: false, look: true, at });
   await openSection(page, 'Procedures');
   at('form:open');
   await page.locator(WIN).getByText('Dynamic', { exact: true }).first().click();
@@ -446,7 +460,7 @@ export async function writeIvNote(page, today, plan, { realPatients = false, at 
   pause = waits;
   if (!mayWrite(plan.patientName, { realPatients })) throw new NoteStop('Notes are sent only for eCW test patients for now.');
   at('visit');
-  const { form } = await openVisit(page, today, plan, { realPatients });
+  const { form } = await openVisit(page, today, plan, { realPatients, at });
   let saved = false;
   try {
     const ticks = await writeForm(page, plan, form, at);

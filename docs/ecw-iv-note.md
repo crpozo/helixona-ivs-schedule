@@ -62,6 +62,14 @@ eCW's test charts, opens the form, presses each drop-down's button so that its l
 boxes in the order they stand and every list's choices (`lookAtForm`). Nothing is ticked, chosen or typed, and the
 form is not closed, so eCW keeps nothing. People's names are counted, not copied.
 
+## Reaching the visit's day
+
+A visit of five days ago or more is reached through the calendar of the date box (`jumpToDay`, as the reading robot
+does), not by pressing "previous day" once per day: eCW is asked for a list at each press, they come back late, and
+the list on screen was then not that day's, so a visit of weeks ago was said not to be on the schedule (2026-12-31).
+The list is looked at up to three times before that is said. The log has `visit:list:a:b:c:d` for each look: how many
+visits the list has, how many of this patient, how many at this time, how many of this IV.
+
 ## Steps
 
 1. Office Visits -> the row -> `.spanName` in the patient cell opens the progress note

@@ -55,13 +55,30 @@ for (const c of Object.values(charts)) Object.assign(c, { vitals: {}, dx: [], cp
 // By day (0 today, 1 yesterday) and resource: [visit type, time, name on the schedule, chart]
 const visits = { 0: { 21: [['Mito Boost', '08:00 AM', 'Test, Pat,(Patty Demo...)', 'pat'], ['Mito Boost', '09:00 AM', 'Test, Cash', 'cash'], ['Mito Boost', '10:00 AM', 'Test, Done', 'done'],
   ['Mito Boost', '11:00 AM', 'Test, Mix', 'mix'], ['Mito Boost', '01:00 PM', 'Alpha, Ann', 'ann'], ['Mito Boost', '02:00 PM', 'Test, Lock', 'lock'], ['Mito Boost', '03:00 PM', 'Test, Deny', 'deny'],
-  ['Flow 25', '04:00 PM', 'Test, Twin', 'ann'], ['Mito Boost', '04:00 PM', 'Test, Twin', 'twin'], ['Mito Boost', '05:00 PM', 'Test, Care', 'care']] }, 1: { 11: [['Cell Boost', '07:30 AM', 'Test, Past', 'past']] } };
+  ['Flow 25', '04:00 PM', 'Test, Twin', 'ann'], ['Mito Boost', '04:00 PM', 'Test, Twin', 'twin'], ['Mito Boost', '05:00 PM', 'Test, Care', 'care']] }, 1: { 11: [['Cell Boost', '07:30 AM', 'Test, Past', 'past']] },
+  29: { 11: [['Mito Boost', '09:00 AM', 'Test, Pat,(Patty Demo...)', 'pat'], ['IV-ADD-ON', '09:00 AM', 'Test, Pat,(Patty Demo...)', 'pat']] } }; // weeks back: two visits of one patient at one time
 let chart = null, visit = null, section = '';
 
 $('#jellybean-panelLink4').onclick = () => { $('#leftnavApp').style.display = 'block'; };
 [...document.querySelectorAll('#leftnavApp a.cursor')][1].onclick = () => { $('#OFFICE_VISITS_PRACTICE').style.display = 'inline'; };
 $('#OFFICE_VISITS_PRACTICE').onclick = () => { $('#ov').style.display = 'block'; $('#officeVisitsIpt3').value = us(shown); };
-$('#officeVisitsLink9 i').onclick = () => { shown.setDate(shown.getDate() - 1); $('#officeVisitsIpt3').value = us(shown); $('#this-tableOV tbody').innerHTML = ''; };
+$('#officeVisitsLink9 i').onclick = () => { shown.setDate(shown.getDate() - 1); $('#officeVisitsIpt3').value = us(shown); $('#this-tableOV tbody').innerHTML = ''; window.previousClicks = (window.previousClicks ?? 0) + 1; };
+// The date box cannot be typed in: it opens a calendar (year and month in two lists, the days as links).
+$('#officeVisitsIpt3').readOnly = true;
+const calendar = document.createElement('div'); calendar.id = 'ui-datepicker-div'; calendar.style.display = 'none'; document.body.append(calendar);
+let calY, calM;
+const drawCalendar = () => {
+  calendar.innerHTML = `<select class="ui-datepicker-month">${[...Array(12)].map((_, i) => `<option value="${i}"${i === calM ? ' selected' : ''}>${i + 1}</option>`).join('')}</select>`
+    + `<select class="ui-datepicker-year">${[...Array(41)].map((_, i) => `<option value="${2010 + i}"${2010 + i === calY ? ' selected' : ''}>${2010 + i}</option>`).join('')}</select>`
+    + `<table><tr>${[...Array(new Date(calY, calM + 1, 0).getDate())].map((_, i) => `<td data-handler="selectDay" data-month="${calM}" data-year="${calY}"><a href="#">${i + 1}</a></td>`).join('')}</tr></table>`;
+};
+$('#officeVisitsIpt3').onclick = () => { calY = shown.getFullYear(); calM = shown.getMonth(); drawCalendar(); calendar.style.display = 'block'; };
+calendar.onchange = (e) => { if (e.target.matches('.ui-datepicker-year')) calY = Number(e.target.value); else calM = Number(e.target.value); drawCalendar(); };
+calendar.onclick = (e) => {
+  const a = e.target.closest('td[data-handler="selectDay"] a');
+  if (!a) return;
+  e.preventDefault(); shown = new Date(calY, calM, Number(a.textContent)); $('#officeVisitsIpt3').value = us(shown); calendar.style.display = 'none'; $('#this-tableOV tbody').innerHTML = '';
+};
 $('#officeVisitsBtn6').onclick = () => {
   const back = Math.round((new Date(us(today)) - new Date(us(shown))) / 864e5);
   const rows = visits[back]?.[$('#officeVisitsSel3').value] || [];
