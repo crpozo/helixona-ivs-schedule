@@ -410,6 +410,8 @@ test('treatment log: step by step, a patient is opened from the list and each st
     // The steps can be reached in any order from the top; the last one reads everything back.
     await pill(6).click();
     assert.equal(await page.innerText('.step-head h3'), 'Review');
+    // The page put the focus on the step's title, for a screen reader: no frame is drawn around it.
+    assert.equal(await page.locator('.step-head h3').evaluate((h) => (h === document.activeElement ? getComputedStyle(h).outlineStyle : 'not focused')), 'none');
     const review = await page.innerText('.review');
     assert.match(review, /4 boxes are still empty/);
     assert.match(review, /Blood pressure\s+118\/72[^]*Started by\s+Not filled in[^]*Pushes given\s+Methylcobalamin, Pyridoxine, Leucovorin, Thiamine[^]*Piggybacks given\s+Magnesium Sulfate, Levocarnitine · as in the recipe[^]*Pull time\s+Not filled in/);

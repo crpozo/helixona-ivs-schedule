@@ -615,6 +615,20 @@ test('treatment log: "Send to eCW" checks the row, starts the robot once and sho
   const asked = (await store.get('log', 's4')).ecwNote;
   assert.deepEqual([noteState(asked).kind, noteState(asked, Date.now() + 21 * 60e3).canSend], ['busy', true]);
   assert.match(noteState(asked, Date.now() + 21 * 60e3).text, /did not answer\. Look at the note in eCW/);
+
+  // The clinic's word opens it to every patient, and takes it back: the record `meta/ecwNote`.
+  assert.equal((await send('s2')).status, 403);
+  await store.put('meta', { id: 'ecwNote', realPatients: true });
+  try {
+    assert.match((await rowsOf()).s2, /<button type="button" class="primary send" data-send aria-label="Send to eCW: the note of Real, Rita">/);
+    setRobotForTests(async (payload) => { started.push(payload); });
+    assert.equal((await send('s2')).status, 200);
+    assert.deepEqual(await robot(write), { ok: true });
+    assert.deepEqual(writes.at(-1), ['Real, Rita', 'Mito Boost', 1, true]); // the robot is told it may
+    await store.put('meta', { id: 'ecwNote', realPatients: false });
+    assert.doesNotMatch((await rowsOf()).s2, /data-send/);
+    assert.equal((await send('s2')).status, 403);
+  } finally { await store.remove('meta', 'ecwNote'); }
 });
 
 test('prescriptions page: a titrate is one row, and a prescription that was renewed says so instead of "Expired"', async () => {

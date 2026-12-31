@@ -364,8 +364,10 @@ addresses or anything it reads.
 
 The one thing that writes into eCW is “Send to eCW” on a Treatment Log row (Note details). It fills the
 visit's IV infusion form, assessments and vitals from what the nurse recorded, reads the note back, and
-leaves it unlocked for the nurse to review and lock. It is built for Mito Boost and offered only for eCW's
-test charts (“Test, …”) until the clinic approves real patients. If anything the note needs is missing or
+leaves it unlocked for the nurse to review and lock. It is built for Mito Boost and Cellular Boost; for any
+other IV the button answers that its note is written in eCW by hand. It was offered only for eCW's test charts
+(“Test, …”) until the clinic asked for every patient, on 2026-12-31 (`meta/ecwNote.realPatients` in the table;
+without that record, or with it set to false, only test charts again). If anything the note needs is missing or
 does not fit the eCW form, nothing is written and the row says why. See `docs/ecw-iv-note.md`.
 
 To load patients who are not on today's schedule, run the job for earlier days: payload

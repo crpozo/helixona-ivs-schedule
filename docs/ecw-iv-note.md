@@ -13,6 +13,14 @@ read it back. It never locks. `MVC/MVC` and `AVC/ANC` are filled by the same lab
 Before real patients: the diagnoses of the prescriptions already on file must be read from their stored
 PDFs (new reads keep them), and the prescription form below must be read by the morning sync.
 
+**2026-12-31:** the clinic asked for “Send to eCW” on every patient, and `realPatients` was set to true. What
+stood between a real chart and the robot then: the nurse confirms each send in the page; the visit must be the
+only one like it on the eCW schedule; the chart and the visit that open must carry the same name, date and time
+(else nothing is typed); a prescription without diagnoses on file, or an IV other than Mito Boost or Cellular
+Boost, is refused with the reason; the note is read back and never locked. Not yet seen on a real chart when it
+was turned on: the first sends are to be read in eCW with care. To go back to test charts only, set
+`realPatients` to false in that record.
+
 ## How it is asked for
 
 "Send to eCW" on a row's Note details -> the site checks the row (`buildNote`) and says what is missing ->

@@ -285,6 +285,8 @@ table.log tbody.away td{background:var(--card2);color:var(--muted)}table.log tbo
 .vaway{margin-top:6px;padding-top:14px;border-top:1px solid var(--line)}.vaway .gone{padding:5px 0;font-size:14.5px}
 /* One patient alone, one step on screen. The boxes are the sheet's own row, laid out as a form. */
 .off-step{display:none!important}
+/* Where the page itself moves the focus (a step's title, the card gone back to), no frame is drawn: a frame is for where a person put it. */
+.step-head h3:focus,.quiet:focus,.quiet:focus-visible{outline:none!important}
 .logwrap.one{max-height:none;overflow:visible;border-radius:12px}
 .one-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 18px;border-bottom:1px solid var(--line);background:var(--head);border-radius:12px 12px 0 0}
 .one-bar .whom{flex:1;min-width:240px;display:flex;gap:2px 14px;align-items:baseline;flex-wrap:wrap;font-size:14px}.one-bar .whom strong{font-family:var(--heading);font-size:24px;font-weight:400;color:var(--strong)}
@@ -921,7 +923,7 @@ function startLog() {
       ask.appendChild(button2('Yes, send it', function () { ask.remove(); button.hidden = false; button.sure = true; send(button); }, 'primary'));
       ask.appendChild(button2('Not yet', function () { ask.remove(); button.hidden = false; button.focus(); }));
       button.hidden = true; button.parentNode.insertBefore(ask, button.nextSibling);
-      return ask.querySelector('button').focus();
+      return quiet(ask.querySelector('button'));
     }
     button.sure = false;
     button.disabled = true; tr.sending = true;
@@ -943,6 +945,12 @@ function startLog() {
     b.type = 'button'; b.disabled = !act;
     if (act) b.addEventListener('click', act);
     return b;
+  }
+  // The focus is put somewhere by the page: no frame around it, until the keyboard is used or it moves on.
+  function quiet(x) {
+    function off() { x.classList.remove('quiet'); x.removeEventListener('blur', off); document.removeEventListener('keydown', off, true); }
+    x.classList.add('quiet'); x.focus();
+    x.addEventListener('blur', off); document.addEventListener('keydown', off, true);
   }
   function dataRows() { return Array.prototype.slice.call(table.querySelectorAll('tr[data-row]')); }
   function rowById(id) { return dataRows().filter(function (tr) { return tr.getAttribute('data-row') === id; })[0]; }
@@ -1011,8 +1019,8 @@ function startLog() {
     var was = leaveOne();
     if (!was) return;
     var card = !main.classList.contains('v-sheet') && cardOf(was);
-    if (card) { card.scrollIntoView({ block: 'center' }); card.focus(); }
-    else { was.scrollIntoView({ block: 'center' }); was.querySelector('[data-open]').focus(); }
+    if (card) { card.scrollIntoView({ block: 'center' }); quiet(card); }
+    else { was.scrollIntoView({ block: 'center' }); quiet(was.querySelector('[data-open]')); }
   }
   // The pills at the top: which step is on screen and how far each one is.
   function paintSteps() {
