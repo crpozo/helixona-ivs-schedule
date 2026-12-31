@@ -4,7 +4,7 @@ import {
 } from '../shared/logic.mjs';
 
 import { ASK, LOG_FIELDS, LOG_STEPS, NONE, UNIT, listOf, stepOf, stepStates, usualGiven, validIvs } from '../shared/log.mjs';
-import { mayWrite, noteState } from '../shared/ecw-note.mjs';
+import { cannotSend, mayWrite, noteState } from '../shared/ecw-note.mjs';
 
 export const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -71,20 +71,21 @@ export function layout({ title, active, user, lastSync, body, version = '' }) {
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="stylesheet" href="/app.css?v=35"></head>
+<link rel="stylesheet" href="/app.css?v=36"></head>
 <body>
 <svg class="sprite" aria-hidden="true"><symbol id="pdf-file" viewBox="0 0 24 28"><path d="M4.5 1.5h10l6 6v18a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1v-23a1 1 0 0 1 1-1z" fill="#fff" stroke="#8d8570"/><path d="M14.5 1.5v6h6" fill="none" stroke="#8d8570"/><rect x="0" y="13" width="19" height="10" rx="2" fill="#b3261e"/><text x="9.5" y="20.6" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="700" fill="#fff">PDF</text></symbol><symbol id="open-new" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 9.5v3a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1h3"/><path d="M9.5 2.5h4v4"/><path d="M13.5 2.5 7.5 8.5"/></symbol></svg>
 <div class="masthead"><header class="top">
   <a class="logo" href="/day"><img src="/brand/helixona-logo.png" alt="Helixona"><span>IV Schedule</span></a>
-  <nav>${nav('/day', 'day', 'Daily schedule')}${nav('/log', 'log', 'Treatment log')}${nav('/', 'rx', 'Prescriptions')}${nav('/gaps', 'gaps', 'Visits without Rx')}</nav>
-  ${user ? `<div class="who">${esc(user.email)} · <a href="/logout">Sign out</a></div>` : ''}
+  <button type="button" class="menu-btn" aria-label="Menu" aria-expanded="false" aria-controls="site-menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <div class="menu" id="site-menu"><nav>${nav('/day', 'day', 'Daily schedule')}${nav('/log', 'log', 'Treatment log')}${nav('/', 'rx', 'Prescriptions')}${nav('/gaps', 'gaps', 'Visits without Rx')}</nav>
+  ${user ? `<div class="who">${esc(user.email)} · <a href="/logout">Sign out</a></div>` : ''}</div>
 </header></div>
 <main>
 ${lastSync && !lastSync.ok ? `<div class="note warn no-print">${syncLine(lastSync)} Records shown are from earlier syncs or were entered by hand.</div>` : ''}
 ${body}
 <footer>${!lastSync || lastSync.ok ? syncLine(lastSync) : ''}</footer>
 </main>
-<script src="/app.js?v=29"></script>
+<script src="/app.js?v=30"></script>
 </body></html>`;
 }
 
@@ -552,9 +553,14 @@ function logCell(row, f, first, staff) {
 
 const PANEL_CLASS = { IV: 'g-iv', Oxygen: 'g-vit', 'Mast cell IV': 'g-glut' };
 
-/** Where sending a row's note to eCW stands: its wording, and whether it can be sent (again). */
-export function noteSection(log) {
+/**
+ * Where sending a row's note to eCW stands: its wording, and whether it can be sent (again). With the visit's IV
+ * (`ivName`), a note that cannot be sent from here says so from the start, and no button is offered for it.
+ */
+export function noteSection(log, ivName) {
   const s = noteState(log?.ecwNote);
+  const why = s.kind === 'none' && ivName !== undefined ? cannotSend(ivName) : '';
+  if (why) return { canSend: false, busy: false, html: `<span class="reason cannot">${esc(why)}</span>` };
   return { canSend: s.canSend, busy: s.kind === 'busy', html: `<span class="${['failed', 'check'].includes(s.kind) ? 'reason red' : s.kind === 'sent' ? 'ecw-sent' : 'muted'}">${esc(s.text)}</span>` };
 }
 
@@ -565,7 +571,7 @@ const SEND_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
  */
 function sendCell(row, sendable) {
   if (!sendable) return `<td class="f-ecw no-print" data-phase="${LOG_STEPS.length}"></td>`;
-  const note = noteSection(row.log);
+  const note = noteSection(row.log, row.log?.visitType || row.ivName || '');
   return `<td class="f-ecw ecw no-print" data-label="eCW note" data-phase="${LOG_STEPS.length}" data-ecw><span class="ecw-badge" aria-hidden="true">eCW</span><div class="ecw-state" role="status">${note.html}</div>
 <button type="button" class="ecw-go send" data-send${note.canSend ? '' : ' hidden'} aria-label="${esc(`Send to eCW: the note of ${row.patientName}`)}">${SEND_ICON}Send to eCW</button><ul class="ecw-problems reason red" hidden></ul></td>`;
 }

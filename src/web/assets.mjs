@@ -22,10 +22,11 @@ td.num,td.exp,.time,.lights,table.log td.n{font-variant-numeric:tabular-nums}
 a{color:var(--brand);text-underline-offset:3px}
 a:hover{color:var(--brand-hi)}
 :focus-visible{outline:2px solid var(--brand);outline-offset:2px}
-/* The bar with the three pages stays at the top while the page scrolls (not on small screens, where it would take a third of the height). */
+/* The site's black bar stays at the top while the page scrolls, on every screen (a very low window aside). On a narrow
+   screen it is one line: the pages and the account are behind a menu button. */
 .masthead{position:sticky;top:0;z-index:65}
 html{scroll-padding-top:84px}
-@media (max-width:760px),(max-height:520px){.masthead{position:static}html{scroll-padding-top:0}}
+@media (max-height:520px){.masthead{position:static}html{scroll-padding-top:0}}
 @media print{.masthead{position:static}}
 header.top{-webkit-font-smoothing:antialiased;--brand:#d6b981;--brand-hi:#e6cc98;--muted:#a9a394;--line-gold:rgba(214,185,129,.35);background:#000;border-bottom:1px solid var(--line-gold);display:flex;gap:12px 32px;align-items:center;padding:14px 28px;flex-wrap:wrap}
 header.top .logo{display:flex;align-items:center;gap:16px;text-decoration:none}
@@ -36,6 +37,7 @@ header.top nav a{color:var(--muted);text-decoration:none;font-size:12.5px;font-w
 header.top nav a:hover{color:var(--brand-hi)}
 header.top nav a.on{color:var(--brand);border-color:var(--brand)}
 header.top .who{font-size:13.5px;color:var(--muted)}
+header.top .menu{display:contents}header.top .menu-btn{display:none}
 /* Every page has the same width and the same margins. */
 main{max-width:1760px;margin:0 auto;padding:28px 28px 60px}
 h2{font-family:var(--heading);font-weight:400;font-size:32px;line-height:1.2;letter-spacing:-.005em;color:var(--strong);margin:0}
@@ -218,11 +220,18 @@ th button.sort::after{content:"↕";opacity:.45;margin-left:5px;letter-spacing:0
 th[aria-sort=ascending] button.sort::after{content:"▲";opacity:1}
 th[aria-sort=descending] button.sort::after{content:"▼";opacity:1}
 @media screen and (max-width:860px){
- header.top{gap:6px 24px}
- header.top .logo img{height:28px}
- header.top nav{flex-basis:100%;order:3;flex-wrap:wrap;gap:0 18px}
- header.top nav a{letter-spacing:.06em}
- header.top nav a{padding:10px 0}
+ html{scroll-padding-top:64px}
+ header.top{gap:6px 16px;position:relative;flex-wrap:nowrap}
+ header.top .logo{min-width:0;gap:12px}header.top .logo img{height:28px}header.top .logo span{padding-left:12px}
+ header.top .menu-btn,header.top .menu-btn:hover{display:inline-flex;align-items:center;justify-content:center;flex:none;margin-left:auto;width:44px;height:40px;min-height:0;padding:0;border:1px solid var(--line-gold);border-radius:6px;background:none;color:var(--brand)}
+ header.top .menu-btn svg{width:22px;height:22px}
+ header.top .menu-btn[aria-expanded=true]{background:rgba(214,185,129,.18)}
+ header.top .menu{display:none;position:absolute;top:100%;left:0;right:0;flex-direction:column;background:#000;border-top:1px solid var(--line-gold);border-bottom:1px solid var(--line-gold);padding:2px 16px 14px;box-shadow:0 16px 24px rgba(0,0,0,.28)}
+ header.top.open .menu{display:flex}
+ header.top nav{flex:none;flex-direction:column;gap:0}
+ header.top nav a,header.top nav a.on{padding:14px 2px;font-size:14px;letter-spacing:.06em;border-bottom:1px solid rgba(214,185,129,.2)}
+ header.top nav a.on{font-weight:600}
+ header.top .who{padding:13px 2px 0;font-size:14px;overflow-wrap:anywhere}
  .bar .grow{display:none}
  .filters>div{flex:1 1 45%}.filters .m-sort{display:block}.filters select,.filters input{width:100%}
  #filter{width:100%;font-size:16px;padding:11px 12px}
@@ -422,6 +431,7 @@ table.log.one tr.on>td.f-notes{grid-column:span 6}
 table.log.one tr.on>td:is(.f-pushCount,.f-piggyCount){grid-column:1/span 2}table.log.one tr.on>td:is(.f-pushes,.f-piggybacks){grid-column:span 10}
 table.log.one tr.on>td.f-ecw{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:12px 16px;border:1px solid var(--ecw-line);border-radius:8px;background:var(--ecw-bg)!important}table.log.one tr.on>td.f-ecw:empty{display:none}
 table.log.one tr.on>td.f-ecw .ecw-badge{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;background:var(--ecw);color:#fff;font-size:14px;font-weight:600;flex:none}
+table.log .ecw-state .cannot{color:var(--ink)}
 table.log.one tr.on>td.f-ecw .ecw-state{flex:1 1 200px}table.log.one tr.on>td.f-ecw .ecw-state .muted{color:var(--ecw-hi);font-weight:600}
 /* While the note is still to send, what sending does is said beside the button. */
 table.log.one tr.on>td.f-ecw:has(>.send:not([hidden])) .ecw-state:has(>.muted)::after{content:"“Send to eCW” writes this visit’s note into the patient’s chart in eCW.";display:block;font-size:14px;color:var(--muted)}
@@ -681,6 +691,16 @@ document.addEventListener('submit', function (e) {
   var msg = e.target.getAttribute('data-confirm');
   if (msg && !window.confirm(msg)) e.preventDefault();
 });
+// ---- on a narrow screen the site's pages and the account are behind a menu button in the black bar ----
+(function () {
+  var top = document.querySelector('header.top'), b = top && top.querySelector('.menu-btn');
+  if (!b) return;
+  function set(open) { top.classList.toggle('open', open); b.setAttribute('aria-expanded', String(open)); }
+  b.addEventListener('click', function () { set(!top.classList.contains('open')); });
+  document.addEventListener('click', function (e) { if (!top.contains(e.target)) set(false); });
+  // Escape closes the menu, and nothing else while it is open.
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && top.classList.contains('open')) { e.stopPropagation(); set(false); b.focus(); } }, true);
+})();
 // ---- a newer version of the site was published while this page was open: say so, with a button that loads it ----
 (function () {
   var mine = document.documentElement.getAttribute('data-version'), told = false;
@@ -1464,7 +1484,7 @@ function startLog() {
     });
     ui.iv.textContent = tr.querySelector('[data-log=visitType]').value;
     // At the review, sending to eCW is the one marked action while the note is still to send; leaving says what it does.
-    var toSend = oneAt === REVIEW && !!tr.querySelector('[data-ecw]') && !sent;
+    var go = tr.querySelector('[data-send]'), toSend = oneAt === REVIEW && !!go && (!go.hidden || !!tr.querySelector('.ecw-ask')) && !sent;
     if (oneAt === REVIEW) ui.next.textContent = toSend ? 'Close without sending' : 'Done · all patients ›';
     ui.next.classList.toggle('primary', !toSend);
     // Left as it is, "how many" is the number chosen beside it: the list says so.

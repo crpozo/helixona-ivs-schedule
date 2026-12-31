@@ -298,7 +298,7 @@ export async function handle(event) {
     const date = isIsoDate(query.date) ? query.date : today;
     const [appts, logs, prescriptions] = await Promise.all([list('appt'), store.list('log'), listRx()]);
     const rows = logRows(date, appts, logs);
-    return json({ rows: Object.fromEntries(rows.map((r) => [r.id, { ...Object.fromEntries(LOG_FIELDS.map((f) => [f.key, r.log[f.key] ?? ''])), light: views.validIv(r, prescriptions), note: views.noteSection(r.log) }])) });
+    return json({ rows: Object.fromEntries(rows.map((r) => [r.id, { ...Object.fromEntries(LOG_FIELDS.map((f) => [f.key, r.log[f.key] ?? ''])), light: views.validIv(r, prescriptions), note: views.noteSection(r.log, r.log?.visitType || r.ivName || '') }])) });
   }
   if (method === 'POST' && path === '/log/save') {
     const { id, field, value: raw } = parseForm(event);

@@ -559,6 +559,12 @@ test('treatment log: "Send to eCW" checks the row, starts the robot once and sho
   new Function((await req('GET', '/app.js')).body); // the page's script must at least parse, or no box saves
   assert.doesNotMatch(rita, /data-send/);
   assert.match(rita, /<td class="f-ecw no-print"[^>]*><\/td><\/tr>/); // her row keeps the column, empty
+  // A visit whose IV has no eCW form here yet says so from the start, and has no button to press.
+  await store.put('appt', { id: 's5', date, column: 2, time: '09:00', patientName: 'Test, Flo', ivName: 'Flow 25', status: 'scheduled' });
+  assert.match((await rowsOf()).s5, /<span class="reason cannot">Only Mito Boost, Cell Boost can be sent to eCW for now\. Write this Flow 25 note in eCW by hand\.<\/span><\/div>\n<button type="button" class="ecw-go send" data-send hidden /);
+  assert.deepEqual([(await note('s5')).canSend, /Write this Flow 25 note in eCW by hand/.test((await note('s5')).html)], [false, true]);
+  assert.equal((await send('s5')).status, 400); // and the site refuses, were it asked all the same
+  await store.remove('appt', 's5');
   // A day on which no note can be sent has no such column at all.
   await store.put('appt', { id: 'r9', date: '2031-07-09', column: 1, time: '08:00', patientName: 'Real, Rita', ivName: 'Mito Boost', status: 'scheduled' });
   assert.doesNotMatch((await req('GET', '/log?date=2031-07-09')).body, /f-ecw|g-ecw/);

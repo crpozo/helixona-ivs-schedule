@@ -63,6 +63,12 @@ same way. The browser's own time box keeps the value (`HH:MM`) out of sight, sin
 is set to (`readTime` and `easyTime` in `src/web/assets.mjs`). Appointment times, which come from eCW, are still
 written as eCW writes them (“2:30 PM”).
 
+**On a narrow screen** the site's black bar is one line, and stays at the top like everywhere else: the pages and
+the account are behind a menu button.
+
+**A note that cannot be sent** (an IV whose eCW form is not known here yet, or a cash visit) says so from the
+start, in the row and at the review, and has no “Send to eCW” button (`cannotSend` in `src/shared/ecw-note.mjs`).
+
 **The review's two buttons.** “Send to eCW” has eCW's blue, like no other button of the site, and says beside it
 what it does (it writes the visit's note into the chart). While a note is still to send, the button that leaves the
 patient is a plain one that reads “Close without sending”; otherwise it is “Done · all patients”.

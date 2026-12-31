@@ -734,14 +734,22 @@ test('a page left open says when a newer version was published, and a day from a
     await page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); document.dispatchEvent(new Event('visibilitychange')); });
     await page.waitForTimeout(300);
     assert.equal(await page.locator('.update').count(), 1); // said once
-    // The bar of pages stays in view while the page scrolls, with the notice above it. Not on a small screen.
+    // The site's black bar stays in view while the page scrolls, with the notice above it: on a small screen too.
     await page.setViewportSize({ width: 1280, height: 800 });
     const tops = () => page.evaluate(() => { const u = document.querySelector('.update').getBoundingClientRect(), h = document.querySelector('header.top').getBoundingClientRect(); return [Math.round(u.top), Math.round(h.top - u.bottom)]; });
     await page.evaluate(() => { document.body.style.minHeight = '3000px'; window.scrollTo(0, 900); });
     assert.deepEqual(await tops(), [0, 0]);
+    assert.deepEqual([await page.isVisible('header.top .menu-btn'), await page.isVisible('header.top nav')], [false, true]);
     await page.setViewportSize({ width: 600, height: 800 });
     await page.evaluate(() => window.scrollTo(0, 900));
-    assert.ok((await tops())[0] < 0);
+    assert.deepEqual(await tops(), [0, 0]);
+    // There the bar is one line: the pages and the account are behind a menu button.
+    assert.deepEqual([await page.isVisible('header.top .menu-btn'), await page.isVisible('header.top nav')], [true, false]);
+    assert.ok(await page.locator('header.top').evaluate((h) => h.getBoundingClientRect().height) < 70);
+    await page.click('header.top .menu-btn');
+    assert.deepEqual([await page.locator('header.top nav a:visible').count(), await page.isVisible('header.top .who'), await page.getAttribute('header.top .menu-btn', 'aria-expanded')], [4, true, 'true']);
+    await page.keyboard.press('Escape');
+    assert.deepEqual([await page.isVisible('header.top nav'), await page.getAttribute('header.top .menu-btn', 'aria-expanded')], [false, 'false']);
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.unroute('**/version');
     await Promise.all([page.waitForNavigation(), page.click('.update button')]);

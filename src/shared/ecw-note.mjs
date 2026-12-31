@@ -79,6 +79,16 @@ export const isTestChart = (patientName) => /^test\s*,/i.test(String(patientName
 export const mayWrite = (patientName, { realPatients = false } = {}) => realPatients === true || isTestChart(patientName);
 
 /**
+ * Why this IV's note cannot be sent from here, whatever is filled in ('' when it can): the eCW form is known for
+ * the IVs of `RECIPES` only. The page says so before anything is asked for; `buildNote` says it again if asked.
+ */
+export function cannotSend(ivName) {
+  const name = String(ivName ?? '').trim();
+  if (/^cash\b/i.test(name)) return 'Cash visits use other eCW forms. They cannot be sent yet.';
+  return RECIPES[canonIv(name)] ? '' : `Only ${Object.keys(RECIPES).join(', ')} can be sent to eCW for now. Write this ${name ? `${name} ` : ''}note in eCW by hand.`;
+}
+
+/**
  * The note for one row of the Treatment Log: { problems, plan }. `appt` is the visit with the IV
  * chosen in the log; `log` what was typed. Times are HH:MM on the visit's date.
  */
@@ -90,8 +100,7 @@ export function buildNote({ appt, log = {}, prescriptions = [] }) {
 
   const iv = canonIv(appt.ivName);
   const recipe = RECIPES[iv];
-  if (/^cash\b/i.test(appt.ivName)) problems.push('Cash visits use other eCW forms. They cannot be sent yet.');
-  else if (!recipe) problems.push(`Only ${Object.keys(RECIPES).join(', ')} can be sent to eCW for now. Write this ${appt.ivName} note in eCW by hand.`);
+  if (cannotSend(appt.ivName)) problems.push(cannotSend(appt.ivName));
 
   // The prescription: the note says the IV was given under it, and its diagnoses go in the note.
   const light = trafficLight(appt, prescriptions);
