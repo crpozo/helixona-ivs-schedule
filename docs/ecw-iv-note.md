@@ -70,6 +70,14 @@ the list on screen was then not that day's, so a visit of weeks ago was said not
 The list is looked at up to three times before that is said. The log has `visit:list:a:b:c:d` for each look: how many
 visits the list has, how many of this patient, how many at this time, how many of this IV.
 
+## A question the robot does not know
+
+While saving, eCW may ask something besides the three things the robot knows (below). It is never answered: the robot
+stops, the row says "check", and the reason names what the question looked like, its heading and the words on its
+buttons (eCW's own), never what it said. First met on 2026-12-31, on a real visit of four weeks before: the form was
+filled, and on closing it eCW asked something that the test charts never asked. Which question it was is still to be
+learned (a visit that old may already have been billed).
+
 ## Steps
 
 1. Office Visits -> the row -> `.spanName` in the patient cell opens the progress note

@@ -161,7 +161,8 @@ test('note writer: a box that does not take its value, or a question it does not
   });
   await withEcw(async (page, write) => {
     await page.evaluate(() => { window.oddQuestion = true; });
-    await stops(write(planFor('Test, Pat,(Patty Demo...)', '08:00')), /asked something the robot does not know/, true);
+    // What it looked like is said (its heading and its buttons, eCW's own words), never what it says: that can name the patient.
+    await stops(write(planFor('Test, Pat,(Patty Demo...)', '08:00')), /asked something the robot does not know while saving \(“Encounter in use” with “Retry”, “Cancel”\)\. Open the note in eCW/, true);
     assert.deepEqual((await state(page)).saves, []);
   });
   // A code eCW knows under several names, none of them the prescription's: the form is in, the rest is left to a person.

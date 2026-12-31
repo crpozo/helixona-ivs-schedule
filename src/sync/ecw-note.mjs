@@ -261,8 +261,27 @@ export function orderingProvider(prescriber, options) {
   return /\b(F?NP|PA|PA-C|FNP-C|DNP)\b/.test(String(prescriber || '')) ? options.find((o) => /^NP\s*\/\s*PA$/i.test(o)) : undefined;
 }
 
+/**
+ * What a notice the robot does not know looks like from outside: its heading and the words on its buttons, which are
+ * eCW's own. Never what it says (that can name the patient): a heading with a comma, a digit or a word of the
+ * patient's name is left out too.
+ */
+async function noticeShape(page, patientName) {
+  const { title, buttons } = await page.evaluate(() => {
+    const top = [...document.querySelectorAll('.bootstrap-dialog,.bootbox,.modal.in:not(#pn)')].filter((e) => e.getBoundingClientRect().width > 0 && e.innerText.trim()).at(-1);
+    const clean = (s) => String(s || '').trim().replace(/\s+/g, ' ');
+    return {
+      title: clean(top?.querySelector('.bootstrap-dialog-title, .modal-title, .modal-header h4, .modal-header h3')?.innerText).slice(0, 60),
+      buttons: top ? [...top.querySelectorAll('button')].filter((b) => b.getBoundingClientRect().width > 0).map((b) => clean(b.innerText).slice(0, 20)).filter((t) => /^[A-Za-z' ]+$/.test(t)).slice(0, 5) : [],
+    };
+  });
+  const hers = (String(patientName || '').toLowerCase().match(/\p{L}{3,}/gu) ?? []);
+  const safe = title && !/[,\d]/.test(title) && !hers.some((w) => title.toLowerCase().includes(w));
+  return `${safe ? `“${title}”` : 'a window'}${buttons.length ? ` with ${buttons.map((b) => `“${b}”`).join(', ')}` : ''}`;
+}
+
 /** Closing the form saves it. eCW then asks up to three things; anything else stops the robot. */
-async function saveForm(page, at) {
+async function saveForm(page, at, plan) {
   at('form:save');
   let closes = 0;
   for (let step = 0; step < 9; step++) {
@@ -276,7 +295,12 @@ async function saveForm(page, at) {
       await wait(page, 4000);
       continue;
     }
-    if (top) throw new NoteStop('eCW asked something the robot does not know while saving. Open the note in eCW and check it.', { saved: closes > 0 });
+    if (top) {
+      // It is never answered. What it looked like is said, so that a person can tell which question it was.
+      const shape = await noticeShape(page, plan?.patientName).catch(() => 'a window');
+      at(`asked:${shape}`);
+      throw new NoteStop(`eCW asked something the robot does not know while saving (${shape}). Open the note in eCW and check it.`, { saved: closes > 0 });
+    }
     if (!(await page.locator(WIN).isVisible())) return;
     if (closes++ >= 2) throw new NoteStop('The eCW form would not close. Open the note in eCW and check it.', { saved: true });
     await page.locator(CLOSE).first().click();
@@ -467,7 +491,7 @@ export async function writeIvNote(page, today, plan, { realPatients = false, at 
     // A trial fills and checks the form, then leaves without closing it: eCW keeps nothing.
     if (dryRun) return { form, ticks, dryRun: true };
     saved = true; // from here on the form may be in eCW
-    await saveForm(page, at);
+    await saveForm(page, at, plan);
     await addAssessments(page, plan, at);
     await addVitals(page, plan, at);
     return { form, cptCodes: await readBack(page, plan, form, at) };
