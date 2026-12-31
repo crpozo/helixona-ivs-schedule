@@ -78,6 +78,13 @@ buttons (eCW's own), never what it said. First met on 2026-12-31, on a real visi
 filled, and on closing it eCW asked something that the test charts never asked. Which question it was is still to be
 learned (a visit that old may already have been billed).
 
+## Looking at a note again
+
+A row whose sending stopped part-way says "check": part of the note may be in eCW. `{ "check": { "id": "<the visit>" } }`
+to the sync function has the robot open that note and read it, pressing nothing in it (`readVisitNote`). With no IV
+form in the note, nothing was saved: the row goes back to "not sent" and can be sent again. With the form there, the
+row says what the note does not have yet (by kind: the vitals, the assessments...), to be finished in eCW by hand.
+
 ## Steps
 
 1. Office Visits -> the row -> `.spanName` in the patient cell opens the progress note

@@ -477,6 +477,22 @@ export async function lookAtForm(page, today, visit, { form = 'IV Infusion - OVC
 }
 
 /**
+ * Read only: how a visit's note stands in eCW against what was to be written. It opens the note and reads it, and
+ * presses nothing in it. For a row whose sending stopped part-way ("check"): is the IV form there, and what of the
+ * plan does the note not say yet? Returns { hasForm, form, missing, cptCodes }; `missing` names kinds of thing
+ * (as `checkNote` does), never what the note says.
+ */
+export async function readVisitNote(page, today, plan, { realPatients = false, at = () => {}, waits = 1 } = {}) {
+  pause = waits;
+  if (!mayWrite(plan.patientName, { realPatients })) throw new NoteStop('Notes are sent only for eCW test patients for now.');
+  at('visit');
+  const { form, hasForm } = await openVisit(page, today, plan, { realPatients, look: true, at });
+  at('read-back');
+  const { missing, cptCodes } = checkNote(await page.locator('#pnController').first().innerText(), plan, form || 'IV Infusion - ');
+  return { hasForm, form, missing, cptCodes };
+}
+
+/**
  * Writes the note for `plan` into the visit's progress note and leaves it unlocked.
  * Returns { form, cptCodes }. Throws NoteStop with the reason when it stops.
  */

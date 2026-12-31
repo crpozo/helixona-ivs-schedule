@@ -614,6 +614,18 @@ test('treatment log: "Send to eCW" checks the row, starts the robot once and sho
   assert.deepEqual(await robot(stop('The IV form is saved: add the vitals in eCW by hand.', true)), { ok: false, saved: true });
   assert.match((await note('s3')).html, /class="reason red">The IV form is saved: add the vitals in eCW by hand\./);
   assert.equal((await send('s3')).status, 409);
+  // The robot can look at such a note again, reading only, and the row then says how it stands.
+  const { runCheck } = await import('../src/sync/index.mjs');
+  const looked = (seen, id = 's3') => runCheck({ id }, { store, credentials: {}, today: date, read: async ({ plan }) => { assert.equal(plan.primary, 'Mito Boost'); return seen; } });
+  assert.deepEqual(await looked({ hasForm: true, form: 'IV Infusion - OVC/ONVC', missing: ['vitals', 'assessment', 'assessment'], cptCodes: 9 }), { ok: true, hasForm: true, missing: ['vitals', 'assessment', 'assessment'], cptCodes: 9 });
+  assert.match((await note('s3')).html, /class="reason red">The IV form is in the note in eCW\. The note does not have yet: the vitals, the assessments\. Finish it in eCW by hand\./);
+  assert.equal((await send('s3')).status, 409); // still not sent again: part of it is there
+  // With no IV form in the note, nothing was saved after all: the row can be sent again.
+  assert.equal((await looked({ hasForm: false, form: 'IV Infusion - OVC/ONVC', missing: ['form'], cptCodes: 0 })).hasForm, false);
+  assert.match((await note('s3')).html, /NOT sent\. eCW was looked at again: the IV form is not in the note, so nothing was saved\./);
+  assert.equal((await note('s3')).canSend, true);
+  assert.deepEqual(await looked({ hasForm: true, missing: [] }), { ok: false, skipped: true }); // only a row that waits to be checked
+  assert.deepEqual(await looked({ hasForm: true, missing: [] }, 's1'), { ok: false, skipped: true });
   // What a broken step says is never shown; the row changed since it was asked for is checked again.
   await visit('s4', 'Test, Tom');
   await send('s4');

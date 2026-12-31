@@ -85,6 +85,28 @@ export async function lookEcwForm({ credentials, today, visit, form, at, screens
   }
 }
 
+/** Signs in and reads how one visit's note stands against its plan (`readVisitNote`). Changes nothing. */
+export async function readEcwNote({ credentials, today, plan, realPatients = false, at, screens = defaultScreens, read, launch }) {
+  if (!credentials?.url || !credentials?.username || !credentials?.password) {
+    throw new EcwNotConfiguredError('The eCW address and login have not been saved in the eCW secret yet.');
+  }
+  read ??= (await import('./ecw-note.mjs')).readVisitNote;
+  launch ??= (await import('./browser.mjs')).launchBrowser;
+  const browser = await launch();
+  try {
+    const context = await browser.newContext({ timezoneId: 'America/Los_Angeles', locale: 'en-US', viewport: { width: 1640, height: 1080 } });
+    context.setDefaultTimeout(30_000);
+    const page = await context.newPage();
+    page.on('dialog', (d) => (d.type() === 'beforeunload' ? d.accept() : d.dismiss()).catch(() => {}));
+    await screens.login(page, credentials);
+    return await read(page, today, plan, { realPatients, at });
+  } catch (err) {
+    throw scrubbed(err);
+  } finally {
+    await browser.close();
+  }
+}
+
 /**
  * Signs in and writes one visit's IV infusion note (src/sync/ecw-note.mjs): the only call here
  * that changes anything in eCW. Resolves to what was written. Rejects with a NoteStop, whose

@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { getStore } from '../shared/store.mjs';
 import { IV_COLUMNS, mergeSameOrders, norm, todayPT } from '../shared/logic.mjs';
 import { putNote } from '../shared/notes.mjs';
-import { fetchEcwData, lookEcwForm, writeEcwNote, EcwNotConfiguredError } from './ecw.mjs';
+import { fetchEcwData, lookEcwForm, readEcwNote, writeEcwNote, EcwNotConfiguredError } from './ecw.mjs';
 import { buildNote, isTestChart, mayWrite, useFormBook } from '../shared/ecw-note.mjs';
 import { useRecipeBook, withChosenIv } from '../shared/log.mjs';
 import { applySync } from './apply.mjs';
@@ -116,6 +116,39 @@ export async function runWrite({ id, token } = {}, { store, write = writeEcwNote
   }
 }
 
+// What a note that is in eCW does not say yet, in words for the nurse (from the kinds `checkNote` names).
+const KINDS = { vitals: 'the vitals', assessment: 'the assessments', cpt: 'the procedure codes', form: 'the IV form', treatment: 'the treatment', site: 'the IV site', start: 'the start time', stop: 'the stop time',
+  total: 'the total time', push: 'a push', 'push-time': 'a push time', 'push-count': 'the pushes', rocephin: 'Rocephin', extra: 'an add-on', 'extra-count': 'the add-ons', oxygen: 'oxygen', glutathione: 'glutathione',
+  material: 'a material', port: 'the port flush', nurse: 'who gave it' };
+
+/**
+ * For a row whose sending stopped part-way ("check"): the robot opens the note in eCW and reads it, changing nothing,
+ * and the row then says how it stands. With no IV form in the note, nothing was saved: the row goes back to "not
+ * sent" and can be sent again. With the form there, the row says what the note still lacks. Run by hand (`{ check: { id } }`).
+ */
+export async function runCheck({ id } = {}, { store, read = readEcwNote, credentials, today = todayPT(), now = () => new Date().toISOString() } = {}) {
+  store ??= await getStore();
+  const [appt, log, prescriptions, settings] = await Promise.all([id ? store.get('appt', id) : null, id ? store.get('log', id) : null, store.list('rx'), store.get('meta', 'ecwNote')]);
+  const was = log?.ecwNote;
+  if (!appt || was?.status !== 'check') return { ok: false, skipped: true };
+  const realPatients = settings?.realPatients === true;
+  if (!mayWrite(appt.patientName, { realPatients })) return { ok: false, skipped: true };
+  useRecipeBook((await store.get('meta', 'recipeGiven'))?.ivs);
+  useFormBook((await store.get('meta', 'ecwForms'))?.ivs);
+  const { plan } = buildNote({ appt: withChosenIv(appt, log), log, prescriptions: mergeSameOrders(prescriptions) });
+  try {
+    const seen = await read({ credentials: credentials ?? await loadCredentials(), today, plan, realPatients, at: (step) => console.log(JSON.stringify({ check: step })) });
+    const lacks = [...new Set(seen.missing.map((k) => KINDS[k] ?? k))];
+    const ecwNote = !seen.hasForm
+      ? { status: 'failed', by: was.by, askedAt: was.askedAt, at: now(), reason: 'eCW was looked at again: the IV form is not in the note, so nothing was saved.' }
+      : { ...was, at: now(), reason: lacks.length ? `The IV form is in the note in eCW. The note does not have yet: ${lacks.join(', ')}. Finish it in eCW by hand.` : 'The note is in eCW and reads as it should. Review it there and lock it.' };
+    await store.patch('log', id, { ecwNote });
+    return { ok: true, hasForm: seen.hasForm, missing: seen.missing, cptCodes: seen.cptCodes };
+  } catch (err) {
+    return { ok: false, reason: err?.safe ? err.message : 'The robot could not read the note.' };
+  }
+}
+
 /**
  * Diagnostic, run by hand: what one of eCW's IV infusion forms offers (its boxes and the choices of its lists), read on
  * the visit `id` of one of eCW's test charts. Nothing is changed in eCW. The result goes to the log, a few lines at a
@@ -146,6 +179,11 @@ export const handler = async (event = {}, context) => {
   if (event.write) {
     const out = await runWrite(event.write);
     console.log(JSON.stringify({ msg: 'note', ...out })); // the outcome only: the row holds the reason
+    return out;
+  }
+  if (event.check) {
+    const out = await runCheck(event.check);
+    console.log(JSON.stringify({ msg: 'check', ...out })); // kinds of thing only, never what the note says
     return out;
   }
   if (event.look) {

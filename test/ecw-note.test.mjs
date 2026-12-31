@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { buildNote, useFormBook } from '../src/shared/ecw-note.mjs';
 import { addDays, todayPT } from '../src/shared/logic.mjs';
-import { lookAtForm, writeIvNote, NoteStop } from '../src/sync/ecw-note.mjs';
+import { lookAtForm, readVisitNote, writeIvNote, NoteStop } from '../src/sync/ecw-note.mjs';
 
 let chromium;
 for (const from of [import.meta.url, '/opt/node-tools/']) {
@@ -264,4 +264,26 @@ test('note writer: the forms word a few things their own way, and the other trea
       assert.deepEqual((await state(page)).saves, []);
     });
   } finally { useFormBook(); }
+});
+
+test('note writer: a note can be read again against its plan, and reading changes nothing', { skip: !chromium }, async () => {
+  await withEcw(async (page, write) => {
+    const plan = planFor('Test, Pat,(Patty Demo...)', '08:00');
+    // Before anything is written: no IV form in the note.
+    const before = await readVisitNote(page, today, plan, { waits: 0.01 });
+    assert.deepEqual([before.hasForm, before.missing.includes('form'), (await state(page)).saves], [false, true, []]);
+    await page.reload();
+    await write(plan);
+    const saves = (await state(page)).saves.length;
+    await page.evaluate(() => { document.querySelector('#pnController').style.display = 'none'; }); // back to the schedule
+    // After: the form is there and the note says everything the plan does.
+    const after = await readVisitNote(page, today, plan, { waits: 0.01 });
+    assert.deepEqual([after.hasForm, after.form, after.missing], [true, 'IV Infusion - OVC/ONVC', []]);
+    assert.ok(after.cptCodes > 0);
+    assert.deepEqual([(await state(page)).saves.length, (await state(page)).forbidden], [saves, []]);
+  });
+  // Never a chart the robot may not write in.
+  await withEcw(async (page) => {
+    await stops(readVisitNote(page, today, planFor('Alpha, Ann', '13:00'), { waits: 0.01 }), /only for eCW test patients/, false);
+  });
 });
