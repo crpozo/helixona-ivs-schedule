@@ -306,7 +306,7 @@ export function matchRx(appt, prescriptions) {
 /**
  * IV visits that no prescription covered on their day: what staff otherwise look for date by date in eCW, to ask the
  * provider for a renewal that covers them. A visit is covered when a prescription for its IV (not one only asked for)
- * runs over its date, or is given as needed. Only the dates decide here: a prescription whose doses have all been
+ * runs over its date, or is given as needed. A cash visit needs none. Only the dates decide here: a prescription whose doses have all been
  * given since still covered the visits given under it.
  * One row per patient and IV: { patientName, ivName, visits: [{ id, date, time, given }] (oldest first),
  *   rx: the prescription that ran out before them (or starts after them), or null when there is none at all,
@@ -320,7 +320,7 @@ export function uncoveredVisits(appointments, prescriptions, { from, to }) {
   const over = (rx, date) => Boolean(rx.prescribedDate) && rx.prescribedDate <= date && (!rx.expDate || rx.expDate >= date);
   const rows = new Map();
   for (const a of appointments) {
-    if (!(a.date >= from && a.date <= to) || isNonInfusion(a.ivName)) continue;
+    if (!(a.date >= from && a.date <= to) || isNonInfusion(a.ivName) || isCashVisit(a.ivName)) continue;
     const mine = (ofPatient.get(norm(a.patientName)) ?? []).filter((rx) => [rx.ivName, ...(rx.names ?? [])].some((name) => sameIv(a.ivName, name)));
     const signed = mine.filter((rx) => !isRequested(rx));
     if (signed.some((rx) => isPrn(rx) || over(rx, a.date))) continue;
@@ -344,9 +344,16 @@ export function uncoveredVisits(appointments, prescriptions, { from, to }) {
 // (Lab Draw, Quest Draw, G6PD Draw, PortAcc, PortDeAcc, PRP Prep - only blood is drawn - ...)
 export const isNonInfusion = (name) => /\bdraw\b|port\s*(de|dec)?\s*-?\s*acc|\bprp\s*prep\b/i.test(String(name || ''));
 
+/**
+ * Visits paid in cash, as eCW names them ("CASH Mast", "CASH Rocephin"). They are IVs, but they are given without
+ * an IV prescription on file, so none is looked for and none is missed (the clinic's rule, 2026-12-30).
+ */
+export const isCashVisit = (name) => /^cash\b/i.test(String(name || '').trim());
+
 /** Everything the daily sheet needs to say about one appointment. */
 export function describeAppt(appt, prescriptions) {
   if (isNonInfusion(appt.ivName)) return { rx: null, status: 'n/a', warning: '', dose: '' };
+  if (isCashVisit(appt.ivName)) return { rx: null, status: 'cash', warning: '', dose: '' };
   // Once an IV has been counted against a prescription, keep showing that prescription.
   const rx = (appt.countedRxId && prescriptions.find((r) => r.id === appt.countedRxId)) || matchRx(appt, prescriptions);
   if (!rx) {
@@ -392,7 +399,7 @@ export function describeAppt(appt, prescriptions) {
 export function trafficLight(appt, prescriptions) {
   const d = describeAppt(appt, prescriptions);
   const light = (level, reason = '') => ({ ...d, level, reason });
-  if (d.status === 'n/a') return light('');
+  if (d.status === 'n/a' || d.status === 'cash') return light(''); // nothing to check: no light
   if (d.warning) return light('red', d.warning);
   if (appt.status === 'given') return light('green');
   const reasons = [];

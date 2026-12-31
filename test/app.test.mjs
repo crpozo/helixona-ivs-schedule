@@ -833,10 +833,16 @@ test('visits without a valid Rx: the IV visits no prescription covered, with wha
   await visit('g4', -5, 'EBOO Boost');                          // ended, and its renewal is asked for in eCW
   await visit('g5', -3, 'Cell Boost');                          // nothing on file for it
   await visit('g6', -35, 'EBOO Boost');                         // after it ended too, and more than 30 days ago
+  await visit('g7', -2, 'CASH Rocephin');                       // paid in cash: needs no prescription, so it is never listed
 
   const rows = async (days = '') => Object.fromEntries((await req('GET', `/gaps${days}`)).body.split('<tr data-search="').slice(1).filter((r) => r.startsWith('gail gap')).map((r) => [/<span class="name">([^<]+)</.exec(r)[1], r]));
   let all = await rows();
   assert.deepEqual(Object.keys(all), ['Mito Boost', 'Cellular Boost', 'Eboo Boost']); // the latest uncovered visit first, each IV by the name the clinic writes
+  // The cash visit is on its day's sheet and on the log, saying why it has no light.
+  const card = (await req('GET', `/day?date=${day(-2)}`)).body.split('<div class="appt').find((c) => c.includes('Gail Gap'));
+  assert.match(card, /CASH Rocephin <span class="muted small">· cash visit: no prescription needed<\/span>/);
+  assert.doesNotMatch(card.slice(0, card.indexOf('>')), /is-(red|yellow|green)/); // no light at all
+  assert.match((await req('GET', `/log?date=${day(-2)}`)).body, /<td class="valid" data-label="Valid IV\?"><span class="muted" title="[^"]+">Cash visit: no Rx needed<\/span>/);
   // Each row: the dates, each a link to its day; from when a renewal is needed; what is on file and why it did not cover them.
   assert.match(all['Mito Boost'], new RegExp(`<strong>2</strong> <span class="muted">visits:</span> <a href="/day\\?date=${day(-8)}" title="Marked as given in eCW: open that day">${fmtDate(day(-8))}</a>, <a href="/day\\?date=${today}" class="today" title="Today\\. Not closed out in eCW: open that day">${fmtDate(today)}</a>`));
   assert.match(all['Mito Boost'], new RegExp(`<td data-label="Renewal needed from" class="num">${fmtDate(day(-8))}</td>\\n<td data-label="Prescription on file" class="iv"><span class="tag expired">Expired ${fmtDate(day(-12))}</span><span class="sub muted small">${fmtDate(day(-150))} – ${fmtDate(day(-12))} · Sam Sample, MD</span><span class="sub small unread"[^>]*>eCW does not open the TEL of 9/3/2026</span>`));

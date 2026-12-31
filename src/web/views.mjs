@@ -398,7 +398,7 @@ function apptCard(appt, prescriptions) {
   return `<div class="appt${given ? ' given' : ''}${d.level ? ` is-${d.level}` : ''}">
 <div>${lightDot(d.level)} <span class="time">${fmtTime(appt.time)}</span> ${given ? '<span class="tag active">Given</span>' : ''}</div>
 <div class="name">${displayName(appt.patientName)}</div>
-<div>${esc(appt.ivName)}${appt.ecwIvName ? ` <span class="muted small">(eCW: ${esc(appt.ecwIvName)})</span>` : ''}${info ? ' <span class="muted small">· information only, not an IV</span>' : ''}${d.dose ? ` · ${esc(d.dose)}` : ''}</div>
+<div>${esc(appt.ivName)}${appt.ecwIvName ? ` <span class="muted small">(eCW: ${esc(appt.ecwIvName)})</span>` : ''}${info ? ' <span class="muted small">· information only, not an IV</span>' : ''}${d.status === 'cash' ? ' <span class="muted small">· cash visit: no prescription needed</span>' : ''}${d.dose ? ` · ${esc(d.dose)}` : ''}</div>
 ${d.rx ? `<div class="small muted">Rx ${canonIv(d.rx.ivName) === canonIv(appt.ivName) ? '' : `${esc(d.rx.ivName)} `}${fmtDate(d.rx.prescribedDate)} – ${fmtDate(d.rx.expDate)}${d.rx.prescriber ? ` · ${esc(d.rx.prescriber)}` : ''}</div>` : ''}
 ${lightReason(d)}
 ${appt.notes ? `<div class="small">${esc(appt.notes)}</div>` : ''}
@@ -478,7 +478,8 @@ const GROUP_CLASS = { Vitals: 'g-vit', IV: 'g-iv', NAD: 'g-nad', 'Pushes/Piggyba
 export function validIv(row, prescriptions) {
   if (row.offSchedule) return { level: '', html: '' };
   const d = trafficLight(row.appt, prescriptions);
-  const answer = !d.level ? '<span class="muted">Not an IV</span>'
+  const answer = d.status === 'cash' ? '<span class="muted" title="A visit paid in cash is given without an IV prescription on file: none is looked for.">Cash visit: no Rx needed</span>'
+    : !d.level ? '<span class="muted">Not an IV</span>'
     : `${lightDot(d.level)} <strong>${d.level === 'red' ? 'No' : 'Yes'}</strong>`;
   const from = row.appt.ecwIvName ? `<div class="small muted">Changed. eCW says ${esc(row.appt.ecwIvName)}</div>` : '';
   return { level: d.level, html: `${answer} ${lightReason(d)} ${from}` };

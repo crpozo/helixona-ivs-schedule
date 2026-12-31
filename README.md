@@ -46,7 +46,9 @@ records. A row whose visit has left eCW's schedule stays on its day, under “No
 `/gaps` lists the IV visits of the last 14, 30 or 60 days that no prescription covered on their day, so staff do
 not have to look for them date by date in eCW before asking the provider for a renewal that covers them
 (`uncoveredVisits`). A visit is covered when a prescription for its IV, not one that is only asked for, runs over
-its date, or is given as needed. Only the dates decide: a prescription whose doses have all been given since still
+its date, or is given as needed. A visit paid in cash (its eCW visit type starts with `CASH`) needs no IV
+prescription: it is never on this list, and the day's sheet and the log say “Cash visit: no Rx needed” instead of a
+red light (`isCashVisit`). Only the dates decide: a prescription whose doses have all been given since still
 covered the visits given under it. One row per patient and IV: the dates (each opens its day), the first date a
 renewal must cover, the prescription that ran out (or “None found in eCW”), and the renewal request: the same
 “Request renewal” record as on the Prescriptions list, or “Requested in eCW …, not signed yet” when the request is

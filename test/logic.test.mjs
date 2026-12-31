@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canonIv, sameIv, isNonInfusion, describeAppt, fmtDate, fmtTime, isIsoDate, matchRx, mergeSameOrders, parseRx, rxStatus, todayPT, uncoveredVisits } from '../src/shared/logic.mjs';
+import { canonIv, sameIv, isCashVisit, isNonInfusion, describeAppt, fmtDate, fmtTime, isIsoDate, matchRx, mergeSameOrders, parseRx, rxStatus, todayPT, trafficLight, uncoveredVisits } from '../src/shared/logic.mjs';
 
 const rx = (o = {}) => ({ id: 'r', patientName: 'Pat One', ivName: 'Mito Boost', prescribedDate: '2026-02-23', expDate: '2026-07-13', quantity: 10, used: 3, ...o });
 
@@ -122,7 +122,12 @@ test('IV visits that no prescription covered on their day are found, one row per
     visit('c2', 'Cy Gamma', '2026-12-06', 'Migraine'),                          // as needed: no end to run past
     visit('d1', 'Dee Delta', '2026-12-14', 'Core Rest'),                        // given a week before its prescription starts
     visit('e1', 'Eve Echo', '2026-12-29', 'Mito Boost', { rxRead: false }),     // her chart could not be read
+    visit('f1', 'Fay Foxtrot', '2026-12-28', 'CASH Rocephin'),                  // paid in cash: no prescription is needed
   ];
+  // A cash visit is an IV with nothing to check: no light and no warning, whatever is on file.
+  assert.deepEqual([isCashVisit('CASH Rocephin'), isCashVisit(' cash Mast'), isCashVisit('Cashew'), isCashVisit('Mito Boost'), isNonInfusion('CASH Rocephin')], [true, true, false, false, false]);
+  const cash = trafficLight(appointments.at(-1), prescriptions);
+  assert.deepEqual([cash.status, cash.level, cash.warning, cash.rx], ['cash', '', '', null]);
   const rows = uncoveredVisits(appointments, prescriptions, { from: '2026-11-01', to: '2026-12-30' });
   assert.deepEqual(rows.map((r) => [r.patientName, r.ivName, r.visits.map((v) => [v.date, v.given]), r.rx?.id ?? null, r.ask?.id ?? null, r.unread]), [
     ['Ann Alpha', 'Mito Boost', [['2026-12-22', true], ['2026-12-30', false]], 'mito', 'mito-ask', false], // the latest uncovered visit first
