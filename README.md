@@ -33,8 +33,11 @@ What the boxes ask, as the clinic set it on 2026-12-30:
   for first.
 - **Pushes** and **Piggybacks**, each with its own two boxes: which ones were given, as ticks in the cell
   (“Which”), and how many (“#”, which follows the ticks). Pushes are the B vitamins; magnesium and carnitine are
-  piggybacked. Left untouched, they are what the IV's own recipe gives (`recipePushes`, `recipePiggybacks`, from the
-  clinic's prescription texts) and the box says “as in the recipe”: only what differs is recorded.
+  piggybacked. Left untouched, they are what the IV's own recipe gives and the box says “as in the recipe”: only
+  what differs is recorded. The recipes are the clinic's own book's: it is confidential, so its lists are not in this
+  repository but in the private `meta` record `recipeGiven` (`{ ivs: { [IV as the book names it]: { pushes,
+  piggybacks } } }`, built from the book by a script kept with the book), which the site and the robot read
+  (`useRecipeBook`). An IV the record does not have falls back to the short list in `src/shared/log.mjs`.
   **No time is asked for any of them**: one a minute, the first a minute after the IV starts, every push first and
   then what is piggybacked.
 - **Notes** beside them is for anything else. Before the boxes of ticks existed staff wrote the names there (“Mag,

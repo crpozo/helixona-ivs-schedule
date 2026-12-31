@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNote, clock12, formFor, mayWrite, totalTime } from '../src/shared/ecw-note.mjs';
 import { parseDiagnoses, parseIvOrders } from '../src/sync/ecw-parse.mjs';
-import { givenInNotes, recipePiggybacks, recipePushes } from '../src/shared/log.mjs';
+import { givenInNotes, recipePiggybacks, recipePushes, useRecipeBook } from '../src/shared/log.mjs';
 import { checkNote, orderingProvider } from '../src/sync/ecw-note.mjs';
 
 const appt = { id: 'a', date: '2031-03-04', time: '08:00', column: 2, patientName: 'Test, Pat', ivName: 'Mito Boost', status: 'scheduled' };
@@ -39,6 +39,13 @@ test('eCW note: the Treatment Log becomes what the IV form asks for', () => {
   assert.deepEqual(note({ pushes: '', piggybacks: '' }).plan.pushes.map((x) => [x.name, x.time]), usual);
   assert.deepEqual([recipePushes('Mito Boost'), recipePiggybacks('Mito Boost'), recipePushes('Flow 25'), recipePiggybacks('Flow 25'), recipePushes('Something new')],
     [['Methylcobalamin', 'Pyridoxine', 'Leucovorin'], ['Magnesium Sulfate', 'Levocarnitine'], ['Methylcobalamin', 'B Complex 100', 'Dexpanthenol'], [], []]);
+  // The clinic's recipe book, where it has the IV, says it instead (it is kept privately and handed over when read):
+  // by the names the book uses, each dose on its own. An IV it does not have keeps what is known here.
+  useRecipeBook({ 'Foundational Flow 25': { pushes: ['Methylcobalamin'], piggybacks: ['Magnesium Chloride'] }, 'Mega C 50g': { pushes: [], piggybacks: ['Magnesium Sulfate'] }, 'Sample Blend': { pushes: ['Thiamine'] } });
+  assert.deepEqual([recipePushes('Flow 25'), recipePiggybacks('Flow 25'), recipePushes('Flow 10'), recipePiggybacks('MegaC 50'), recipePushes('MegaC 50'), recipePushes('MegaC 75'), recipePushes('Sample Blend'), recipePushes('Mito Boost')],
+    [['Methylcobalamin'], ['Magnesium Chloride'], ['Methylcobalamin', 'B Complex 100', 'Dexpanthenol'], ['Magnesium Sulfate'], [], ['Methylcobalamin'], ['Thiamine'], ['Methylcobalamin', 'Pyridoxine', 'Leucovorin']]);
+  useRecipeBook(null);
+  assert.deepEqual([recipePushes('Flow 25'), recipePiggybacks('Flow 25')], [['Methylcobalamin', 'B Complex 100', 'Dexpanthenol'], []]);
   assert.deepEqual([note({ pushes: 'None', piggybacks: 'None' }).problems, note({ pushes: 'None', piggybacks: 'None' }).plan.pushes], [[], []]);
   assert.deepEqual(note({ pushes: 'None' }).plan.pushes, [{ name: 'Magnesium Sulfate', time: '08:01' }]);
   // A row from before the boxes of ticks: the number in "#" and the names in the notes, as staff wrote them. It is read

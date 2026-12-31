@@ -36,9 +36,17 @@ const RECIPE_GIVEN = {
   'Detox Prime': ['Methylcobalamin', 'Dexpanthenol', 'Pyridoxine'], Flow: ['Methylcobalamin', 'B Complex 100', 'Dexpanthenol'],
   MegaC: ['Methylcobalamin'], 'Cog Supp': ['Methylcobalamin', 'Pyridoxine'], 'Ess Amino': ['Methylcobalamin', 'Pyridoxine'],
 };
+// The clinic's own recipe book says it for every IV. It is kept privately (the `meta` record "recipeGiven", built from
+// the book), and where it has the IV its word replaces the short list above.
+let book = {};
+/** Takes the recipe book's lists, { [IV as the book names it]: { pushes, piggybacks } }; nothing to go back to the short list. */
+export function useRecipeBook(ivs) {
+  book = {};
+  for (const [name, r] of Object.entries(ivs ?? {})) book[canonIv(name)] = [...(r?.pushes ?? []), ...(r?.piggybacks ?? [])];
+}
 const recipeGiven = (ivName) => {
   const c = canonIv(ivName);
-  return RECIPE_GIVEN[c] ?? RECIPE_GIVEN[/^flow\b/i.test(c) ? 'Flow' : /^megac\b/i.test(c) ? 'MegaC' : ''] ?? [];
+  return book[c] ?? RECIPE_GIVEN[c] ?? RECIPE_GIVEN[/^flow\b/i.test(c) ? 'Flow' : /^megac\b/i.test(c) ? 'MegaC' : ''] ?? [];
 };
 /** The pushes, and the piggybacks, of an IV's own recipe ([] for an IV whose recipe is not known here). */
 export const recipePushes = (ivName) => PUSH_NAMES.filter((n) => recipeGiven(ivName).includes(n));

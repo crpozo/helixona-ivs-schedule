@@ -1,7 +1,7 @@
 // Request routing. Input/outputs use the Lambda Function URL (payload v2) shapes.
 import { freeze, getStore, keepLists, newId } from '../shared/store.mjs';
 import { addDays, givenCount, isNonInfusion, membersOf, mergeSameOrders, combineSyncs, describeAppt, isIsoDate, parseAppt, parseRx, todayPT, uncoveredVisits } from '../shared/logic.mjs';
-import { LOG_FIELDS, logRows, parseLogValue, staffNames, withChosenIv } from '../shared/log.mjs';
+import { LOG_FIELDS, logRows, parseLogValue, staffNames, useRecipeBook, withChosenIv } from '../shared/log.mjs';
 import { buildNote, mayWrite, noteState } from '../shared/ecw-note.mjs';
 import { placeHere } from '../shared/presence.mjs';
 import { createHash, randomUUID } from 'node:crypto';
@@ -289,6 +289,8 @@ export async function handle(event) {
   }
 
   // ---- treatment log ----
+  // What each IV's recipe gives beside the bag, as the clinic's recipe book has it: kept privately, not in the code.
+  if ((path === '/log' || path.startsWith('/log/')) && path !== '/log/here') useRecipeBook((await store.get('meta', 'recipeGiven'))?.ivs);
   if (method === 'GET' && path === '/log') return logView(isIsoDate(query.date) ? query.date : today);
   if (method === 'GET' && path === '/log/values') {
     const date = isIsoDate(query.date) ? query.date : today;

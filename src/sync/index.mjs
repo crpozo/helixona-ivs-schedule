@@ -6,7 +6,7 @@ import { IV_COLUMNS, mergeSameOrders, norm, todayPT } from '../shared/logic.mjs'
 import { putNote } from '../shared/notes.mjs';
 import { fetchEcwData, writeEcwNote, EcwNotConfiguredError } from './ecw.mjs';
 import { buildNote, mayWrite } from '../shared/ecw-note.mjs';
-import { withChosenIv } from '../shared/log.mjs';
+import { useRecipeBook, withChosenIv } from '../shared/log.mjs';
 import { applySync } from './apply.mjs';
 import { FIRST_READ_DAYS, MAX_PROVIDER_NOTES_FIRST } from './ecw-screens.mjs';
 import { loadBook } from './recipes.mjs';
@@ -103,6 +103,7 @@ export async function runWrite({ id, token } = {}, { store, write = writeEcwNote
     if (!appt) return await failed('This visit is no longer on the schedule.');
     const realPatients = settings?.realPatients === true;
     if (!mayWrite(appt.patientName, { realPatients })) return await failed('Notes are sent only for eCW test patients for now.');
+    useRecipeBook((await store.get('meta', 'recipeGiven'))?.ivs); // what each IV's recipe gives, as the site shows it
     const { problems, plan } = buildNote({ appt: withChosenIv(appt, log), log, prescriptions: mergeSameOrders(prescriptions) }); // as the site shows them
     if (problems.length) return await failed(problems.join(' '));
     const out = await write({ credentials: credentials ?? await loadCredentials(), today, plan, realPatients, at: (step) => console.log(JSON.stringify({ note: step })) });

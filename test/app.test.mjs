@@ -443,6 +443,12 @@ test('treatment log: the rest of the eCW note is kept under each row and checked
   let third = (await req('GET', `/log?date=${date}`)).body.split('data-row="n3"')[1].split('</tr>')[0];
   assert.match(third, /<details class="multi usual" data-multi><summary[^>]*><span class="chosen">Methylcobalamin, Pyridoxine, Leucovorin<\/span>[^]*?<input type="hidden" data-log="pushes" data-saved="" value="" data-usual="Methylcobalamin, Pyridoxine, Leucovorin" data-from="recipe"/);
   assert.match(third, /<details class="multi usual" data-multi><summary[^>]*><span class="chosen">Magnesium Sulfate, Levocarnitine<\/span>[^]*?<input type="hidden" data-log="piggybacks" data-saved="" value="" data-usual="Magnesium Sulfate, Levocarnitine" data-from="recipe"/);
+  // The clinic's recipe book, kept as a private record, says what each IV gives: the page shows it as soon as it is there.
+  await store.put('meta', { id: 'recipeGiven', ivs: { 'Mito Boost': { pushes: ['Methylcobalamin', 'Thiamine'], piggybacks: ['Magnesium Chloride'] } } });
+  third = (await req('GET', `/log?date=${date}`)).body.split('data-row="n3"')[1].split('</tr>')[0];
+  assert.match(third, /data-log="pushes" data-saved="" value="" data-usual="Methylcobalamin, Thiamine" data-from="recipe"[^]*data-log="piggybacks" data-saved="" value="" data-usual="Magnesium Chloride" data-from="recipe"/);
+  await store.remove('meta', 'recipeGiven');
+  assert.match((await req('GET', `/log?date=${date}`)).body.split('data-row="n3"')[1].split('</tr>')[0], /data-usual="Methylcobalamin, Pyridoxine, Leucovorin" data-from="recipe"/);
   // A row from before the boxes of ticks, with the names in its notes: the boxes show what the notes say, and say so.
   await store.patch('log', 'n3', { date, pushCount: '2', pushNotes: 'B12, Bcomp' });
   third = (await req('GET', `/log?date=${date}`)).body.split('data-row="n3"')[1].split('</tr>')[0];
