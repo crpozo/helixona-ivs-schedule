@@ -255,22 +255,105 @@ table.log .with .fld :is(input,select){min-width:0;min-height:36px}table.log .wi
 table.log .tick{display:flex;gap:8px;align-items:center;font-size:13.5px;min-height:24px;margin-bottom:4px;cursor:pointer}table.log .fld.tog{justify-content:flex-start}
 table.log .fld>span i{display:block;font-style:normal;font-size:11px;opacity:.85}
 table.log tbody.away td{background:var(--card2);color:var(--muted)}table.log tbody.away td.patient{position:static;font-weight:400}
-/* One patient at a time: the row and what is folded under it become a form; everything else on the day is put away. */
-.one-bar{display:flex;gap:12px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--head);border-radius:8px 8px 0 0}
-.one-bar .whom{flex:1;display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;font-size:14px}.one-bar .whom strong{font-family:var(--heading);font-size:22px;font-weight:400}
-.logwrap.one{max-height:none;overflow:visible}
-table.log.one{min-width:0;display:block}table.log.one tbody{display:block}
-table.log.one thead,table.log.one tr.sec,table.log.one tr[data-row]:not(.on),table.log.one tr.more,table.log.one tbody.away,table.log.one td.n,table.log.one td.patient,table.log.one [data-close]{display:none}
-table.log.one tr.on{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:16px 14px;padding:18px 18px 6px}
-table.log.one tr.on>td{display:block;grid-column:span 2;border:0;padding:0;position:relative;left:auto;right:auto;box-shadow:none;background:none;min-width:0;max-width:none}
-table.log.one tr.on>td.n,table.log.one tr.on>td.patient{display:none}table.log.one tr.on>td>.now{top:auto;bottom:6px;transform:none}
-table.log.one tr.on>td[data-label]::before{content:attr(data-label);display:block;font-size:12.5px;color:var(--muted);margin-bottom:3px}
-table.log.one tr.on>td:is(.valid,.f-pushes,.f-piggybacks,.f-addOns,.f-pushNotes){grid-column:span 4}
-table.log.one tr.on>td:is(.f-hr,.f-rr,.f-temp,.f-o2,.f-nadMg){grid-column:span 1}table.log.one tr.on>td:is(.f-hr,.f-rr,.f-temp,.f-o2) input{width:100%}
-table.log.one tr.on>td:is(.f-vitals,.f-ivLocation,.f-glutGrams){grid-column:1/span 2}table.log.one tr.on>td:is(.f-pushCount,.f-piggyCount){grid-column:1/span 1}table.log.one tr.on>td.f-addOns{grid-column:1/span 5}table.log.one tr.on>td.f-notes{grid-column:1/span 8}
-table.log.one tr.on>td.f-ecw{grid-column:1/-1;max-width:420px}
-table.log.one tr.on+tr.more{display:block}table.log.one tr.on+tr.more>td{display:block;border:0}table.log.one tr.on+tr.more .panel{position:static;width:auto}
-table.log.one tr.open>td{border-top:0}
+/* How the day is shown: step by step (a list of patients, then one of them alone) or the whole sheet. */
+.seg{display:inline-flex;border:1px solid var(--line-gold);border-radius:8px;overflow:hidden;background:var(--card)}
+.seg button,.seg button:hover{all:unset;cursor:pointer;padding:8px 14px;font-size:13.5px;font-weight:500;color:var(--brand)}
+.seg button+button{border-left:1px solid var(--line-gold)}
+.seg button[aria-pressed=true]{background:var(--brand);color:#fff}
+.seg button:focus-visible{outline:2px solid var(--brand);outline-offset:-3px}
+@media screen{main:not(.v-sheet) .logwrap:not(.one){display:none}main.v-sheet .visits,main.v-one .visits{display:none}}
+/* The day's patients, each a card that says how far the visit is. */
+.visits{margin-bottom:22px}.visits .vhint{margin:-6px 0 18px;font-size:14.5px}
+.visits .vcols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:8px 22px;align-items:start}
+.vcol h3,.vaway h3{font-family:var(--heading);font-weight:400;font-size:21px;margin:0 0 10px;color:var(--strong);font-variant-numeric:lining-nums}
+.visit,.visit:hover{all:unset;box-sizing:border-box;display:grid;grid-template-columns:auto 1fr auto;gap:5px 12px;align-items:baseline;width:100%;padding:14px 16px 13px;margin-bottom:12px;border:1px solid var(--line);border-left:6px solid var(--line-gold);border-radius:10px;background:var(--card);cursor:pointer}
+.visit:hover{border-color:var(--line-gold);border-left-color:var(--brand);background:var(--card2)}
+.visit:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.visit.is-green{border-left-color:#2e9e5b}.visit.is-yellow{border-left-color:#f2b705}.visit.is-red,.visit.is-red:hover{border-left-color:#d92d20;background:var(--badbg)}
+.visit .vtime{grid-area:1/1;font-size:14.5px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.visit .vname{grid-area:1/2;font-size:17.5px;font-weight:600;color:var(--strong)}
+.visit .vstate{grid-area:1/3;justify-self:end;font-size:12.5px;font-weight:600;padding:1px 10px;border-radius:99px;background:var(--idle);color:var(--muted);white-space:nowrap}
+.visit .vstate.going{background:var(--warnbg);color:var(--warn)}.visit .vstate:is(.fin,.sent){background:var(--okbg);color:var(--ok)}
+.visit .viv{grid-area:2/1/3/-1;display:flex;gap:4px 14px;flex-wrap:wrap;align-items:center;font-size:15px}.visit .viv b{font-weight:500}
+.vrx{display:inline-flex;gap:5px;align-items:center;color:var(--muted);font-size:13.5px}.visit.is-red .vrx,.one-bar .vrx.red{color:var(--bad);font-weight:600}
+.visit .vsteps{grid-area:3/1/4/3;display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.vsteps i{font-style:normal;font-size:12px;line-height:1.5;padding:1px 9px;border-radius:99px;border:1px solid var(--line);color:var(--muted);background:var(--card);white-space:nowrap}
+.vsteps i.done{background:var(--okbg);border-color:#b7dcc4;color:var(--ok)}.vsteps i.done::before{content:"✓ "}
+.vsteps i.part{background:var(--warnbg);border-color:#ecd9a0;color:var(--warn)}
+.visit .vgo{grid-area:3/3;align-self:end;color:var(--brand);font-size:13.5px;font-weight:600;white-space:nowrap}
+.visit .vwho{grid-area:4/1/5/-1;justify-self:start;margin-top:4px;padding:0 8px;border-radius:3px;color:#fff;font-size:11.5px;font-weight:600;line-height:18px}
+.vaway{margin-top:6px;padding-top:14px;border-top:1px solid var(--line)}.vaway .gone{padding:5px 0;font-size:14.5px}
+/* One patient alone, one step on screen. The boxes are the sheet's own row, laid out as a form. */
+.off-step{display:none!important}
+.logwrap.one{max-height:none;overflow:visible;border-radius:12px}
+.one-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 18px;border-bottom:1px solid var(--line);background:var(--head);border-radius:12px 12px 0 0}
+.one-bar .whom{flex:1;min-width:240px;display:flex;gap:2px 14px;align-items:baseline;flex-wrap:wrap;font-size:14px}.one-bar .whom strong{font-family:var(--heading);font-size:24px;font-weight:400;color:var(--strong)}
+.one-bar button{white-space:nowrap}
+.stepper{list-style:none;display:flex;gap:8px;margin:0;padding:16px 22px 0;flex-wrap:wrap}
+.stepper li{flex:1 1 0;min-width:128px}
+.stepper .pill,.stepper .pill:hover{all:unset;box-sizing:border-box;display:flex;gap:8px;align-items:center;width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--line);cursor:pointer;font-size:13.5px;line-height:1.25;color:var(--muted);background:var(--card)}
+.stepper .pill:hover{border-color:var(--line-gold)}.stepper .pill:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.stepper .num{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:12.5px;font-weight:600;background:var(--idle);color:var(--muted);font-variant-numeric:lining-nums}
+.stepper .pill.done .num{background:#2e9e5b;color:#fff}.stepper .pill.part .num{background:#f2b705;color:#1c1a15}
+.stepper .pill.on,.stepper .pill.on:hover{border-color:var(--brand);box-shadow:inset 0 0 0 1px var(--brand);color:var(--strong);font-weight:600;background:var(--card2)}
+.step-head{padding:22px 22px 0}.step-head h3{font-family:var(--heading);font-weight:400;font-size:27px;line-height:1.2;margin:0 0 4px;color:var(--strong);font-variant-numeric:lining-nums}.step-head p{margin:0;font-size:15px;max-width:76ch}
+.step-foot{display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding:16px 22px 20px;border-top:1px solid var(--line);margin-top:22px}
+.step-foot .grow{flex:1}.step-foot button:not(.link){padding:12px 20px}.step-foot .next{font-size:13.5px;padding:14px 24px}
+table.log.one{min-width:0;display:block;font-size:16px;border:0}table.log.one tbody{display:block}
+table.log.one thead,table.log.one tr.sec,table.log.one tr[data-row]:not(.on),table.log.one tr.more,table.log.one tbody.away,table.log.one [data-close],table.log.one .panel .panel-head,table.log.one .more-btn,table.log.one [data-multi-done]{display:none}
+table.log.one tr.on{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:18px 16px;padding:20px 22px 2px;max-width:1000px;background:none;border:0;border-radius:0;margin:0}
+table.log.one tr.on>td{display:block;grid-column:span 4;border:0;padding:0;position:relative;left:auto;right:auto;box-shadow:none;background:none!important;min-width:0;max-width:none}
+table.log.one tr.on>td:not([data-phase]){display:none}
+table.log.one tr.on>td[data-ask]::before{content:attr(data-ask);display:block;font-size:13.5px;font-weight:600;color:var(--ink);margin-bottom:5px}
+table.log.one tr.on>td>:is(input,select,textarea),table.log.one .other input{min-height:46px;padding:10px 12px;font-size:16px;width:100%;min-width:0}
+table.log.one tr.on>td>.now{top:auto;bottom:8px;transform:none;padding:5px 12px;font-size:13px}
+table.log.one tr.on>td.f-visitType{grid-column:1/span 5}table.log.one tr.on>td.valid{grid-column:span 7;font-size:16px;align-self:end;padding-bottom:10px}table.log.one tr.on>td.valid .reason{font-size:14px}
+table.log.one tr.on>td.f-vitals{grid-column:1/span 4}table.log.one tr.on>td:is(.f-hr,.f-rr,.f-temp,.f-o2){grid-column:span 2}
+table.log.one tr.on>td.f-nadMg{grid-column:1/span 3}
+table.log.one tr.on>td:is(.f-pushCount,.f-piggyCount){grid-column:1/span 3}table.log.one tr.on>td:is(.f-pushes,.f-piggybacks){grid-column:span 9}
+table.log.one tr.on>td:is(.f-addOns,.f-pushNotes,.f-notes){grid-column:1/-1}
+table.log.one tr.on>td.f-ecw{grid-column:1/-1;max-width:560px;padding:14px 16px;border:1px solid var(--line-gold);border-radius:10px;background:var(--card2)!important}table.log.one tr.on>td.f-ecw:empty{display:none}
+table.log.one tr.on>td.f-ecw .send{width:auto;padding:13px 24px;font-size:13.5px}table.log.one .ecw-state{font-size:15px}
+/* The lists of ticks are open on the screen: no list to unfold. */
+table.log.one .multi>summary{pointer-events:none;border:0;background:none;padding:0 0 6px;min-height:0;font-size:14px;outline:0}table.log.one .multi>summary::after{content:none}
+table.log.one .choices{position:static;box-shadow:none;min-width:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:8px 10px;padding:0;border:0;background:none}
+table.log.one .choices label{padding:10px 12px;border:1px solid #d5cdbb;border-radius:8px;font-size:15px;white-space:normal;background:var(--field)}
+table.log.one .choices label:has(input:checked){border-color:var(--brand);background:var(--card2);font-weight:600}
+table.log.one .choices .grp{grid-column:1/-1;margin:4px 0 -2px}
+table.log.one td .choices input{width:20px;min-width:20px;height:20px}
+table.log.one .with{max-width:520px;gap:16px;margin-top:14px}table.log.one .with .fld .now{bottom:9px;padding:5px 12px;font-size:13px}table.log.one .with .fld>span{font-size:13.5px;font-weight:600;color:var(--ink);margin-bottom:5px}table.log.one .with .fld :is(input,select){min-height:46px;font-size:16px;padding:10px 12px}
+/* What is asked only when it applies comes under the step's own boxes. */
+table.log.one tr.on+tr.more{display:block}table.log.one tr.on+tr.more>td{display:block;border:0;padding:0;background:none}
+table.log.one tr.more .panel{position:static;width:auto;max-width:1000px;margin:20px 22px 0;padding:14px 0 0;gap:14px 28px;background:none;border-top:1px dashed var(--line-gold)}
+table.log.one tr.more .panel::before{content:"Only when it applies";flex:1 0 100%;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:var(--brand)}
+table.log.one tr.more .panel>*{border:0;background:none;border-radius:0;overflow:visible}
+table.log.one tr.more .panel h4{padding:0 0 6px;background:none!important;font-size:14px}table.log.one tr.more .panel section.g-iv h4{display:none}
+table.log.one tr.more .panel summary{padding:8px 12px;border-radius:8px;cursor:pointer}
+table.log.one tr.more .flds{padding:0;gap:14px 16px}table.log.one tr.more details .flds{padding-top:12px}
+table.log.one tr.more .fld{width:230px}table.log.one tr.more .fld>span{font-size:13.5px;font-weight:600;color:var(--ink);margin-bottom:5px}
+table.log.one tr.more .panel .fld :is(input,select){height:46px;font-size:16px;padding:10px 12px}
+table.log.one .tick{font-size:15px;min-height:46px;margin:0}table.log.one .tick input{width:20px;min-width:20px;height:20px}
+/* The last step: everything recorded, to read over, and the note's way to eCW. */
+.review{padding:16px 22px 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px;max-width:1100px}.review[hidden]{display:none}
+.review .sum{grid-column:1/-1;margin:0;font-size:15px}.review .sum.ok{color:var(--ok);font-weight:600}
+.review section{border:1px solid var(--line);border-radius:10px;padding:12px 14px 13px;background:var(--card)}
+.review h4{display:flex;justify-content:space-between;gap:10px;align-items:baseline;margin:0 0 8px;font-size:15px;font-variant-numeric:lining-nums}
+.review dl{display:grid;grid-template-columns:minmax(0,max-content) minmax(45%,1fr);gap:5px 14px;margin:0;font-size:14.5px;line-height:1.4}
+.review dt{color:var(--muted)}.review dd{margin:0;font-weight:500;overflow-wrap:break-word}.review dd.miss{color:var(--bad);font-weight:600}.review dd.none{grid-column:1/-1;font-weight:400}
+table.log .ecw-ask{display:flex;flex-wrap:wrap;gap:8px}table.log .ecw-ask p{flex:1 0 100%;margin:0;font-size:13.5px;line-height:1.4}table.log .ecw-ask button{white-space:nowrap}
+@media screen and (max-width:760px){
+ .stepper{padding:12px 14px 0;gap:6px}.stepper li{min-width:0;flex:1 1 45%}
+ .step-head{padding:18px 16px 0}.step-head h3{font-size:23px}
+ .one-bar{padding:10px 14px;border-radius:8px}.step-foot{padding:14px 16px 16px}.step-foot .next{flex:1 0 100%;order:-1;text-align:center}
+ .logwrap.one{border:1px solid var(--line);background:var(--card);border-radius:8px}
+ table.log.one tr.on{padding:16px 16px 2px;gap:14px 12px}
+ table.log.one tr.on>td,table.log.one tr.on>td:is(.f-visitType,.valid,.f-vitals,.f-nadMg,.f-pushes,.f-piggybacks){grid-column:1/-1}
+ table.log.one tr.on>td:is(.f-hr,.f-rr,.f-temp,.f-o2){grid-column:span 6}
+ table.log.one tr.on>td:is(.f-pushCount,.f-piggyCount){grid-column:1/span 5}
+ table.log.one tr.more .panel{margin:16px 16px 0}table.log.one tr.more .flds{display:grid;grid-template-columns:1fr 1fr}table.log.one tr.more .fld{width:auto}
+ table.log.one tr.more{margin:0;border:0;background:none}
+ .review{padding:14px 16px 0}
+}
 /* The sheet is wider than the screen: its bar for moving sideways is easy to see and to grab. */
 .logwrap{scrollbar-width:auto;scrollbar-color:#b39a5f var(--head)}
 .logwrap::-webkit-scrollbar{height:16px;width:14px}.logwrap::-webkit-scrollbar-track{background:var(--head)}
@@ -620,6 +703,10 @@ function startLog() {
   if (!table) return null;
   var status = document.getElementById('log-status');
   var timers = new Map(), busy = 0;
+  var wrap = table.closest('.logwrap'), main = document.querySelector('main'), list = document.getElementById('log-visits'), seg = document.getElementById('log-view');
+  // The nurse's steps (name, title, a line of help, whether the step always needs something), and the review after them.
+  var STEPS = JSON.parse(table.getAttribute('data-steps') || '[]'), REVIEW = STEPS.length;
+  var oneRow = null, oneUi = null, oneAt = 0;
   function say(text, bad) { status.textContent = text; status.className = 'small no-print ' + (bad ? 'bad' : 'muted'); }
   function boxes() { return Array.prototype.slice.call(table.querySelectorAll('[data-log]')); }
   function pending() { return boxes().filter(function (b) { return b.value.trim() !== b.getAttribute('data-saved'); }); }
@@ -667,9 +754,18 @@ function startLog() {
   function light(row, l) {
     if (!l) return;
     row.querySelector('td.valid').innerHTML = l.html;
-    var open = row.classList.contains('open'); // its "Note details" are showing
+    var open = row.classList.contains('open'), on = row.classList.contains('on'); // its "Note details" are showing; it is the patient opened alone
     row.className = l.level ? 'is-' + l.level : '';
-    row.classList.toggle('open', open);
+    row.classList.toggle('open', open); row.classList.toggle('on', on);
+    var card = cardOf(row);
+    if (card && typeof l.short === 'string') {
+      card.className = 'visit' + (l.level ? ' is-' + l.level : '');
+      var rx = card.querySelector('.vrx');
+      rx.textContent = '';
+      if (l.level) rx.appendChild(el('span', 'light ' + l.level));
+      rx.appendChild(el('span', '', l.short));
+    }
+    if (row === oneRow) paintSteps();
   }
   function rowOf(box) { var tr = box.closest('tr'); return tr.getAttribute('data-row') || tr.getAttribute('data-of'); }
   // The extra boxes for the note, under each row: opened with its button, which says how many are filled in.
@@ -688,8 +784,9 @@ function startLog() {
       var n = Array.prototype.filter.call(tr.querySelectorAll('[data-log]'), function (b) { return b.value; }).length;
       tr.previousElementSibling.querySelector('[data-more] span').textContent = n ? ' (' + n + ')' : '';
     });
+    drawList();
+    if (oneRow) paintSteps();
   }
-  count();
   function save(box) {
     clearTimeout(timers.get(box)); timers.delete(box);
     if (box.saving) { box.again = true; return; }
@@ -782,9 +879,14 @@ function startLog() {
     if (n && n.value !== String(names.length)) { set(n, String(names.length)); save(n); }
   });
   function shut(e) {
-    table.querySelectorAll('details.multi[open]').forEach(function (d) { if (!e || !d.contains(e.target)) d.open = false; });
+    table.querySelectorAll('details.multi[open]').forEach(function (d) { if ((!e || !d.contains(e.target)) && !(oneRow && oneRow.contains(d))) d.open = false; });
   }
   document.addEventListener('click', shut);
+  // For the patient opened alone, the ticks of the step on screen are always in sight.
+  table.addEventListener('toggle', function (e) {
+    var d = e.target;
+    if (oneRow && d.matches && d.matches('details.multi') && oneRow.contains(d) && !d.open && !d.closest('td').classList.contains('off-step')) d.open = true;
+  }, true);
   table.addEventListener('focusout', function (e) {
     var box = e.target.closest('[data-log]');
     if (!box) return;
@@ -803,7 +905,7 @@ function startLog() {
   function note(tr, n, problems) {
     var box = tr.querySelector('[data-ecw]');
     if (!box) return;
-    if (n) { box.querySelector('.ecw-state').innerHTML = n.html; box.querySelector('[data-send]').hidden = !n.canSend; }
+    if (n) { box.querySelector('.ecw-state').innerHTML = n.html; box.querySelector('[data-send]').hidden = !n.canSend || !!box.querySelector('.ecw-ask'); }
     var list = box.querySelector('.ecw-problems');
     list.hidden = !(problems && problems.length);
     list.textContent = '';
@@ -812,7 +914,16 @@ function startLog() {
   function send(button) {
     var tr = button.closest('tr[data-row]'), state = tr.querySelector('.ecw-state');
     if (pending().length || busy) { state.innerHTML = '<span class="reason red">Wait until everything is saved, then send again.</span>'; return; }
-    if (!window.confirm('Send this note to eCW? It is written into the chart. You then review it in eCW and lock it.')) return;
+    // Asked in the page itself, beside the button: "Yes, send it" sends.
+    if (!button.sure) {
+      var ask = el('div', 'ecw-ask');
+      ask.appendChild(el('p', '', 'Send this note to eCW? It is written into the chart. You then review it in eCW and lock it.'));
+      ask.appendChild(button2('Yes, send it', function () { ask.remove(); button.hidden = false; button.sure = true; send(button); }, 'primary'));
+      ask.appendChild(button2('Not yet', function () { ask.remove(); button.hidden = false; button.focus(); }));
+      button.hidden = true; button.parentNode.insertBefore(ask, button.nextSibling);
+      return ask.querySelector('button').focus();
+    }
+    button.sure = false;
     button.disabled = true; tr.sending = true;
     state.innerHTML = '<span class="muted">Checking…</span>';
     fetch('/log/send', { method: 'POST', body: new URLSearchParams({ id: tr.getAttribute('data-row') }) })
@@ -820,49 +931,206 @@ function startLog() {
       .then(function (r) {
         button.disabled = false; tr.sending = false;
         note(tr, r.d.note, r.d.problems);
+        drawList(); if (oneRow) paintSteps();
         if (!r.ok && !r.d.note) state.innerHTML = '<span class="reason red"></span>', state.firstChild.textContent = r.signedOut ? 'NOT sent: you were signed out. Sign in again in another tab, then come back here.' : (r.d.error || 'NOT sent. Please try again.');
       });
   }
-  // ---- one patient at a time: the same boxes laid out as a form, with the rest of the day out of the way ----
-  var wrap = table.closest('.logwrap'), oneRow = null, oneBar = null;
+  // ---- step by step: the day is a list of patients; one is opened alone, with one step on screen at a time ----
+  // The boxes are the sheet's own (that patient's row, and what is folded under it): only how they are shown changes.
+  function el(tag, cls, text) { var x = document.createElement(tag); if (cls) x.className = cls; if (text) x.textContent = text; return x; }
+  function button2(text, act, cls) {
+    var b = el('button', cls, text);
+    b.type = 'button'; b.disabled = !act;
+    if (act) b.addEventListener('click', act);
+    return b;
+  }
+  function dataRows() { return Array.prototype.slice.call(table.querySelectorAll('tr[data-row]')); }
+  function rowById(id) { return dataRows().filter(function (tr) { return tr.getAttribute('data-row') === id; })[0]; }
+  function cardOf(tr) {
+    return list ? Array.prototype.filter.call(list.querySelectorAll('[data-visit]'), function (c) { return c.getAttribute('data-visit') === tr.getAttribute('data-row'); })[0] : null;
+  }
+  // The boxes of one step of a visit, and how far that step is: 'done', 'part' (begun) or ''.
+  function partsOf(tr, i) {
+    var out = [];
+    [tr, tr.nextElementSibling].forEach(function (r) {
+      if (r) r.querySelectorAll('[data-phase="' + i + '"] [data-log]').forEach(function (b) { out.push(b); });
+    });
+    return out;
+  }
+  function statesOf(tr) {
+    return STEPS.map(function (s, i) {
+      var bs = partsOf(tr, i).filter(function (b) { return b.getAttribute('data-log') !== 'visitType'; });
+      var need = bs.filter(function (b) { return b.hasAttribute('data-need'); }), some = bs.some(function (b) { return b.value; });
+      return (need.length ? need.every(function (b) { return b.value; }) : some) ? 'done' : some ? 'part' : '';
+    });
+  }
+  function drawList() {
+    if (!list) return;
+    list.querySelectorAll('[data-visit]').forEach(function (card) {
+      var tr = rowById(card.getAttribute('data-visit'));
+      if (!tr) return;
+      var states = statesOf(tr), state = card.querySelector('.vstate');
+      var st = tr.querySelector('.ecw-sent') ? ['Note in eCW', 'sent'] : states.every(function (x) { return !x; }) ? ['Not started', '']
+        : STEPS.every(function (x, i) { return !x.need || states[i] === 'done'; }) ? ['Finished', 'fin'] : ['In progress', 'going'];
+      card.querySelectorAll('.vsteps i').forEach(function (c, i) { c.className = states[i]; });
+      state.textContent = st[0]; state.className = 'vstate ' + st[1];
+      var iv = tr.querySelector('[data-log=visitType]').value;
+      if (iv && iv !== '__other') card.querySelector('.viv b').textContent = iv;
+    });
+  }
+  function setView(v) {
+    main.classList.toggle('v-sheet', v === 'sheet');
+    if (seg) seg.querySelectorAll('[data-view]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-view') === (v === 'sheet' ? 'sheet' : 'steps'))); });
+  }
+  function chosenView() { try { return window.localStorage.getItem('logView') === 'sheet' ? 'sheet' : 'steps'; } catch (e) { return 'steps'; } }
+  setView(chosenView());
+  if (seg) seg.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-view]');
+    if (!b) return;
+    leaveOne();
+    try { window.localStorage.setItem('logView', b.getAttribute('data-view')); } catch (err) {}
+    setView(b.getAttribute('data-view'));
+  });
+  function clock(v) {
+    var m = /^(\\d\\d):(\\d\\d)$/.exec(v);
+    return m ? ((Number(m[1]) + 11) % 12 + 1) + ':' + m[2] + (Number(m[1]) < 12 ? ' AM' : ' PM') : v;
+  }
   function leaveOne() {
     if (!oneRow) return null;
-    var was = oneRow;
-    table.classList.remove('one'); wrap.classList.remove('one'); was.classList.remove('on'); openMore(was.nextElementSibling, false);
-    oneBar.remove(); oneRow = null; oneBar = null;
+    var was = oneRow, ui = oneUi;
+    oneRow = null; oneUi = null;
+    table.classList.remove('one'); wrap.classList.remove('one'); main.classList.remove('v-one'); was.classList.remove('on');
+    table.querySelectorAll('.off-step').forEach(function (x) { x.classList.remove('off-step'); });
+    was.querySelectorAll('details.multi[open]').forEach(function (d) { d.open = false; });
+    openMore(was.nextElementSibling, false);
+    ui.all.forEach(function (x) { x.remove(); });
+    drawList();
     return was;
   }
   function closeOne() {
     var was = leaveOne();
-    if (was) { was.scrollIntoView({ block: 'center' }); was.querySelector('[data-open]').focus(); }
+    if (!was) return;
+    var card = !main.classList.contains('v-sheet') && cardOf(was);
+    if (card) { card.scrollIntoView({ block: 'center' }); card.focus(); }
+    else { was.scrollIntoView({ block: 'center' }); was.querySelector('[data-open]').focus(); }
   }
-  function openOne(tr) {
+  // The pills at the top: which step is on screen and how far each one is.
+  function paintSteps() {
+    var tr = oneRow, ui = oneUi, states = statesOf(tr), sent = !!tr.querySelector('.ecw-sent');
+    ui.pills.forEach(function (b, i) {
+      var st = i === REVIEW ? (sent ? 'done' : '') : states[i];
+      b.className = 'pill' + (st ? ' ' + st : '') + (i === oneAt ? ' on' : '');
+      if (i === oneAt) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
+      b.firstChild.textContent = st === 'done' ? '✓' : String(i + 1);
+    });
+    ui.what.textContent = ui.place + ' · ' + tr.children[2].textContent.trim() + ' · ' + tr.querySelector('[data-log=visitType]').value;
+    var card = cardOf(tr), rx = card && card.querySelector('.vrx');
+    ui.rx.textContent = '';
+    ui.rx.className = 'vrx' + (tr.classList.contains('is-red') ? ' red' : '');
+    if (rx) Array.prototype.forEach.call(rx.childNodes, function (n) { ui.rx.appendChild(n.cloneNode(true)); });
+  }
+  // The last screen: what was recorded, step by step, with what is still empty in red.
+  function drawReview() {
+    var tr = oneRow, box = oneUi.review, missing = 0;
+    box.textContent = '';
+    var sum = el('p', 'sum');
+    box.appendChild(sum);
+    STEPS.forEach(function (s, i) {
+      var sec = el('section'), head = el('h4', '', (i + 1) + '. ' + s.title), dl = el('dl');
+      head.appendChild(button2('Change', function () { showStep(i); }, 'link small'));
+      partsOf(tr, i).forEach(function (b) {
+        var value = b.value, usual = b.getAttribute('data-usual') || '', need = b.hasAttribute('data-need');
+        if (!value && !usual && !need) return;
+        var dd = el('dd', '', value || usual ? clock(value || usual) : 'Not filled in');
+        if (!value && usual) dd.appendChild(el('span', 'muted', b.getAttribute('data-from') === 'notes' ? ' · as in the notes' : ' · as in the recipe'));
+        if (!value && !usual) { dd.className = 'miss'; missing++; }
+        var cell = b.closest('.fld') || b.closest('td');
+        dl.appendChild(el('dt', '', (cell && cell.getAttribute('data-ask')) || (b.getAttribute('aria-label') || '').split(', ')[0]));
+        dl.appendChild(dd);
+      });
+      if (!dl.children.length) dl.appendChild(el('dd', 'muted none', 'Nothing recorded'));
+      sec.appendChild(head); sec.appendChild(dl); box.appendChild(sec);
+    });
+    sum.textContent = missing ? '⚠ ' + missing + (missing === 1 ? ' box is' : ' boxes are') + ' still empty (in red). Press “Change” beside it to fill it in.' : '✓ Everything a visit always needs is filled in.';
+    sum.className = 'sum ' + (missing ? 'reason red' : 'ok');
+    if (!tr.querySelector('[data-ecw]')) box.appendChild(el('p', 'sum muted', 'It is all saved in IV Schedule. This visit’s note is written in eCW by hand: nothing is sent from here.'));
+  }
+  function showStep(i) {
+    var tr = oneRow, more = tr.nextElementSibling, ui = oneUi, on = String(i), last = i === REVIEW;
+    oneAt = i;
+    Array.prototype.forEach.call(tr.children, function (td) { td.classList.toggle('off-step', td.getAttribute('data-phase') !== on); });
+    more.querySelectorAll('[data-phase]').forEach(function (f) { f.classList.toggle('off-step', f.getAttribute('data-phase') !== on); });
+    more.querySelectorAll('.panel > :not(.panel-head)').forEach(function (part) { part.classList.toggle('off-step', !part.querySelector('[data-phase]:not(.off-step)')); });
+    more.classList.toggle('off-step', !more.querySelector('.panel > :not(.panel-head):not(.off-step)'));
+    tr.querySelectorAll('details.multi').forEach(function (d) { d.open = !d.closest('td').classList.contains('off-step'); });
+    ui.title.textContent = last ? 'Review' : (i + 1) + '. ' + STEPS[i].title;
+    ui.lead.textContent = last ? 'Read it over before you finish. To correct something, press “Change” beside its step.' : STEPS[i].lead;
+    ui.review.hidden = !last;
+    if (last) drawReview();
+    ui.back.disabled = i === 0;
+    ui.next.textContent = i < REVIEW - 1 ? 'Next: ' + STEPS[i + 1].title + ' ›' : i === REVIEW - 1 ? 'Next: Review ›' : 'Done · back to all patients';
+    paintSteps();
+    var first = !last && partsOf(tr, i).filter(function (b) { return b.hasAttribute('data-need') && !b.value; })[0];
+    if (first) first.focus(); else ui.title.focus();
+    if (ui.all[0].getBoundingClientRect().top < 0) ui.all[0].scrollIntoView();
+  }
+  // Where to pick a visit up again: its first step that is not done. A step that never needs anything is passed over
+  // once a later one was begun. With every step done, the review.
+  function firstOpen(tr) {
+    var states = statesOf(tr);
+    for (var i = 0; i < STEPS.length; i++) if (states[i] !== 'done' && (STEPS[i].need || !states.slice(i + 1).some(Boolean))) return i;
+    return REVIEW;
+  }
+  function openOne(tr, at) {
     leaveOne(); shut();
-    var all = Array.prototype.slice.call(table.querySelectorAll('tr[data-row]')), at = all.indexOf(tr);
-    oneRow = tr; table.classList.add('one'); wrap.classList.add('one'); tr.classList.add('on'); openMore(tr.nextElementSibling, true);
-    oneBar = document.createElement('div'); oneBar.className = 'one-bar no-print';
-    function button(text, act, cls) {
-      var b = document.createElement('button');
-      b.type = 'button'; b.textContent = text; b.className = cls || ''; b.disabled = !act;
-      if (act) b.addEventListener('click', act);
-      return b;
-    }
-    var who = document.createElement('div'), name = document.createElement('strong'), what = document.createElement('span');
-    who.className = 'whom'; what.className = 'muted';
-    name.textContent = tr.querySelector('[data-open]').textContent;
-    what.textContent = (at + 1) + ' of ' + all.length + ' · ' + tr.children[2].textContent.trim() + ' · ' + tr.querySelector('[data-log=visitType]').value;
-    who.appendChild(name); who.appendChild(what);
-    oneBar.appendChild(button('‹ Previous', at > 0 && function () { openOne(all[at - 1]); }));
-    oneBar.appendChild(who);
-    oneBar.appendChild(button('Next ›', at < all.length - 1 && function () { openOne(all[at + 1]); }));
-    oneBar.appendChild(button('Done', closeOne, 'primary'));
-    wrap.insertBefore(oneBar, table);
+    var all = dataRows(), n = all.indexOf(tr);
+    oneRow = tr; table.classList.add('one'); wrap.classList.add('one'); main.classList.add('v-one'); tr.classList.add('on'); openMore(tr.nextElementSibling, true);
+    var bar = el('div', 'one-bar no-print'), who = el('div', 'whom'), what = el('span', 'muted'), rx = el('span', 'vrx');
+    who.appendChild(el('strong', '', tr.querySelector('[data-open]').textContent)); who.appendChild(what); who.appendChild(rx);
+    bar.appendChild(button2('‹ All patients', closeOne));
+    bar.appendChild(who);
+    bar.appendChild(button2('‹ Previous patient', n > 0 && function () { openOne(all[n - 1]); }));
+    bar.appendChild(button2('Next patient ›', n < all.length - 1 && function () { openOne(all[n + 1]); }));
+    var nav = el('ol', 'stepper no-print'), pills = [];
+    STEPS.map(function (s) { return s.name; }).concat(['Review & send']).forEach(function (name, i) {
+      var li = el('li'), b = button2('', function () { showStep(i); }, 'pill');
+      b.appendChild(el('span', 'num', String(i + 1))); b.appendChild(el('span', 'lbl', name));
+      li.appendChild(b); nav.appendChild(li); pills.push(b);
+    });
+    var head = el('div', 'step-head'), title = el('h3'), lead = el('p', 'muted');
+    title.tabIndex = -1;
+    head.appendChild(title); head.appendChild(lead);
+    var review = el('div', 'review'), foot = el('div', 'step-foot no-print');
+    var back = button2('‹ Back', function () { showStep(oneAt - 1); });
+    var next = button2('', function () { if (oneAt < REVIEW) showStep(oneAt + 1); else closeOne(); }, 'primary next');
+    var gone = button2('No-show or cancelled', function () { noShow(tr.getAttribute('data-row'), '1', gone); }, 'link small');
+    gone.title = 'The visit did not take place: it leaves the list, and can be put back.';
+    foot.appendChild(back); foot.appendChild(gone); foot.appendChild(el('span', 'grow')); foot.appendChild(next);
+    wrap.insertBefore(bar, table); wrap.insertBefore(nav, table); wrap.insertBefore(head, table); wrap.insertBefore(review, table); wrap.appendChild(foot);
+    oneUi = { all: [bar, nav, head, review, foot], pills: pills, title: title, lead: lead, review: review, back: back, next: next, what: what, rx: rx, place: (n + 1) + ' of ' + all.length };
+    showStep(typeof at === 'number' ? at : firstOpen(tr));
     window.scrollTo(0, 0);
-    tr.querySelector('[data-log=vitals]').focus();
   }
+  // "No-show or cancelled", and "Put back": the visit leaves the day's list, or returns to it. The day is shown again as it now is.
+  function noShow(id, on, b) {
+    if (pending().length || busy) return say('Wait until everything is saved, then try again.', true);
+    b.disabled = true;
+    fetch('/log/noshow', { method: 'POST', body: new URLSearchParams({ id: id, on: on }) }).then(function (r) {
+      if (!r.ok) throw new Error();
+      if (days) days.forget();
+      window.location.reload();
+    }).catch(function () { b.disabled = false; say('NOT changed. Please try again.', true); });
+  }
+  if (list) list.addEventListener('click', function (e) {
+    var put = e.target.closest('[data-noshow]');
+    if (put) return noShow(put.closest('[data-gone]').getAttribute('data-gone'), '0', put);
+    var card = e.target.closest('[data-visit]'), tr = card && rowById(card.getAttribute('data-visit'));
+    if (tr) openOne(tr);
+  });
+  count();
   function keys(e) {
     if (e.key !== 'Escape') return;
-    if (table.querySelector('details.multi[open]')) return shut();
+    if (!oneRow && table.querySelector('details.multi[open]')) return shut();
     if (oneRow && !e.target.closest('.other')) closeOne();
   }
   document.addEventListener('keydown', keys);
@@ -875,17 +1143,7 @@ function startLog() {
     if (listed) { var d = listed.closest('details'); d.open = false; return d.querySelector('summary').focus(); }
     // "No-show or cancelled": the visit leaves the day's list, where it can be put back. The day is shown again as it now is.
     var ns = e.target.closest('[data-noshow]');
-    if (ns) {
-      if (pending().length || busy) return say('Wait until everything is saved, then try again.', true);
-      var of = ns.closest('tr');
-      ns.disabled = true;
-      fetch('/log/noshow', { method: 'POST', body: new URLSearchParams({ id: of.getAttribute('data-of') || of.getAttribute('data-gone'), on: ns.getAttribute('data-noshow') }) }).then(function (r) {
-        if (!r.ok) throw new Error();
-        if (days) days.forget();
-        window.location.reload();
-      }).catch(function () { ns.disabled = false; say('NOT changed. Please try again.', true); });
-      return;
-    }
+    if (ns) { var of = ns.closest('tr'); return noShow(of.getAttribute('data-of') || of.getAttribute('data-gone'), ns.getAttribute('data-noshow'), ns); }
     var m = e.target.closest('[data-more]');
     if (m) { var under = m.closest('tr').nextElementSibling; return openMore(under, under.hidden); }
     var c = e.target.closest('[data-close]');
@@ -939,6 +1197,8 @@ function startLog() {
       people.appendChild(chip);
       var box = null;
       if (o.row && o.field) boxes().forEach(function (b) { if (b.getAttribute('data-log') === o.field && rowOf(b) === o.row) box = b; });
+      var theirs = o.row && rowById(o.row), card = theirs && cardOf(theirs);
+      if (card) { var at = el('span', 'vwho', o.name + ' is here'); at.style.background = o.color; card.appendChild(at); marks.push(at); }
       if (!box) return;
       // In a part that is folded here, the mark goes on that row's name.
       var more = box.closest('tr.more');
@@ -972,6 +1232,7 @@ function startLog() {
   return {
     refresh: refresh,
     stop: function () {
+      leaveOne();
       over = true; tell(true);
       clearInterval(poll); clearInterval(beat); document.removeEventListener('visibilitychange', seen);
       document.removeEventListener('click', shut); document.removeEventListener('keydown', keys);

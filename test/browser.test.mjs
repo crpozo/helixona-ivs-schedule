@@ -60,11 +60,14 @@ const until = async (what, check) => {
   for (let i = 0; i < 100; i++) { if (await check()) return; await new Promise((ok) => setTimeout(ok, 50)); }
   assert.fail(`never happened: ${what}`);
 };
-async function withPage(use) {
+// The Treatment log opens step by step. Most of these tests are about the whole sheet, so they start on it, the way
+// a browser does once "Whole sheet" was chosen there; `view: 'steps'` starts as a browser new to the site does.
+async function withPage(use, { view = 'sheet' } = {}) {
   const browser = await chromium.launch();
   try {
     const context = await browser.newContext({ timezoneId: 'America/Los_Angeles' });
     context.setDefaultTimeout(5000);
+    if (view === 'sheet') await context.addInitScript(() => { if (!window.localStorage.getItem('logView')) window.localStorage.setItem('logView', 'sheet'); });
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
@@ -307,37 +310,39 @@ test('treatment log: pushes, piggybacks and add-ons are ticked in the cell, a ch
   } finally { await store.remove('appt', 'm'); await store.remove('log', 'm'); }
 });
 
-test('treatment log: a patient can be opened alone and filled in box by box, and a no-show leaves the list', { skip: !chromium }, async () => {
+test('treatment log: from the sheet, a name opens that patient alone, and a no-show leaves the list', { skip: !chromium }, async () => {
   await store.put('appt', { id: 'u', date: today, time: '11:00', column: 3, patientName: 'Sample Later', ivName: 'Mito Boost', notes: '', status: 'scheduled', source: 'manual' });
+  await store.remove('log', 't');
   try { await withPage(async (page) => {
     await page.goto(`${base}/log`);
     const names = await page.locator('tr[data-row] [data-open]').allInnerTexts();
     assert.deepEqual(names, ['Sample Today', 'Sample Later']);
-    // The name opens that patient alone: the same boxes as a form, the rest of the day out of the way.
+    // The name opens that patient alone, step by step: the rest of the day is out of the way.
     await page.locator('tr[data-row="t"] [data-open]').click();
     assert.equal(await page.locator('.one-bar .whom strong').innerText(), 'Sample Today');
     assert.equal(await page.locator('tr[data-row]:visible').count(), 1);
-    assert.equal(await page.isVisible('#more-t'), true);            // with what is usually folded under it
     assert.equal(await page.isVisible('table.log thead'), false);
+    assert.equal(await page.innerText('.step-head h3'), '1. Vital signs');
     assert.equal(await page.evaluate(() => document.activeElement.getAttribute('data-log')), 'vitals'); // ready to type the first value
     // Typed there, it is the same box as in the table: it saves by itself.
-    await page.locator('tr[data-row="t"] [data-log="vitals"]').fill('11872'); // (the box may hold an earlier value)
+    await page.locator('tr[data-row="t"] [data-log="vitals"]').fill('11872');
     await page.keyboard.press('Tab');
     await until('saved', async () => (await store.get('log', 't'))?.vitals === '118/72');
     assert.equal(await page.evaluate(() => document.activeElement.getAttribute('data-log')), 'hr'); // Tab goes on to the next box
-    // Next and Previous go through the day's patients; Done, or Escape, goes back to the table at that patient.
+    // The buttons at the top go through the day's patients; "All patients", or Escape, goes back to the sheet at that patient.
     const at = names.indexOf('Sample Today');
     if (at < names.length - 1) {
-      await page.locator('.one-bar button', { hasText: 'Next' }).click();
+      await page.locator('.one-bar button', { hasText: 'Next patient' }).click();
       assert.equal(await page.locator('.one-bar .whom strong').innerText(), names[at + 1]);
-      await page.locator('.one-bar button', { hasText: 'Previous' }).click();
+      await page.locator('.one-bar button', { hasText: 'Previous patient' }).click();
     }
     assert.equal(await page.locator('.one-bar .whom strong').innerText(), 'Sample Today');
     await page.keyboard.press('Escape');
     assert.deepEqual([await page.locator('.one-bar').count(), await page.isVisible('table.log thead'), await page.isVisible('#more-t'), await page.locator('tr[data-row]:visible').count()], [0, true, false, names.length]);
     assert.equal(await page.inputValue('tr[data-row="t"] [data-log="vitals"]'), '118/72');
+    assert.equal(await page.locator('.off-step').count(), 0); // every box of the sheet is back
     await page.locator('tr[data-row="t"] [data-open]').click();
-    await page.locator('.one-bar button', { hasText: 'Done' }).click();
+    await page.locator('.one-bar button', { hasText: 'All patients' }).click();
     assert.equal(await page.locator('.one-bar').count(), 0);
 
     // "No-show or cancelled", from the patient's details: the visit goes to its own place at the end, and can be put back.
@@ -351,6 +356,87 @@ test('treatment log: a patient can be opened alone and filled in box by box, and
     assert.equal(await page.locator('tbody.away').count(), 0);
     assert.equal(await page.inputValue('tr[data-row="t"] [data-log="vitals"]'), '118/72');
   }); } finally { await store.remove('appt', 'u'); }
+});
+
+test('treatment log: step by step, a patient is opened from the list and each step shows only its own boxes', { skip: !chromium }, async () => {
+  await store.put('appt', { id: 'u', date: today, time: '11:00', column: 3, patientName: 'Sample Later', ivName: 'Mito Boost', notes: '', status: 'scheduled', source: 'manual' });
+  await store.remove('log', 't');
+  try { await withPage(async (page) => {
+    let windows = 0;
+    page.on('dialog', (d) => { windows++; d.dismiss(); });
+    await page.goto(`${base}/log`);
+    // The day opens as the list of its patients; the sheet is out of the way until it is asked for.
+    assert.deepEqual(await page.locator('.visit .vname').allInnerTexts(), ['Sample Today', 'Sample Later']);
+    assert.equal(await page.isVisible('table.log'), false);
+    const card = page.locator('[data-visit="t"]');
+    assert.equal(await card.locator('.vstate').innerText(), 'Not started');
+    const seen = (key) => page.locator(`tr[data-row="t"] [data-log="${key}"], #more-t [data-log="${key}"]`).first().isVisible();
+    const pill = (n) => page.locator('.stepper .pill').nth(n - 1);
+    const next = () => page.locator('.step-foot .next').click();
+    const box = (key) => page.locator(`tr[data-row="t"] [data-log="${key}"]`);
+
+    // 1. Vital signs: only those boxes, under what they ask in plain words.
+    await card.click();
+    assert.equal(await page.innerText('.step-head h3'), '1. Vital signs');
+    assert.deepEqual([await seen('vitals'), await seen('hr'), await seen('ivLocation'), await seen('pullTime'), await page.isVisible('.visits')], [true, true, false, false, false]);
+    assert.equal(await page.locator('tr.on td.f-vitals').evaluate((td) => getComputedStyle(td, '::before').content), '"Blood pressure"');
+    await box('vitals').fill('11872'); await page.keyboard.press('Tab');
+    await box('hr').fill('72'); await page.keyboard.press('Tab');
+    await box('rr').fill('16'); await page.keyboard.press('Tab');
+    await until('the step is ticked off', async () => (await pill(1).getAttribute('class')).includes('done'));
+    assert.equal(await page.locator('.step-foot .next').innerText(), 'NEXT: START THE IV ›');
+
+    // 2. Start the IV. What is asked only when it applies is under the step's own boxes.
+    await next();
+    assert.equal(await page.innerText('.step-head h3'), '2. Start the IV');
+    assert.deepEqual([await seen('vitals'), await seen('ivLocation'), await seen('ivStart'), await seen('portFlushed'), await seen('oxygenStart')], [false, true, true, true, false]);
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute('data-log')), 'ivLocation');
+    await box('ivLocation').selectOption('R AC');
+    await page.locator('tr[data-row="t"] td.f-ivStart [data-now]').click();
+    await until('the start time is saved', async () => /^\d\d:\d\d$/.test((await store.get('log', 't'))?.ivStart ?? ''));
+    assert.match(await pill(2).getAttribute('class'), /part/); // begun: who started it is still missing
+
+    // 3. What was given: the ticks are on the screen, as the IV's own recipe; one more push is ticked.
+    await next();
+    assert.equal(await page.innerText('.step-head h3'), '3. What was given');
+    const pushes = page.locator('tr[data-row="t"] td.f-pushes');
+    assert.equal(await pushes.locator('label', { hasText: 'Thiamine' }).isVisible(), true); // no list to unfold
+    assert.deepEqual(await pushes.locator('input:checked').evaluateAll((list) => list.map((c) => c.value)), ['Methylcobalamin', 'Pyridoxine', 'Leucovorin']);
+    await pushes.locator('label', { hasText: 'Thiamine' }).click();
+    await until('the pushes are saved with their number', async () => { const l = await store.get('log', 't'); return l?.pushes === 'Methylcobalamin, Pyridoxine, Leucovorin, Thiamine' && l?.pushCount === '4'; });
+    await page.locator('h2').first().click(); // a press elsewhere does not fold the ticks away
+    assert.equal(await pushes.locator('label', { hasText: 'Thiamine' }).isVisible(), true);
+
+    // The steps can be reached in any order from the top; the last one reads everything back.
+    await pill(6).click();
+    assert.equal(await page.innerText('.step-head h3'), 'Review');
+    const review = await page.innerText('.review');
+    assert.match(review, /4 boxes are still empty/);
+    assert.match(review, /Blood pressure\s+118\/72[^]*Started by\s+Not filled in[^]*Pushes given\s+Methylcobalamin, Pyridoxine, Leucovorin, Thiamine[^]*Piggybacks given\s+Magnesium Sulfate, Levocarnitine · as in the recipe[^]*Pull time\s+Not filled in/);
+    assert.match(review, /nothing is sent from here/); // not a chart the robot may write in
+    await page.locator('.review section', { hasText: 'Final pull' }).locator('button', { hasText: 'Change' }).click();
+    assert.equal(await page.innerText('.step-head h3'), '5. Final pull');
+    assert.deepEqual([await seen('pullTime'), await seen('notes'), await seen('oxygenStart'), await seen('glutGrams')], [true, true, true, false]);
+
+    // Back in the list, the card says how far the visit is. A visit is picked up where it was left.
+    await page.locator('.one-bar button', { hasText: 'All patients' }).click();
+    assert.equal(await page.isVisible('.visits'), true);
+    assert.equal(await card.locator('.vstate').innerText(), 'In progress');
+    assert.deepEqual(await card.locator('.vsteps i').evaluateAll((list) => list.map((c) => c.className)), ['done', 'part', 'done', '', '']);
+    await card.click();
+    assert.equal(await page.innerText('.step-head h3'), '2. Start the IV');
+    await page.keyboard.press('Escape');
+
+    // The whole sheet holds the same boxes; the choice is kept for the next visit to the page.
+    await page.locator('#log-view [data-view="sheet"]').click();
+    assert.deepEqual([await page.isVisible('table.log thead'), await page.isVisible('.visits')], [true, false]);
+    assert.equal(await page.inputValue('tr[data-row="t"] [data-log="vitals"]'), '118/72');
+    await page.reload();
+    assert.deepEqual([await page.isVisible('table.log thead'), await page.isVisible('.visits')], [true, false]);
+    await page.locator('#log-view [data-view="steps"]').click();
+    assert.deepEqual([await page.isVisible('table.log'), await page.isVisible('.visits')], [false, true]);
+    assert.equal(windows, 0);
+  }, { view: 'steps' }); } finally { await store.remove('appt', 'u'); await store.remove('log', 't'); }
 });
 
 test('treatment log: a box that cannot be saved keeps its day on screen, and so does a lost connection', { skip: !chromium }, async () => {

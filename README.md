@@ -16,8 +16,31 @@ A small website for tracking IV prescriptions and printing each day's IV appoint
 
 ## Treatment log
 
-`/log` has the columns of the staff's paper/sheet log (vitals, IV start, NAD, pushes, piggybacks, add-ons,
-glutathione, final pull, notes). Rows come from the day's eCW schedule; each box saves by itself (`log` records, keyed by the visit).
+`/log` is where the nurses write down each IV visit. The day opens **step by step**: a list of its patients, each
+a card under its IV column that says how far the visit is (vitals, IV start, given, glut, pull) and whether its
+prescription is valid. A card opens that patient alone, with one step on screen at a time and only that step's
+boxes, under what they ask in plain words:
+
+1. **Vital signs** – the IV for the visit and whether its prescription is valid; blood pressure, heart rate,
+   respirations, temperature, oxygen.
+2. **Start the IV** – location, start time (“Now” takes the clock's), who started it.
+3. **What was given** – NAD, the pushes and the piggybacks as ticks already on the screen (they start as the IV's own
+   recipe), add-ons, notes.
+4. **Glutathione** – grams and start time.
+5. **Final pull** – pull time, who pulled it, notes.
+6. **Review & send** – everything recorded, read back step by step, with what a visit always has and is still
+   empty in red; “Change” beside a step goes to it. Here is “Send to eCW”, for a chart the robot may write in.
+
+What is asked only when it applies (a change of hydration, a port flush, oxygen, mast cell medicines, an end time
+that differs) is under the step it belongs to. The steps can be taken in any order from the row of pills at the
+top, which tick themselves off; nothing blocks going on. A visit is picked up again at its first step that is not
+done. The steps and what each asks for are `LOG_STEPS` in `src/shared/log.mjs`.
+
+**Whole sheet**, one press away at the top (the choice is kept in that browser), is the same day as one table with
+the columns of the staff's paper/sheet log (vitals, IV start, NAD, pushes, piggybacks, add-ons, glutathione, final
+pull, notes); it is also what prints. Both show the same boxes: the step screens are that patient's row of the
+sheet, laid out a step at a time. Rows come from the day's eCW schedule; each box saves by itself (`log` records,
+keyed by the visit).
 What the eCW note cannot go without is in the row; “Note details” under a row holds what is asked only when it
 applies. What is typed stays here unless someone presses “Send to eCW” (below): that button, with where the note
 stands, is at the end of the row itself, in sight without unfolding anything. The column is there only on a day
@@ -54,12 +77,11 @@ What the boxes ask, as the clinic set it on 2026-12-30:
 - **NAD** 25 to 500 mg, **Glut** up to 3.0 g; anything else through “Other…”.
 - A **mast cell IV** (its visit type says Mast or MCAS) shows its own medicines without being asked.
 
-**One patient at a time.** The patient's name opens that patient alone: the same boxes laid out as a form, with what
-is usually folded under the row, and the rest of the day out of the way. Tab goes from box to box; Previous and
-Next go through the day's patients; Done or Escape goes back to the table.
+**From the sheet**, the patient's name opens the same step screens for that patient; “All patients” or Escape
+goes back. Tab goes from box to box; the buttons at the top go through the day's patients.
 
-**No-show or cancelled.** From a patient's Note details, the visit goes to a place of its own at the end of the day's
-list, where it can be put back. What was typed is kept, and no prescription is missed for it under “Visits without
+**No-show or cancelled.** From the foot of a patient's step screens (or the Note details of a row of the sheet), the
+visit goes to a place of its own at the end of the day's list, where it can be put back. What was typed is kept, and no prescription is missed for it under “Visits without
 Rx”. It is staff's word (`noShow` on the `log` record); the visit itself still comes from eCW.
 
 On a wide screen the sheet behaves like a spreadsheet with frozen panes: it scrolls inside its own frame, and the

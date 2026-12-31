@@ -440,11 +440,11 @@ test('treatment log: the rest of the eCW note is kept under each row and checked
   assert.match(body, /<th class="g-vit start">BP<\/th><th class="g-vit" title="Heart rate \(\/min\)">HR<\/th><th class="g-vit" title="Respirations \(\/min\)">Resp<\/th><th class="g-vit" title="Temperature \(F\)">Temp<\/th><th class="g-vit" title="Oxygen \(%\)">O2<\/th>/);
   // Pushes and piggybacks: which ones, as a list of ticks in the cell, each with its number. No time is asked for any.
   const ticks = (cell) => [...row.split(`f-${cell}"`)[1].split('</details>')[0].matchAll(/<label><input type="checkbox" value="([^"]+)"( checked)?>/g)].map((m) => `${m[1]}${m[2] ? '*' : ''}`);
-  assert.match(row, /<td class="g-push f-pushes" data-label="Pushes: Which"><details class="multi" data-multi><summary aria-label="Pushes: Which, Note One"><span class="chosen">Methylcobalamin, Thiamine<\/span><\/summary>/);
+  assert.match(row, /<td class="g-push f-pushes" data-label="Pushes: Which"[^>]*><details class="multi" data-multi><summary aria-label="Pushes: Which, Note One"><span class="chosen">Methylcobalamin, Thiamine<\/span><\/summary>/);
   assert.deepEqual(ticks('pushes'), ['Methylcobalamin*', 'B Complex 100', 'Dexpanthenol', 'Pyridoxine', 'Leucovorin', 'Thiamine*']);
-  assert.match(row, /<td class="g-pig f-piggybacks" data-label="Piggybacks: Which"><details class="multi" data-multi><summary aria-label="Piggybacks: Which, Note One"><span class="chosen">Magnesium Sulfate<\/span><\/summary>/);
+  assert.match(row, /<td class="g-pig f-piggybacks" data-label="Piggybacks: Which"[^>]*><details class="multi" data-multi><summary aria-label="Piggybacks: Which, Note One"><span class="chosen">Magnesium Sulfate<\/span><\/summary>/);
   assert.deepEqual(ticks('piggybacks'), ['Magnesium Sulfate*', 'Magnesium Chloride', 'Levocarnitine']);
-  assert.match(row, /<td class="g-pig start f-piggyCount" data-label="Piggybacks: #"><select data-log="piggyCount"/);
+  assert.match(row, /<td class="g-pig start f-piggyCount" data-label="Piggybacks: #"[^>]*><select data-log="piggyCount"/);
   assert.doesNotMatch(body, /Pushes: time given|pushMethylB12/);
   // Left untouched, they are those of the IV's own recipe, and the box says so (the second row is a mast cell IV: none known).
   assert.match(second, /<details class="multi" data-multi><summary aria-label="Pushes: Which, Note Two"><span class="chosen"><span class="muted">Choose…<\/span><\/span>/);
@@ -469,18 +469,57 @@ test('treatment log: the rest of the eCW note is kept under each row and checked
   const addOns = row.split('f-addOns')[1];
   assert.deepEqual([...addOns.split('</details>')[0].matchAll(/<span class="grp">([^<]+)<\/span>|<label><input type="checkbox" value="([^"]+)"( checked)?>/g)].map((m) => m[1] ?? `${m[2]}${m[3] ? '*' : ''}`),
     ['Pushes', 'Zofran 4 mg*', 'Zofran 4 mg (second dose)', 'Toradol 30 mg', 'Piggy Backs', 'Rocephin*', 'Benadryl 25 mg']);
-  assert.match(addOns, /<div class="with" data-with="Rocephin"><div class="fld"><span>Rocephin dose<\/span><select data-log="rocephinDose"[^]*?<span>Rocephin time<\/span><input type="time" value="07:50" data-log="rocephinTime"/);
+  assert.match(addOns, /<div class="with" data-with="Rocephin"><div class="fld"[^>]*><span>Rocephin dose<\/span><select data-log="rocephinDose"[^]*?<span>Rocephin time<\/span><input type="time" value="07:50" data-log="rocephinTime"/);
   assert.match(second.split('f-addOns')[1], /<div class="with" data-with="Rocephin" hidden>/);
   // The lists have what was asked for: NAD 25 and 500, glutathione 3.0, and no sterile water anywhere.
   assert.match(row, /data-log="nadMg"[^>]*><option value=""><\/option><option>25<\/option><option>50<\/option>[^]*?<option>250<\/option><option selected>500<\/option><option value="__other">/);
   assert.match(row, /data-log="glutGrams"[^>]*>[^]*?<option>2\.0<\/option><option selected>3\.0<\/option><option value="__other">/);
   assert.doesNotMatch(body, /Sterile Water/);
   // A change of hydration is asked only when there is one: a tick opens the list of bags.
-  assert.match(first, /<div class="fld tog"><label class="tick"><input type="checkbox" data-toggle checked> Hydration change<\/label><select data-log="bag"[^>]*><option value=""><\/option><option>No hydration<\/option><option>Normal Saline 250 mL<\/option><option>Normal Saline 500 mL<\/option><option selected>Normal Saline 1000 mL<\/option><option>Lactated Ringers 250 mL<\/option><option>Lactated Ringers 500 mL<\/option><option>Lactated Ringers 1000 mL<\/option><\/select>/);
+  assert.match(first, /<div class="fld tog"[^>]*><label class="tick"><input type="checkbox" data-toggle checked> Hydration change<\/label><select data-log="bag"[^>]*><option value=""><\/option><option>No hydration<\/option><option>Normal Saline 250 mL<\/option><option>Normal Saline 500 mL<\/option><option selected>Normal Saline 1000 mL<\/option><option>Lactated Ringers 250 mL<\/option><option>Lactated Ringers 500 mL<\/option><option>Lactated Ringers 1000 mL<\/option><\/select>/);
   assert.match(second, /<label class="tick"><input type="checkbox" data-toggle> Hydration change<\/label><select data-log="bag"[^>]* hidden>/);
-  assert.match(first, /<section class="g-vit"><h4>Oxygen<\/h4><div class="flds"><div class="fld"><span>Started<\/span>[^]*?<span>Stopped<\/span>/);
+  assert.match(first, /<section class="g-vit"><h4>Oxygen<\/h4><div class="flds"><div class="fld"[^>]*><span>Started<\/span>[^]*?<span>Stopped<\/span>/);
   assert.doesNotMatch(first, /Extra medicines/);
   assert.match(second, /<details class="g-glut" data-mast open>/); // a mast cell IV shows its medicines
+});
+
+test('treatment log: the day opens as a list of patients that says how far each visit is, and every box belongs to one step', async () => {
+  const store = await getStore();
+  const { LOG_FIELDS, LOG_STEPS, stepOf, stepStates } = await import('../src/shared/log.mjs');
+  const { visitState } = await import('../src/web/views.mjs');
+  const date = '2031-09-09';
+  await store.put('appt', { id: 'st1', date, column: 1, time: '09:00', patientName: 'Step One', ivName: 'Mito Boost', status: 'scheduled' });
+  await store.put('appt', { id: 'st2', date, column: 2, time: '09:30', patientName: 'Step Two', ivName: 'Mito Boost', status: 'scheduled' });
+  for (const [field, value] of Object.entries({ vitals: '120/80', hr: '70', rr: '16', ivStart: '09:05' })) await req('POST', '/log/save', { id: 'st1', field, value });
+  let { body } = await req('GET', `/log?date=${date}`);
+  const cards = (html) => Object.fromEntries(html.split('data-visit="').slice(1).map((h) => [h.slice(0, h.indexOf('"')), h.slice(0, h.indexOf('</button>'))]));
+  assert.deepEqual(Object.keys(cards(body)), ['st1', 'st2']);
+  assert.match(body, /<section class="vcol"><h3>IV 1<\/h3>[^]*<section class="vcol"><h3>IV 2<\/h3>/); // under its IV column
+  // The vital signs are done, the IV is begun (a start time, no site or initials yet), the rest is untouched.
+  assert.match(cards(body).st1, /<span class="vname">Step One<\/span>[^]*<span class="vsteps"><i class="done">Vitals<\/i><i class="part">IV start<\/i><i class="">Given<\/i><i class="">Glut<\/i><i class="">Pull<\/i><\/span>\n<span class="vstate going">In progress<\/span>/);
+  assert.match(cards(body).st2, /<span class="vstate ">Not started<\/span>/);
+  // The whole sheet is one press away, and each of its boxes says which step asks for it and whether a visit always has it.
+  assert.match(body, /<span class="seg no-print" id="log-view"[^>]*><button type="button" data-view="steps" aria-pressed="true">Step by step<\/button><button type="button" data-view="sheet" aria-pressed="false">Whole sheet<\/button><\/span>/);
+  assert.match(body, /<td class="g-vit start f-vitals" data-label="Vitals: BP" data-ask="Blood pressure" data-phase="0"><input type="text" value="120\/80"[^>]* data-need /);
+  assert.match(body, /<td class="g-vit f-temp" data-label="Vitals: Temp" data-ask="[^"]+" data-phase="0"><input type="text" value="" (?![^>]*data-need)/); // asked, never demanded
+  assert.match(body, /<div class="fld tog" data-ask="Hydration change" data-phase="1">/);
+  assert.match(body, /data-steps="\[\{&quot;name&quot;:&quot;Vitals&quot;,&quot;title&quot;:&quot;Vital signs&quot;/);
+  for (const f of LOG_FIELDS) assert.ok(stepOf(f.key) >= 0, `${f.key} is on no step`);
+  assert.deepEqual(LOG_STEPS.map((st) => st.name), ['Vitals', 'IV start', 'Given', 'Glutathione', 'Final pull']);
+
+  // How a visit stands: nothing typed, on its way, everything a visit always has, its note in eCW.
+  const all = { vitals: '120/80', hr: '70', rr: '16', ivLocation: 'R AC', ivStart: '09:05', ivInitials: 'Dana Demo', glutGrams: 'No GSH', pullTime: '10:40', pullInitials: 'Dana Demo' };
+  assert.deepEqual(stepStates({ visitType: 'Mito Boost' }), ['', '', '', '', '']); // the IV's own name is not something typed
+  assert.equal(visitState({}).text, 'Not started');
+  assert.equal(visitState({ ...all, pullInitials: '' }).text, 'In progress');
+  assert.deepEqual(visitState(all), { states: ['done', 'done', '', 'done', 'done'], text: 'Finished', cls: 'fin' }); // the pushes of the IV's own recipe need no tick
+  assert.equal(visitState({ ...all, ecwNote: { status: 'sent', at: '2031-09-09T18:00:00Z', by: 'dana' } }).text, 'Note in eCW');
+
+  // A no-show leaves the list for its own place under it, where it can be put back.
+  assert.equal((await req('POST', '/log/noshow', { id: 'st2', on: '1' })).statusCode, 200);
+  ({ body } = await req('GET', `/log?date=${date}`));
+  assert.deepEqual(Object.keys(cards(body)), ['st1']);
+  assert.match(body, /<div class="vaway"><h3>No-show or cancelled<\/h3><div class="gone" data-gone="st2"><strong>Step Two<\/strong>[^]*?<button type="button" class="link small" data-noshow="0">Put back<\/button><\/div><\/div>/);
 });
 
 test('treatment log: "Send to eCW" checks the row, starts the robot once and shows how it went', async () => {
@@ -506,11 +545,11 @@ test('treatment log: "Send to eCW" checks the row, starts the robot once and sho
   const rowsOf = async () => Object.fromEntries((await req('GET', `/log?date=${date}`)).body.split('data-row="').slice(1).map((h) => [h.slice(0, h.indexOf('"')), h]));
   const { s1: sam, s2: rita } = await rowsOf();
   // The button is at the end of the row itself, in sight: nothing has to be unfolded to find it.
-  assert.match(sam, /<td class="f-ecw ecw no-print" data-label="eCW note" data-ecw><div class="ecw-state" role="status">.*<\/div>\n<button type="button" class="primary send" data-send aria-label="Send to eCW: the note of Test, Sam">Send to eCW<\/button><ul class="ecw-problems reason red" hidden><\/ul><\/td><\/tr><tr class="more/);
+  assert.match(sam, /<td class="f-ecw ecw no-print" data-label="eCW note"[^>]* data-ecw><div class="ecw-state" role="status">.*<\/div>\n<button type="button" class="primary send" data-send aria-label="Send to eCW: the note of Test, Sam">Send to eCW<\/button><ul class="ecw-problems reason red" hidden><\/ul><\/td><\/tr><tr class="more/);
   assert.doesNotMatch(sam.slice(sam.indexOf('<tr class="more')), /data-send|data-ecw/);
   new Function((await req('GET', '/app.js')).body); // the page's script must at least parse, or no box saves
   assert.doesNotMatch(rita, /data-send/);
-  assert.match(rita, /<td class="f-ecw no-print"><\/td><\/tr>/); // her row keeps the column, empty
+  assert.match(rita, /<td class="f-ecw no-print"[^>]*><\/td><\/tr>/); // her row keeps the column, empty
   // A day on which no note can be sent has no such column at all.
   await store.put('appt', { id: 'r9', date: '2031-07-09', column: 1, time: '08:00', patientName: 'Real, Rita', ivName: 'Mito Boost', status: 'scheduled' });
   assert.doesNotMatch((await req('GET', '/log?date=2031-07-09')).body, /f-ecw|g-ecw/);
@@ -916,7 +955,7 @@ test('visits without a valid Rx: the IV visits no prescription covered, with wha
   const card = (await req('GET', `/day?date=${day(-2)}`)).body.split('<div class="appt').find((c) => c.includes('Gail Gap'));
   assert.match(card, /CASH Rocephin <span class="muted small">· cash visit: no prescription needed<\/span>/);
   assert.doesNotMatch(card.slice(0, card.indexOf('>')), /is-(red|yellow|green)/); // no light at all
-  assert.match((await req('GET', `/log?date=${day(-2)}`)).body, /<td class="valid" data-label="Valid IV\?"><span class="muted" title="[^"]+">Cash visit: no Rx needed<\/span>/);
+  assert.match((await req('GET', `/log?date=${day(-2)}`)).body, /<td class="valid" data-label="Valid IV\?"[^>]*><span class="muted" title="[^"]+">Cash visit: no Rx needed<\/span>/);
   // Each row: the dates, each a link to its day; from when a renewal is needed; what is on file and why it did not cover them.
   assert.match(all['Mito Boost'], new RegExp(`<strong>2</strong> <span class="muted">visits:</span> <a href="/day\\?date=${day(-8)}" title="Marked as given in eCW: open that day">${fmtDate(day(-8))}</a>, <a href="/day\\?date=${today}" class="today" title="Today\\. Not closed out in eCW: open that day">${fmtDate(today)}</a>`));
   assert.match(all['Mito Boost'], new RegExp(`<td data-label="Renewal needed from" class="num">${fmtDate(day(-8))}</td>\\n<td data-label="Prescription on file" class="iv"><span class="tag expired">Expired ${fmtDate(day(-12))}</span><span class="sub muted small">${fmtDate(day(-150))} – ${fmtDate(day(-12))} · Sam Sample, MD</span><span class="sub small unread"[^>]*>eCW does not open the TEL of 9/3/2026</span>`));

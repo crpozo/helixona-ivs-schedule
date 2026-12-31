@@ -148,6 +148,41 @@ export const LOG_FIELDS = [
 
 const STAFF_KEYS = LOG_FIELDS.filter((f) => f.options === 'staff').map((f) => f.key);
 
+// The nurse's way through one visit, in the order she does it: one screen for each step, with only that step's
+// boxes. `need` are the boxes a finished visit always has; the others are filled in only when they apply.
+const MAST_KEYS = NOTE_FIELDS.filter((f) => f.panel === 'Mast cell IV').map((f) => f.key);
+export const LOG_STEPS = [
+  { name: 'Vitals', short: 'Vitals', title: 'Vital signs', lead: 'Check that this is the right IV and that its prescription is valid, then take the vital signs.',
+    fields: ['visitType', 'vitals', 'hr', 'rr', 'temp', 'o2'], need: ['vitals', 'hr', 'rr'] },
+  { name: 'IV start', short: 'IV start', title: 'Start the IV', lead: 'Where the IV went in, the time it started and who started it. Press “Now” for the time on the clock.',
+    fields: ['ivLocation', 'ivStart', 'ivInitials', 'bag', 'portFlushed'], need: ['ivLocation', 'ivStart', 'ivInitials'] },
+  { name: 'Given', short: 'Given', title: 'What was given', lead: 'The ticks start as this IV’s own recipe. Change only what was different today; add-ons are ticked the same way.',
+    fields: ['nadMg', 'pushCount', 'pushes', 'piggyCount', 'piggybacks', 'addOns', 'rocephinDose', 'rocephinTime', 'pushNotes'], need: [] },
+  { name: 'Glutathione', short: 'Glut', title: 'Glutathione', lead: 'How many grams and when it started. Choose “No GSH” when none was given.',
+    fields: ['glutGrams', 'glutStart', 'glutStop'], need: ['glutGrams'] },
+  { name: 'Final pull', short: 'Pull', title: 'Final pull', lead: 'When the IV came out and who pulled it. The rest is only for when it applies.',
+    fields: ['pullTime', 'pullInitials', 'notes', 'ivStop', 'oxygenStart', 'oxygenStop', ...MAST_KEYS], need: ['pullTime', 'pullInitials'] },
+];
+// What each box asks, in plain words, on those screens. (The sheet keeps its own short column headings.)
+export const ASK = {
+  visitType: 'IV for this visit', vitals: 'Blood pressure', hr: 'Heart rate', rr: 'Respirations', temp: 'Temperature (°F)', o2: 'Oxygen (%)',
+  ivLocation: 'IV location', ivStart: 'Start time', ivInitials: 'Started by', bag: 'Hydration change', portFlushed: 'Port flushed?',
+  nadMg: 'NAD (mg), if given', pushCount: 'How many pushes', pushes: 'Pushes given', piggyCount: 'How many piggybacks', piggybacks: 'Piggybacks given',
+  addOns: 'Add-ons given', rocephinDose: 'Rocephin dose', rocephinTime: 'Rocephin time', pushNotes: 'Notes on pushes and piggybacks',
+  glutGrams: 'Glutathione (grams)', glutStart: 'Glutathione start time', glutStop: 'Glutathione ended',
+  pullTime: 'Pull time', pullInitials: 'Pulled by', notes: 'Notes', ivStop: 'Primary infusion ended', oxygenStart: 'Oxygen started', oxygenStop: 'Oxygen stopped',
+};
+/** The step (0, 1, 2...) that asks for a box, or -1. */
+export const stepOf = (key) => LOG_STEPS.findIndex((s) => s.fields.includes(key));
+/**
+ * How far each step of a visit is: 'done' (what it always needs is there; for a step that needs nothing, something
+ * is), 'part' (begun) or '' (untouched). The IV's own name does not count as something typed.
+ */
+export const stepStates = (log = {}) => LOG_STEPS.map((s) => {
+  const has = (k) => k !== 'visitType' && Boolean(log[k]);
+  return (s.need.length ? s.need.every(has) : s.fields.some(has)) ? 'done' : s.fields.some(has) ? 'part' : '';
+});
+
 /** The visit with the IV chosen in the log, if it was changed there; `ecwIvName` keeps what eCW says. */
 export const withChosenIv = (appt, log) => (log?.visitType && log.visitType !== appt.ivName
   ? { ...appt, ivName: log.visitType, ecwIvName: appt.ivName } : appt);
