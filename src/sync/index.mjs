@@ -4,8 +4,8 @@ import { createHash } from 'node:crypto';
 import { getStore } from '../shared/store.mjs';
 import { IV_COLUMNS, mergeSameOrders, norm, todayPT } from '../shared/logic.mjs';
 import { putNote } from '../shared/notes.mjs';
-import { fetchEcwData, writeEcwNote, EcwNotConfiguredError } from './ecw.mjs';
-import { buildNote, mayWrite } from '../shared/ecw-note.mjs';
+import { fetchEcwData, lookEcwForm, writeEcwNote, EcwNotConfiguredError } from './ecw.mjs';
+import { buildNote, isTestChart, mayWrite } from '../shared/ecw-note.mjs';
 import { useRecipeBook, withChosenIv } from '../shared/log.mjs';
 import { applySync } from './apply.mjs';
 import { FIRST_READ_DAYS, MAX_PROVIDER_NOTES_FIRST } from './ecw-screens.mjs';
@@ -116,6 +116,25 @@ export async function runWrite({ id, token } = {}, { store, write = writeEcwNote
 }
 
 /**
+ * Diagnostic, run by hand: what one of eCW's IV infusion forms offers (its boxes and the choices of its lists), read on
+ * the visit `id` of one of eCW's test charts. Nothing is changed in eCW. The result goes to the log, a few lines at a
+ * time: the form's own wording only, and no person's name.
+ */
+export async function runLook({ id, form } = {}, { store, look = lookEcwForm, credentials, today = todayPT(), say = (line) => console.log(JSON.stringify(line)) } = {}) {
+  store ??= await getStore();
+  const appt = id ? await store.get('appt', id) : null;
+  if (!appt || !isTestChart(appt.patientName)) return { ok: false, reason: 'The forms are looked at on eCW test charts only.' };
+  try {
+    const seen = await look({ credentials: credentials ?? await loadCredentials(), today, form, at: (step) => say({ look: step }),
+      visit: { date: appt.date, time: appt.time, column: Number(appt.column), patientName: appt.patientName, visitType: appt.ecwIvName ?? appt.ivName } });
+    for (let i = 0; i < seen.items.length; i += 40) say({ seen: { form: seen.form, hasForm: seen.hasForm, from: i, items: seen.items.slice(i, i + 40) } });
+    return { ok: true, form: seen.form, items: seen.items.length };
+  } catch (err) {
+    return { ok: false, reason: err?.safe ? err.message : 'The robot could not read the form.' };
+  }
+}
+
+/**
  * How many days back a run may be asked to go: two years and a little, which is as far as a full read of a
  * patient reaches. (It was 120 while a day was reached one "previous day" at a time.)
  */
@@ -126,6 +145,11 @@ export const handler = async (event = {}, context) => {
   if (event.write) {
     const out = await runWrite(event.write);
     console.log(JSON.stringify({ msg: 'note', ...out })); // the outcome only: the row holds the reason
+    return out;
+  }
+  if (event.look) {
+    const out = await runLook(event.look);
+    console.log(JSON.stringify({ msg: 'look', ...out }));
     return out;
   }
   const left = context?.getRemainingTimeInMillis?.();

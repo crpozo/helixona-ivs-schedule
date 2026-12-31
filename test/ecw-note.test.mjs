@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { buildNote } from '../src/shared/ecw-note.mjs';
 import { addDays, todayPT } from '../src/shared/logic.mjs';
-import { writeIvNote, NoteStop } from '../src/sync/ecw-note.mjs';
+import { lookAtForm, writeIvNote, NoteStop } from '../src/sync/ecw-note.mjs';
 
 let chromium;
 for (const from of [import.meta.url, '/opt/node-tools/']) {
@@ -165,5 +165,35 @@ test('note writer: a box that does not take its value, or a question it does not
   await withEcw(async (page, write) => {
     await page.evaluate(() => { window.dropVitals = true; });
     await stops(write(planFor('Test, Pat,(Patty Demo...)', '08:00')), /did not take the vitals/, true);
+  });
+});
+
+test('note writer: looking at a form lists what it offers, on a test chart, and leaves eCW as it was', { skip: !chromium }, async () => {
+  await withEcw(async (page) => {
+    const steps = [];
+    const seen = await lookAtForm(page, today, { date: today, time: '08:00', column: 2, patientName: 'Test, Pat,(Patty Demo...)', visitType: 'Mito Boost' }, { waits: 0.01, at: (s) => steps.push(s) });
+    assert.deepEqual([seen.form, seen.hasForm, steps], ['IV Infusion - OVC/ONVC', false, ['visit', 'form:open', 'form:read']]);
+    const of = (kind) => seen.items.filter((i) => i.kind === kind);
+    assert.deepEqual(of('section').map((s) => s.text).slice(0, 3), ['Rocephin Infusion', 'Primary Infusion - Ascorbic Acid', 'Primary Infusion - Non-Ascorbic Acid']);
+    // Every list's choices, each with the form's wording before it: a list that is not on screen yet too.
+    const lists = of('list');
+    assert.deepEqual(lists.map((l) => [/Primary Infusion -$/.test(l.before), l.shown, l.options.length]).filter(([primary]) => primary), [[true, true, 4], [true, true, 2]]);
+    assert.deepEqual(lists.find((l) => /Primary Infusion -$/.test(l.before)).options, ['Cellular Boost', 'Mega C 25g', 'Mito Boost', 'Mini Mito Boost']);
+    assert.deepEqual(lists.find((l) => /Concurrent Infusion/.test(l.before)).shown, false);
+    // Who may order is counted, not copied; nor are the nurses' names.
+    assert.deepEqual(lists.find((l) => /Ordering Provider/.test(l.before)).options, ['(2 people)', 'NP/PA']);
+    assert.equal(JSON.stringify(seen).includes('Demo'), false);
+    assert.equal(of('radio').filter((r) => r.person).length, 4);
+    // The boxes to tick, by their own words.
+    assert.ok(of('tick').some((t) => t.text === 'Sterile Water 500mL') && of('radio').some((r) => r.text === 'IV Infusion (non-Ascorbic Acid)'));
+    // Nothing was ticked, chosen or saved.
+    assert.equal(await page.locator('.modal.in#pn input:checked').count(), 0);
+    assert.equal(await page.locator('.modal.in#pn .badges-text').count(), 0);
+    assert.deepEqual(await state(page), { saves: [], forbidden: [], charts: await page.evaluate(() => window.charts) });
+  });
+  // Never on a real patient's chart: refused before eCW is opened.
+  await withEcw(async (page) => {
+    await stops(lookAtForm(page, today, { date: today, time: '13:00', column: 2, patientName: 'Alpha, Ann', visitType: 'Mito Boost' }, { waits: 0.01 }), /test charts only/, false);
+    assert.deepEqual((await state(page)).saves, []);
   });
 });

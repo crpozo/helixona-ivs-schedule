@@ -12,7 +12,7 @@
 //   - it never locks: a nurse reviews the note and locks it;
 //   - steps are logged by name only, never what is on the screen.
 import { addDays, norm } from '../shared/logic.mjs';
-import { clock12, formFor, mayWrite } from '../shared/ecw-note.mjs';
+import { clock12, formFor, isTestChart, mayWrite } from '../shared/ecw-note.mjs';
 import { nameMatch, time12To24 } from './ecw-parse.mjs';
 import { openOfficeVisits, showResource, previousDay, readRows, OV, IV_RESOURCES } from './ecw-screens.mjs';
 
@@ -36,7 +36,7 @@ const wait = (page, ms) => page.waitForTimeout(Math.max(20, ms * pause));
 const notices = (page) => page.evaluate(() => [...document.querySelectorAll('.bootstrap-dialog,.bootbox,.modal.in:not(#pn)')]
   .filter((e) => e.getBoundingClientRect().width > 0 && e.innerText.trim()).map((e) => e.innerText.trim().replace(/\s+/g, ' ')));
 
-async function openVisit(page, today, plan, { realPatients }) {
+async function openVisit(page, today, plan, { realPatients, look = false }) {
   const back = dayDiff(today, plan.date);
   if (back < 0 || back > MAX_DAYS_BACK) throw new NoteStop(`Notes can be sent for visits of the last ${MAX_DAYS_BACK} days only.`);
   const resource = IV_RESOURCES.find((r) => r.column === plan.column);
@@ -60,9 +60,11 @@ async function openVisit(page, today, plan, { realPatients }) {
   const visit = /Date:\s*(\d\d\/\d\d\/\d{4})\s*Time:\s*(\d\d?:\d\d\s*[AP]M)/i.exec(text);
   if (!visit || visit[1] !== usDate(plan.date) || time12To24(visit[2]) !== plan.time) throw new NoteStop('eCW opened a different visit. Nothing was written.');
   const section = (label, next) => new RegExp(`${label}:([\\s\\S]*?)${next}:`).exec(text)?.[1] ?? '';
-  if (/IV\s+Infusion\s+-/i.test(section('Procedures', 'Immunizations'))) throw new NoteStop('This visit already has an IV infusion note in eCW.');
+  const hasForm = /IV\s+Infusion\s+-/i.test(section('Procedures', 'Immunizations'));
+  if (hasForm && !look) throw new NoteStop('This visit already has an IV infusion note in eCW.');
   const insurance = /Primary Insurance:\s*([^\n]*)/i.exec(text)?.[1] ?? '';
   const form = formFor(/^(Payer ID|Case Manager)/i.test(insurance) ? '' : insurance);
+  if (look) return { form, hasForm };
   if (!form) throw new NoteStop('The insurance in eCW does not tell which IV form to use (cash, or both Medicare and Anthem). Write the note in eCW by hand.');
   return { form };
 }
@@ -355,6 +357,67 @@ async function readBack(page, plan, form, at) {
   for (const what of missing) at(`read-back-missing:${what}`);
   if (missing.length) throw new NoteStop('The note is in eCW but does not read back as expected. Review it in eCW before locking it.', { saved: true });
   return cptCodes;
+}
+
+/**
+ * Diagnostic, run by hand: what one IV infusion form offers. Its boxes to tick in the order they stand, with the
+ * form's own wording before each, and every drop-down's choices. Only on one of eCW's own test charts. Nothing is
+ * ticked, chosen or typed; each drop-down's own button is pressed so that its list fills. The form is never closed
+ * (closing is what saves), so eCW keeps nothing. People's names (who orders, who gives) are counted, not copied.
+ */
+export async function lookAtForm(page, today, visit, { form = 'IV Infusion - OVC/ONVC', at = () => {}, waits = 1 } = {}) {
+  pause = waits;
+  if (!isTestChart(visit.patientName)) throw new NoteStop('The forms are looked at on eCW test charts only.');
+  at('visit');
+  const { hasForm } = await openVisit(page, today, visit, { realPatients: false, look: true });
+  await openSection(page, 'Procedures');
+  at('form:open');
+  await page.locator(WIN).getByText('Dynamic', { exact: true }).first().click();
+  await wait(page, 9000); // a form already saved in the note loads by itself: let it, before choosing one
+  const link = page.locator(WIN).getByText(form, { exact: true }).locator('visible=true').first();
+  if (!(await link.count())) throw new NoteStop(`eCW offers no form "${form}".`);
+  await link.click();
+  await page.waitForFunction(() => document.querySelectorAll('.modal.in#pn input[type=radio]').length > 5, null, { timeout: 45_000 * pause })
+    .catch(() => { throw new NoteStop(`The eCW form "${form}" did not open.`); });
+  await wait(page, 4000);
+  at('form:read');
+  const boxes = page.locator(`${WIN} .display-drop-down`);
+  const lists = [];
+  for (let i = 0, n = await boxes.count(); i < n; i++) {
+    const rows = boxes.nth(i).locator('ul.list-multiSelect-search tr[title]');
+    for (let tries = 0; tries < 3 && !(await rows.count()); tries++) {
+      await boxes.nth(i).locator('button.btnDD').first().evaluate((b) => b.click()).catch(() => {}); // the button itself, wherever the page is scrolled
+      await rows.first().waitFor({ state: 'attached', timeout: 2500 * Math.max(pause, 0.2) }).catch(() => {});
+    }
+    lists.push(await rows.evaluateAll((trs) => trs.map((tr) => tr.getAttribute('title').trim())));
+  }
+  const items = await page.evaluate(() => {
+    const win = document.querySelector('.modal.in#pn');
+    const shown = (e) => e.getBoundingClientRect().width > 0;
+    const clean = (s) => String(s || '').trim().replace(/\s+/g, ' ');
+    const label = (e) => clean(e.labels?.[0]?.innerText || e.closest('label')?.innerText || e.parentElement.innerText).slice(0, 90);
+    const out = [];
+    let words = '', people = false, list = 0;
+    for (const w = document.createTreeWalker(win, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT); w.nextNode();) {
+      const e = w.currentNode;
+      if (e.nodeType === 3) {
+        if (!e.parentElement.closest('ul.list-multiSelect-search, script, style')) words = clean(`${words} ${e.textContent}`).slice(-200);
+        if (/(Administered|verified) by/i.test(e.textContent)) people = true;
+      } else if (e.matches('.section-header')) { out.push({ kind: 'section', text: clean(e.innerText).slice(0, 90) }); words = ''; people = false; }
+      else if (e.matches('input[type=radio], input[type=checkbox]')) out.push({ kind: e.type === 'radio' ? 'radio' : 'tick', ...(people ? { person: true } : { text: label(e) }), shown: shown(e), before: people ? '' : words.slice(-70) });
+      else if (e.matches('.display-drop-down')) { out.push({ kind: 'list', list: list++, shown: shown(e), before: words.slice(-110) }); words = ''; }
+      else if (e.matches('input[id^="TimePicker"]')) { out.push({ kind: 'time', shown: shown(e), before: words.slice(-50) }); words = ''; }
+    }
+    return out;
+  });
+  // Whoever may order is a list of people: how many, and whether "NP/PA" is among them, is all that is kept.
+  let n = 0;
+  for (const item of items) {
+    if (item.kind !== 'list') continue;
+    const options = lists[n++] ?? [];
+    item.options = /Ordering Provider/i.test(item.before) ? [`(${options.length} people)`, ...options.filter((o) => /^NP\s*\/\s*PA$/i.test(o))] : options;
+  }
+  return { form, hasForm, items };
 }
 
 /**

@@ -28,6 +28,14 @@ records `ecwNote: sending` with a token on the row -> starts the sync function w
 -> `runWrite` acts on that token once, and puts the outcome on the row: `sent`, `failed` (nothing in eCW)
 or `check` (part may be in eCW: a person must look; it is not sent again).
 
+## Looking at a form
+
+To learn what a form offers (how each IV, material and push is worded in it), the sync function takes
+`{ "look": { "id": "<a visit of a test chart>", "form": "IV Infusion - OVC/ONVC" } }`. It opens that visit of one of
+eCW's test charts, opens the form, presses each drop-down's button so that its list fills, and writes to the log the
+boxes in the order they stand and every list's choices (`lookAtForm`). Nothing is ticked, chosen or typed, and the
+form is not closed, so eCW keeps nothing. People's names are counted, not copied.
+
 ## Steps
 
 1. Office Visits -> the row -> `.spanName` in the patient cell opens the progress note

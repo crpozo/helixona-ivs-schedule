@@ -61,6 +61,31 @@ export async function fetchEcwData({ credentials, today, only, saveNote, daysBac
 }
 
 /**
+ * Signs in and reads what one IV infusion form offers, on a test chart (`lookAtForm`). Changes nothing: the
+ * browser is closed with the form still open, and eCW keeps nothing of it.
+ */
+export async function lookEcwForm({ credentials, today, visit, form, at, screens = defaultScreens, look, launch }) {
+  if (!credentials?.url || !credentials?.username || !credentials?.password) {
+    throw new EcwNotConfiguredError('The eCW address and login have not been saved in the eCW secret yet.');
+  }
+  look ??= (await import('./ecw-note.mjs')).lookAtForm;
+  launch ??= (await import('./browser.mjs')).launchBrowser;
+  const browser = await launch();
+  try {
+    const context = await browser.newContext({ timezoneId: 'America/Los_Angeles', locale: 'en-US', viewport: { width: 1640, height: 1080 } });
+    context.setDefaultTimeout(30_000);
+    const page = await context.newPage();
+    page.on('dialog', (d) => (d.type() === 'beforeunload' ? d.accept() : d.dismiss()).catch(() => {}));
+    await screens.login(page, credentials);
+    return await look(page, today, visit, { form, at });
+  } catch (err) {
+    throw scrubbed(err);
+  } finally {
+    await browser.close(); // the form is left open, so nothing of it is saved
+  }
+}
+
+/**
  * Signs in and writes one visit's IV infusion note (src/sync/ecw-note.mjs): the only call here
  * that changes anything in eCW. Resolves to what was written. Rejects with a NoteStop, whose
  * message is safe to show and whose `saved` says whether part of the note may be in eCW, or with

@@ -498,9 +498,9 @@ test('treatment log: step by step, a patient is opened from the list and each st
     // port is on the chest. Every value of the sheet's own list can be chosen, and that list keeps the value.
     assert.deepEqual(await page.evaluate(() => { const offered = new Set([...document.querySelectorAll('tr.on .sites [data-site]')].map((x) => x.getAttribute('data-site')));
       return [...document.querySelector('tr.on [data-log="ivLocation"]').options].map((o) => o.value).filter(Boolean).every((v) => offered.has(v)); }), true);
-    // The drawing is as large as the window lets it be: it takes the width up to what is beside it and the height the step's other boxes leave.
+    // The drawing grows with the window, up to a set size: its box takes the width up to what is beside it and the height the step's other boxes leave.
     const drawing = await page.evaluate(() => { const f = document.querySelector('tr.on .sites .figure').getBoundingClientRect(), m = document.querySelector('tr.on .sites .more').getBoundingClientRect(), a = document.querySelector('tr.on .sites svg [data-site="R hand"] .shape').getBoundingClientRect(), b = document.querySelector('tr.on .sites svg [data-site="L hand"] .shape').getBoundingClientRect(); return { beside: m.left - f.right, tall: f.height, span: b.right - a.left }; });
-    assert.ok(drawing.beside < 40 && drawing.tall >= 120 && drawing.span > 560, JSON.stringify(drawing));
+    assert.ok(drawing.beside < 40 && drawing.tall >= 120 && drawing.span > 560 && drawing.span < 830, JSON.stringify(drawing));
     assert.deepEqual(await page.locator('tr.on .sites svg .zone').evaluateAll((zones) => [zones.length, zones.filter((z) => /^R /.test(z.getAttribute('data-site'))).map((z) => z.querySelector('text').textContent).join('|'), zones.every((z) => z.getBoundingClientRect().width >= 20)]), [11, 'Upper arm|AC|Forearm|Wrist|Hand', true]);
     assert.match(await page.innerText('tr.on .sites .site-now'), /Selected site\s+None yet/);
     await page.locator('tr.on .sites svg [data-site="R AC"]').click();

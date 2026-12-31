@@ -45,8 +45,8 @@ So a step is all in sight at once and nothing has to be scrolled; if a small win
 boxes scroll. Where the IV went in is pressed on a drawing of the patient, seen from the front with the arms
 out: each place of both arms is marked off and named under it, the port is on the chest, and the place chosen is
 filled in with a tick; beside the drawing, the selected site in words and the other kinds of access (Port, PICC,
-Other…). The value is the sheet's own list's. The drawing is as large as the window lets it be: its row takes the height the
-step's other boxes leave, and the drawing the width up to what is beside it. On an upright tablet
+Other…). The value is the sheet's own list's. The drawing grows with the window up to a set size: its row takes the height the
+step's other boxes leave, and the drawing sits in the middle of the room beside the selected site. On an upright tablet
 the short boxes go two by two; on a phone everything comes one under the other, the steps are their numbers, and
 the places are boxes with their names. At the top who it is, with the
 initials, the time, the IV and whether the prescription is valid, and the way to the other patients; under it the

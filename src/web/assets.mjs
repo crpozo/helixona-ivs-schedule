@@ -350,13 +350,14 @@ table.log tbody.away td{background:var(--card2);color:var(--muted)}table.log tbo
  .logwrap.one>table.log.one tr.on{flex:0 0 auto}
  .logwrap.one>table.log.one tr.on+tr.more{flex:0 0 auto;margin-top:auto}
  .logwrap.one>.review:not([hidden]){flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
- /* Where the IV went in: the drawing is as large as the window lets it be. Its row takes the height that the step's
-    other boxes leave, and the drawing the width up to what is beside it. */
+ /* Where the IV went in: the drawing grows with the window, up to a size that is easy to press and not overbearing.
+    Its row takes the height that the step's other boxes leave; the drawing sits in the middle of the room beside
+    the selected site. */
  .logwrap.one>table.log.one[data-at="1"] tr.on{flex:1 1 auto;grid-template-rows:minmax(min-content,1fr) auto}
  .logwrap.one>table.log.one tr.on>td.f-ivLocation{display:flex;flex-direction:column;min-height:0}
  .logwrap.one>table.log.one td.f-ivLocation .sites{flex:1 1 auto;min-height:0}
- .logwrap.one>table.log.one td.f-ivLocation .sites .figure{flex:1 1 0;max-width:1180px;min-height:140px;position:relative}
- .logwrap.one>table.log.one td.f-ivLocation .sites .figure svg{position:absolute;inset:0;width:100%;height:100%}
+ .logwrap.one>table.log.one td.f-ivLocation .sites .figure{flex:1 1 0;max-width:none;min-height:140px;position:relative}
+ .logwrap.one>table.log.one td.f-ivLocation .sites .figure svg{position:absolute;inset:0;margin:auto;width:100%;max-width:940px;height:100%}
  /* A step of few boxes gives them more room: the vital signs spread over the card. */
  .logwrap.one>table.log.one[data-at="0"] tr.on{flex:1 1 auto;align-content:space-evenly}
 }
@@ -451,8 +452,8 @@ table.log.one tr.on>td.f-ivLocation{padding-bottom:var(--gap);border-bottom:1px 
 table.log.one .sites .figure{flex:1 1 600px;max-width:860px;min-width:300px}table.log.one .sites .figure svg{display:block;width:100%;height:auto}
 table.log.one .sites .more{flex:0 0 auto;width:330px;display:flex;flex-direction:column;justify-content:center;gap:12px;padding-left:28px;border-left:1px solid var(--line)}
 table.log.one .sites .site-now{padding-bottom:12px;border-bottom:1px solid var(--line)}
-table.log.one .sites .picked{display:flex;gap:9px;align-items:center;margin-top:3px;font-size:21px;line-height:1.3;color:var(--strong)}table.log.one .sites .picked strong{font-weight:600}
-table.log.one .sites .picked .ic{width:26px;height:26px}table.log.one .sites .picked.none{font-size:16px;color:var(--muted)}
+table.log.one .sites .picked{display:flex;gap:8px;align-items:center;margin-top:3px;min-height:26px;font-size:19px;line-height:1.2;color:var(--strong)}table.log.one .sites .picked strong{font-weight:600}
+table.log.one .sites .picked .ic{width:22px;height:22px}table.log.one .sites .picked.none{font-size:16px;color:var(--muted)}
 table.log.one .sites .tiles{display:flex;flex-wrap:wrap;gap:8px;align-items:center}table.log.one .sites .kinds-title{flex:1 0 100%}
 table.log.one .sites .narrow{display:none}
 .sites .body{fill:var(--idle);stroke:#b9b3a4;stroke-width:1.3}
