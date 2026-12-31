@@ -71,7 +71,7 @@ export function layout({ title, active, user, lastSync, body, version = '' }) {
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="stylesheet" href="/app.css?v=27"></head>
+<link rel="stylesheet" href="/app.css?v=28"></head>
 <body>
 <svg class="sprite" aria-hidden="true"><symbol id="pdf-file" viewBox="0 0 24 28"><path d="M4.5 1.5h10l6 6v18a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1v-23a1 1 0 0 1 1-1z" fill="#fff" stroke="#8d8570"/><path d="M14.5 1.5v6h6" fill="none" stroke="#8d8570"/><rect x="0" y="13" width="19" height="10" rx="2" fill="#b3261e"/><text x="9.5" y="20.6" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="700" fill="#fff">PDF</text></symbol><symbol id="open-new" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 9.5v3a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1h3"/><path d="M9.5 2.5h4v4"/><path d="M13.5 2.5 7.5 8.5"/></symbol></svg>
 <div class="masthead"><header class="top">

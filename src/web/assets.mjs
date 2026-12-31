@@ -82,8 +82,8 @@ button.link.danger:hover{color:var(--bad)}
 form.inline{display:inline}
 input,select,textarea{font:inherit;padding:7px 10px;border:1px solid var(--edge);border-radius:6px;background:var(--field);color:var(--ink);max-width:100%}
 input:focus,select:focus,textarea:focus{border-color:var(--brand);outline:none}
-/* Dropdowns: one arrow, set in from the edge, and room for it. (Those in the Treatment log's cells keep the browser's.) */
-select:not([data-log]){appearance:none;-webkit-appearance:none;padding-right:34px;background-image:url("/img/chevron.svg");background-repeat:no-repeat;background-position:right 12px center;background-size:12px 12px;text-overflow:ellipsis;cursor:pointer}
+/* Dropdowns, everywhere on the site: one arrow, set in from the edge, and room for it. */
+select{appearance:none;-webkit-appearance:none;padding-right:34px;background-image:url("/img/chevron.svg");background-repeat:no-repeat;background-position:right 12px center;background-size:12px 12px;text-overflow:ellipsis;cursor:pointer}
 /* A newer version of the site was published while this page was open. */
 .update{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:center;padding:10px 16px;background:var(--brand-hi);color:#fff;font-weight:500}
 .update button,.update button:hover{background:#fff;border-color:#fff;color:var(--brand-hi);padding:4px 16px;font-weight:600}
@@ -233,9 +233,10 @@ table.log td.patient{white-space:nowrap;position:sticky;left:0;background:var(--
 table.log td.valid{min-width:170px;max-width:210px}table.log td.valid .reason{font-size:12.5px;line-height:1.3;margin-top:2px}table.log td.valid .small{font-size:12px;line-height:1.3}
 table.log td.f-visitType select{min-width:125px}
 table.log tr.is-red td{background:var(--badbg)}
-table.log td input,table.log td textarea,table.log td select{width:100%;min-width:64px;border-color:#d5cdbb;background:var(--field);padding:7px 6px;border-radius:5px;resize:none;display:block;field-sizing:content}
+table.log td input,table.log td textarea,table.log td select{width:100%;min-width:64px;border-color:#d5cdbb;background-color:var(--field);padding:7px 6px;border-radius:5px;resize:none;display:block;field-sizing:content}
+table.log td select,table.log .fld select{padding-right:22px;background-position:right 7px center;background-size:10px 10px}
 table.log td input:hover,table.log td textarea:hover,table.log td select:hover{border-color:var(--edge)}
-table.log td input:focus,table.log td textarea:focus,table.log td select:focus{border-color:var(--brand);background:var(--field);outline:2px solid rgba(128,96,28,.25);outline-offset:0}
+table.log td input:focus,table.log td textarea:focus,table.log td select:focus{border-color:var(--brand);background-color:var(--field);outline:2px solid rgba(128,96,28,.25);outline-offset:0}
 /* What is filled in stands out from what is still empty. */
 table.log td :is(input,textarea,select):not([data-saved=""]){border-color:#b9ab86;font-weight:500}
 table.log .other{display:block}table.log .other input{border-color:var(--brand);background:var(--field)}table.log .other button{display:block;margin:3px 0 0;font-size:12px}
@@ -353,7 +354,8 @@ table.log.one tr.on>td:not([data-phase]){display:none}
 table.log.one tr.on>td[data-label]::before{content:none}
 table.log.one .ask{display:flex;gap:7px;align-items:center;white-space:nowrap;text-transform:none;letter-spacing:0}
 table.log.one .hint{margin:4px 2px 0;font-size:14px;color:var(--muted)}
-table.log.one tr.on>td>:is(input,select,textarea),table.log.one .other input,table.log.one .bp2 input,table.log.one tr.more .panel .fld :is(input:not([type=checkbox]),select),table.log.one .with .fld :is(input,select){height:44px;min-height:44px;padding:7px 12px;font-size:16px;font-weight:400;width:100%;min-width:0;border:1px solid var(--edge);border-radius:6px;background:var(--field);field-sizing:fixed;display:block}
+table.log.one tr.on>td>:is(input,select,textarea),table.log.one .other input,table.log.one .bp2 input,table.log.one tr.more .panel .fld :is(input:not([type=checkbox]),select),table.log.one .with .fld :is(input,select){height:44px;min-height:44px;padding:7px 12px;font-size:16px;font-weight:400;width:100%;min-width:0;border:1px solid var(--edge);border-radius:6px;background-color:var(--field);field-sizing:fixed;display:block}
+table.log.one tr.on>td>select,table.log.one tr.more .panel .fld select:not([type]),table.log.one .with .fld select{padding-right:38px;background-position:right 13px center;background-size:12px 12px}
 table.log.one tr.on>td>textarea{height:auto;line-height:1.45;padding-top:9px;field-sizing:content}
 table.log.one :is(input,select,textarea):not([type=checkbox]):focus{border-color:var(--brand);outline:2px solid rgba(128,96,28,.25);outline-offset:0}
 table.log.one :is(td,.fld) :is(input,textarea,select):not([data-saved=""]){font-weight:500}
@@ -492,7 +494,7 @@ table.log .panel .g-nad>:first-child{background:var(--nad)}table.log .panel .g-g
 table.log .flds{display:flex;flex-wrap:wrap;gap:10px 12px;padding:10px 12px 12px}
 table.log .fld{width:150px;display:flex;flex-direction:column;justify-content:flex-end}table.log .fld>span{display:block;font-size:12.5px;color:var(--muted);margin-bottom:2px}
 table.log .part .fld{width:168px}
-table.log .panel .fld :is(input,select){border-color:var(--edge);background:var(--field);height:36px;padding:5px 8px;field-sizing:fixed}
+table.log .panel .fld :is(input,select){border-color:var(--edge);background-color:var(--field);height:36px;padding:5px 8px;field-sizing:fixed}table.log .panel .fld select{padding-right:22px}
 table.log .fld .now{top:auto;bottom:6px;transform:none}
 table.log .parts{display:flex;flex-wrap:wrap}table.log .part+.part{border-left:1px solid var(--line)}
 table.log .part h5{margin:0;padding:9px 12px 0;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:var(--brand)}table.log .part .flds{padding-top:6px}
@@ -500,7 +502,7 @@ table.log td.f-ecw{min-width:168px;max-width:260px;white-space:normal;vertical-a
 table.log .ecw-state{font-size:13px;line-height:1.35;margin-bottom:6px}table.log .ecw-sent{color:var(--ok);font-weight:600}
 table.log td.f-ecw .send{display:block;width:100%;padding:9px 12px;font-size:14px;font-weight:600;white-space:nowrap}
 table.log .ecw-problems{margin:8px 0 0;padding-left:18px;font-size:13.5px;line-height:1.45}table.log .ecw [hidden]{display:none}
-table.log .unsaved{border-color:var(--bad)!important;background:var(--badbg)!important}
+table.log .unsaved{border-color:var(--bad)!important;background-color:var(--badbg)!important}
 #log-status.bad{color:var(--bad);font-weight:600}
 @media screen and (max-width:860px){
  #log-status{order:5;flex-basis:100%}
@@ -523,7 +525,7 @@ table.log .unsaved{border-color:var(--bad)!important;background:var(--badbg)!imp
  table.log td.f-vitals,table.log td.f-pushNotes,table.log td.f-notes,table.log td.valid,table.log td.f-ecw{grid-column:1/-1}
  table.log td.f-ecw{max-width:none;padding:0}table.log td.f-ecw:empty{display:none}
  table.log td[data-label]::before{content:attr(data-label);display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
- table.log td input,table.log td textarea,table.log td select{border-color:var(--edge);background:var(--field);min-width:0!important;min-height:44px;padding:10px}
+ table.log td input,table.log td textarea,table.log td select{border-color:var(--edge);background-color:var(--field);min-width:0!important;min-height:44px;padding:10px}table.log td select,table.log .fld select{padding-right:34px;background-position:right 12px center;background-size:12px 12px}
  table.log .now{top:auto;bottom:5px;transform:none;padding:6px 12px}
 }
 @media print{
