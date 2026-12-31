@@ -152,26 +152,28 @@ const STAFF_KEYS = LOG_FIELDS.filter((f) => f.options === 'staff').map((f) => f.
 // boxes. `need` are the boxes a finished visit always has; the others are filled in only when they apply.
 const MAST_KEYS = NOTE_FIELDS.filter((f) => f.panel === 'Mast cell IV').map((f) => f.key);
 export const LOG_STEPS = [
-  { name: 'Vitals', short: 'Vitals', title: 'Vital signs', lead: 'Check that this is the right IV and that its prescription is valid, then take the vital signs.',
+  { name: 'Vitals', short: 'Vitals', icon: 'pulse', title: 'Vital signs', lead: 'Confirm the IV treatment and record the patient’s vital signs.',
     fields: ['visitType', 'vitals', 'hr', 'rr', 'temp', 'o2'], need: ['vitals', 'hr', 'rr'] },
-  { name: 'IV start', short: 'IV start', title: 'Start the IV', lead: 'Where the IV went in, the time it started and who started it. Press “Now” for the time on the clock.',
+  { name: 'IV start', short: 'IV start', icon: 'needle', go: 'IV start', title: 'IV start', lead: 'Record where the IV was placed, when it started and who started it.',
     fields: ['ivLocation', 'ivStart', 'ivInitials', 'bag', 'portFlushed'], need: ['ivLocation', 'ivStart', 'ivInitials'] },
-  { name: 'Given', short: 'Given', title: 'What was given', lead: 'The ticks start as this IV’s own recipe. Change only what was different today; add-ons are ticked the same way.',
+  { name: 'Given', short: 'Given', icon: 'ticks', go: 'what was given', title: 'What was given', lead: 'The choices start as this IV’s own recipe. Change only what was different today.',
     fields: ['nadMg', 'pushCount', 'pushes', 'piggyCount', 'piggybacks', 'addOns', 'rocephinDose', 'rocephinTime', 'pushNotes'], need: [] },
-  { name: 'Glutathione', short: 'Glut', title: 'Glutathione', lead: 'How many grams and when it started. Choose “No GSH” when none was given.',
+  { name: 'Glutathione', short: 'Glut', icon: 'drop', go: 'glutathione', title: 'Glutathione', lead: 'Record the grams and when it started. Choose “No GSH” when none was given.',
     fields: ['glutGrams', 'glutStart', 'glutStop'], need: ['glutGrams'] },
-  { name: 'Final pull', short: 'Pull', title: 'Final pull', lead: 'When the IV came out and who pulled it. The rest is only for when it applies.',
+  { name: 'Final pull', short: 'Pull', icon: 'bag', go: 'final pull', title: 'Final pull', lead: 'Record when the IV was removed and who removed it.',
     fields: ['pullTime', 'pullInitials', 'notes', 'ivStop', 'oxygenStart', 'oxygenStop', ...MAST_KEYS], need: ['pullTime', 'pullInitials'] },
 ];
 // What each box asks, in plain words, on those screens. (The sheet keeps its own short column headings.)
 export const ASK = {
-  visitType: 'IV for this visit', vitals: 'Blood pressure', hr: 'Heart rate', rr: 'Respirations', temp: 'Temperature (°F)', o2: 'Oxygen (%)',
+  visitType: 'IV for this visit', vitals: 'Blood pressure', hr: 'Heart rate', rr: 'Respirations', temp: 'Temperature', o2: 'Oxygen saturation',
   ivLocation: 'IV location', ivStart: 'Start time', ivInitials: 'Started by', bag: 'Hydration change', portFlushed: 'Port flushed?',
-  nadMg: 'NAD (mg), if given', pushCount: 'How many pushes', pushes: 'Pushes given', piggyCount: 'How many piggybacks', piggybacks: 'Piggybacks given',
+  nadMg: 'NAD (mg), if given', pushCount: 'Pushes: how many', pushes: 'Pushes given', piggyCount: 'Piggybacks: how many', piggybacks: 'Piggybacks given',
   addOns: 'Add-ons given', rocephinDose: 'Rocephin dose', rocephinTime: 'Rocephin time', pushNotes: 'Notes on pushes and piggybacks',
-  glutGrams: 'Glutathione (grams)', glutStart: 'Glutathione start time', glutStop: 'Glutathione ended',
+  glutGrams: 'Glutathione (grams)', glutStart: 'Start time', glutStop: 'Glutathione ended',
   pullTime: 'Pull time', pullInitials: 'Pulled by', notes: 'Notes', ivStop: 'Primary infusion ended', oxygenStart: 'Oxygen started', oxygenStop: 'Oxygen stopped',
 };
+// The unit written inside a box on those screens.
+export const UNIT = { hr: 'bpm', rr: 'breaths/min', temp: '°F', o2: '%' };
 /** The step (0, 1, 2...) that asks for a box, or -1. */
 export const stepOf = (key) => LOG_STEPS.findIndex((s) => s.fields.includes(key));
 /**

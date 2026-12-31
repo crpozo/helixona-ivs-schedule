@@ -501,7 +501,7 @@ test('treatment log: the day opens as a list of patients that says how far each 
   // The whole sheet is one press away, and each of its boxes says which step asks for it and whether a visit always has it.
   assert.match(body, /<span class="seg no-print" id="log-view"[^>]*><button type="button" data-view="steps" aria-pressed="true">Step by step<\/button><button type="button" data-view="sheet" aria-pressed="false">Whole sheet<\/button><\/span>/);
   assert.match(body, /<td class="g-vit start f-vitals" data-label="Vitals: BP" data-ask="Blood pressure" data-phase="0"><input type="text" value="120\/80"[^>]* data-need /);
-  assert.match(body, /<td class="g-vit f-temp" data-label="Vitals: Temp" data-ask="[^"]+" data-phase="0"><input type="text" value="" (?![^>]*data-need)/); // asked, never demanded
+  assert.match(body, /<td class="g-vit f-temp" data-label="Vitals: Temp" data-ask="[^"]+" data-unit="°F" data-phase="0"><input type="text" value="" (?![^>]*data-need)/); // asked, never demanded
   assert.match(body, /<div class="fld tog" data-ask="Hydration change" data-phase="1">/);
   assert.match(body, /data-steps="\[\{&quot;name&quot;:&quot;Vitals&quot;,&quot;title&quot;:&quot;Vital signs&quot;/);
   for (const f of LOG_FIELDS) assert.ok(stepOf(f.key) >= 0, `${f.key} is on no step`);

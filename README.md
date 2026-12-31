@@ -31,8 +31,14 @@ boxes, under what they ask in plain words:
 6. **Review & send** – everything recorded, read back step by step, with what a visit always has and is still
    empty in red; “Change” beside a step goes to it. Here is “Send to eCW”, for a chart the robot may write in.
 
+The patient's screen takes the whole window (the day's own bar makes room): at the top who it is, with the
+initials, the time, the IV and whether the prescription is valid, and the way to the other patients; under it the
+steps on one line; then the step's card, from its title, with where saving stands, to its buttons (“Back”,
+“No-show or cancelled”, “Continue to …”). Blood pressure is typed in two boxes (systolic / diastolic) and kept
+as one value; units are written inside the boxes; the pushes, piggybacks and add-ons are buttons to press.
+
 What is asked only when it applies (a change of hydration, a port flush, oxygen, mast cell medicines, an end time
-that differs) is under the step it belongs to. The steps can be taken in any order from the row of pills at the
+that differs) is under the step it belongs to, as “Additional details · Optional”. The steps can be taken in any order from the row of pills at the
 top, which tick themselves off; nothing blocks going on. A visit is picked up again at its first step that is not
 done. The steps and what each asks for are `LOG_STEPS` in `src/shared/log.mjs`.
 

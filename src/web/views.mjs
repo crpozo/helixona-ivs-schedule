@@ -3,7 +3,7 @@ import {
   IV_COLUMNS, STATUS_LABEL, addDays, trafficLight, fmtDate, fmtLongDate, fmtTime, norm, rxStatus, todayPT,
 } from '../shared/logic.mjs';
 
-import { ASK, LOG_FIELDS, LOG_STEPS, NONE, listOf, stepOf, stepStates, usualGiven, validIvs } from '../shared/log.mjs';
+import { ASK, LOG_FIELDS, LOG_STEPS, NONE, UNIT, listOf, stepOf, stepStates, usualGiven, validIvs } from '../shared/log.mjs';
 import { mayWrite, noteState } from '../shared/ecw-note.mjs';
 
 export const esc = (s) =>
@@ -71,7 +71,7 @@ export function layout({ title, active, user, lastSync, body, version = '' }) {
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="stylesheet" href="/app.css?v=23"></head>
+<link rel="stylesheet" href="/app.css?v=24"></head>
 <body>
 <svg class="sprite" aria-hidden="true"><symbol id="pdf-file" viewBox="0 0 24 28"><path d="M4.5 1.5h10l6 6v18a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1v-23a1 1 0 0 1 1-1z" fill="#fff" stroke="#8d8570"/><path d="M14.5 1.5v6h6" fill="none" stroke="#8d8570"/><rect x="0" y="13" width="19" height="10" rx="2" fill="#b3261e"/><text x="9.5" y="20.6" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="700" fill="#fff">PDF</text></symbol><symbol id="open-new" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 9.5v3a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1h3"/><path d="M9.5 2.5h4v4"/><path d="M13.5 2.5 7.5 8.5"/></symbol></svg>
 <div class="masthead"><header class="top">
@@ -84,7 +84,7 @@ ${lastSync && !lastSync.ok ? `<div class="note warn no-print">${syncLine(lastSyn
 ${body}
 <footer>${!lastSync || lastSync.ok ? syncLine(lastSync) : ''}</footer>
 </main>
-<script src="/app.js?v=18"></script>
+<script src="/app.js?v=19"></script>
 </body></html>`;
 }
 
@@ -547,7 +547,7 @@ function logCell(row, f, first, staff) {
   // What belongs to a choice of this box shows in the same cell once that choice is made (Rocephin: its dose and time).
   const within = LOG_FIELDS.filter((x) => x.within === f.key);
   const more = within.length ? `<div class="with" data-with="Rocephin"${listOf(row.log[f.key]).includes('Rocephin') ? '' : ' hidden'}>${within.map((x) => `<div class="fld" data-ask="${esc(ASK[x.key] ?? x.label)}"><span>${esc(x.label)}</span>${logInput(row, x, x.label, staff)}</div>`).join('')}</div>` : '';
-  return `<td class="${GROUP_CLASS[f.group] ?? ''}${first ? ' start' : ''} f-${f.key}" data-label="${esc(label)}" data-ask="${esc(ASK[f.key] ?? label)}" data-phase="${stepOf(f.key)}">${input}${more}</td>`;
+  return `<td class="${GROUP_CLASS[f.group] ?? ''}${first ? ' start' : ''} f-${f.key}" data-label="${esc(label)}" data-ask="${esc(ASK[f.key] ?? label)}"${UNIT[f.key] ? ` data-unit="${UNIT[f.key]}"` : ''} data-phase="${stepOf(f.key)}">${input}${more}</td>`;
 }
 
 const PANEL_CLASS = { IV: 'g-iv', Oxygen: 'g-vit', 'Mast cell IV': 'g-glut' };
@@ -649,7 +649,7 @@ ${visitTypeCell(r, date, prescriptions, allIvs)}<td class="valid" data-label="Va
   <span id="log-status" class="small muted no-print" role="status">Saves as you type</span>
   ${dateNav('/log', date, today)}
 </div>
-${rows.length ? `${visitList(here, away, lights)}<div class="card scroll logwrap"><table class="log" data-date="${esc(date)}" data-steps="${esc(JSON.stringify(LOG_STEPS.map((st) => ({ name: st.name, title: st.title, lead: st.lead, need: st.need.length > 0 }))))}">
+${rows.length ? `${visitList(here, away, lights)}<div class="card scroll logwrap"><table class="log" data-date="${esc(date)}" data-steps="${esc(JSON.stringify(LOG_STEPS.map((st) => ({ name: st.name, title: st.title, lead: st.lead, icon: st.icon, go: st.go, need: st.need.length > 0 }))))}">
 <colgroup><col class="c-n"><col class="c-patient"><col class="c-time"><col class="c-visitType"><col class="c-valid">${rest.map((f) => `<col class="c-${f.key}">`).join('')}</colgroup>
 <thead><tr><th colspan="5"><span class="log-date">${esc(fmtLongDate(date))}</span></th>${groups.map((g) => `<th colspan="${g.span}" class="start ${GROUP_CLASS[g.name] ?? ''}">${esc(g.name).replace('/', '/<wbr>')}</th>`).join('')}${sends ? '<th class="start g-ecw no-print">eCW</th>' : ''}</tr>
 <tr><th></th><th>Patient Name</th><th>Appt Time</th><th>Visit Type</th><th>Valid IV?</th>${rest.map((f) => `<th class="${GROUP_CLASS[f.group] ?? ''}${starts.has(f.key) ? ' start' : ''}"${f.title ? ` title="${esc(f.title)}"` : ''}>${esc(f.label)}</th>`).join('')}${sends ? '<th class="start g-ecw no-print">Note</th>' : ''}</tr></thead>
