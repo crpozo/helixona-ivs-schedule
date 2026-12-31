@@ -177,6 +177,51 @@ test('treatment log: "Other…" in a list is typed in the cell itself, and the f
   });
 });
 
+test('treatment log: where someone else is shows in their colour, and what they save shows within seconds', { skip: !chromium }, async () => {
+  const { createHash } = await import('node:crypto');
+  const myId = createHash('sha256').update('here local-dev').digest('hex').slice(0, 24);
+  // Another person with today's log open, as her own page would keep saying every few seconds.
+  let hers = { row: 't', field: 'ivLocation', gone: false };
+  const say = () => store.put('here', { id: 'kathy', by: 'kathy@example.org', date: today, color: 0, at: new Date().toISOString(), ...hers });
+  await say();
+  const saying = setInterval(say, 1000);
+  try {
+    await withPage(async (page) => {
+      await page.goto(`${base}/log`);
+      // Her name is at the top, and the box she is in has a frame in her colour with her name on it.
+      const tag = page.locator('tr[data-row="t"] td.f-ivLocation .who');
+      await tag.waitFor();
+      assert.equal(await tag.innerText(), 'kathy');
+      assert.equal(await page.innerText('#log-people .person'), 'kathy');
+      assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('tr[data-row="t"] td.f-ivLocation .who')).backgroundColor), 'rgb(26, 115, 232)');
+      assert.equal(await page.locator('table.log .held').count(), 1);
+      // She moves to a box that is folded away on this screen: the mark goes to that row's name.
+      hers = { row: 't', field: 'hr', gone: false };
+      await page.locator('tr[data-row="t"] td.patient .who').waitFor();
+      assert.equal(await tag.count(), 0);
+      // Unfolded, it is on the box itself at the next round.
+      await page.click('tr[data-row="t"] [data-more]');
+      await page.locator('#more-t .fld.held .who').waitFor();
+
+      // This page says where it is, as soon as it changes.
+      await page.focus('tr[data-row="t"] [data-log="vitals"]');
+      await until('my place is known', async () => { const me = await store.get('here', myId); return me?.row === 't' && me?.field === 'vitals' && me?.color === 1; });
+      await page.click('.bar h2');
+      await until('and that I left the box', async () => (await store.get('here', myId))?.field === '');
+
+      // What she saves shows here within a round, not at the next slow refresh. (As her page's save does it.)
+      await store.patch('log', 't', { date: today, nadMg: '150' });
+      await store.put('here', { id: `day|${today}`, v: 'saved by her' });
+      await page.waitForFunction(() => document.querySelector('tr[data-row="t"] [data-log="nadMg"]').value === '150', null, { timeout: 8000 });
+
+      // She leaves: her marks go.
+      hers = { row: '', field: '', gone: true };
+      await page.waitForFunction(() => !document.querySelector('table.log .who') && !document.querySelector('#log-people .person'), null, { timeout: 8000 });
+      assert.equal(await page.locator('table.log .held').count(), 0);
+    });
+  } finally { clearInterval(saying); await store.remove('here', 'kathy'); }
+});
+
 test('treatment log: a box that cannot be saved keeps its day on screen, and so does a lost connection', { skip: !chromium }, async () => {
   await withPage(async (page) => {
     await page.goto(`${base}/log`);

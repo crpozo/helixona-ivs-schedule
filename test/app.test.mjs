@@ -337,6 +337,42 @@ test('treatment log: rows come from the schedule, each box saves by itself, noth
   assert.equal((await save('l1', 'notes', 'still editable')).statusCode, 200);
 });
 
+test('treatment log: each open page says which box it is in and hears where the others are, and that something was saved', async () => {
+  const store = await getStore();
+  const date = '2031-06-02';
+  await store.put('appt', { id: 'h1', date, column: 1, time: '08:00', patientName: 'Here One', ivName: 'Flow 25', status: 'scheduled' });
+  const here = async (fields) => { const r = await req('POST', '/log/here', { date, ...fields }); return { status: r.statusCode, ...JSON.parse(r.body) }; };
+  // Alone on the day: nobody else, and the place is kept under an id that does not say who it is.
+  let r = await here({ row: 'h1', field: 'vitals' });
+  assert.deepEqual([r.status, r.others, r.v], [200, [], '']);
+  const mine = (await store.list('here')).find((x) => x.by === 'local-dev');
+  assert.deepEqual([mine.date, mine.row, mine.field, mine.color, mine.gone, /^[0-9a-f]{24}$/.test(mine.id)], [date, 'h1', 'vitals', 0, false, true]);
+  // Someone else on the same day shows with a name and a colour; someone on another day, or long gone, does not.
+  const at = new Date().toISOString();
+  await store.put('here', { id: 'k', by: 'kathy@example.org', date, row: 'h1', field: 'ivStart', color: 0, at });
+  await store.put('here', { id: 'n', by: 'nick@example.org', date: '2031-06-01', row: 'x', field: 'notes', color: 1, at });
+  await store.put('here', { id: 'o', by: 'old@example.org', date, row: 'h1', field: 'notes', color: 2, at: new Date(Date.now() - 60_000).toISOString() });
+  r = await here({ row: 'h1', field: 'vitals' });
+  assert.deepEqual(r.others, [{ name: 'kathy', color: '#1a73e8', row: 'h1', field: 'ivStart' }]);
+  assert.equal((await store.list('here')).find((x) => x.by === 'local-dev').color, 1); // hers was taken: another one
+  // A box that does not exist is no place; a missing day is refused.
+  await here({ row: 'h1', field: 'patientName<script>' });
+  assert.equal((await store.list('here')).find((x) => x.by === 'local-dev').field, '');
+  assert.equal((await req('POST', '/log/here', { row: 'h1' })).statusCode, 400);
+  // A save on that day moves its mark, so the other pages show it at once; another day's mark stays.
+  assert.equal((await here({})).v, '');
+  await req('POST', '/log/save', { id: 'h1', field: 'vitals', value: '118/76' });
+  const v1 = (await here({})).v;
+  assert.match(v1, / h1 vitals$/);
+  await req('POST', '/log/save', { id: 'h1', field: 'nadMg', value: '100' });
+  assert.notEqual((await here({})).v, v1);
+  assert.equal(JSON.parse((await req('POST', '/log/here', { date: '2031-06-01' })).body).v, '');
+  // Leaving is said, and kept.
+  await here({ gone: '1' });
+  assert.equal((await store.list('here')).find((x) => x.by === 'local-dev').gone, true);
+  assert.match((await req('GET', `/log?date=${date}`)).body, /<span id="log-people" class="people no-print" aria-label="Who else has this day open"><\/span>/);
+});
+
 test('treatment log: the rest of the eCW note is kept under each row and checked', async () => {
   const store = await getStore();
   const date = '2031-06-07';

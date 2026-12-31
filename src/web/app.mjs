@@ -3,6 +3,7 @@ import { freeze, getStore, keepLists, newId } from '../shared/store.mjs';
 import { addDays, givenCount, membersOf, mergeSameOrders, combineSyncs, describeAppt, isIsoDate, parseAppt, parseRx, todayPT, uncoveredVisits } from '../shared/logic.mjs';
 import { LOG_FIELDS, logRows, parseLogValue, staffNames, withChosenIv } from '../shared/log.mjs';
 import { buildNote, mayWrite, noteState } from '../shared/ecw-note.mjs';
+import { placeHere } from '../shared/presence.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import { getNote } from '../shared/notes.mjs';
@@ -299,13 +300,28 @@ export async function handle(event) {
     // The row must be a visit on the schedule, or one that already has entries.
     const row = id ? await store.get('appt', id) ?? await store.get('log', id) : null;
     if (!row) return json({ error: 'This visit is no longer on the schedule. Reload the page.' }, 404);
+    const updatedAt = new Date().toISOString();
     await store.patch('log', id, {
       date: row.date, column: Number(row.column), time: row.time ?? '', patientName: row.patientName, ivName: row.ivName ?? '',
-      [field]: value, updatedAt: new Date().toISOString(), updatedBy: user.email,
+      [field]: value, updatedAt, updatedBy: user.email,
     });
+    // The day's log has changed: the other pages open on it hear so at their next "where is everyone" and show it at once.
+    await store.put('here', { id: `day|${row.date}`, v: `${updatedAt} ${id} ${field}` });
     audit(user, `log.${field}`, id);
     const appt = field === 'visitType' && await store.get('appt', id);
     return json({ ok: true, value, ...(appt && { light: views.validIv({ appt: withChosenIv(appt, { visitType: value }) }, await listRx()) }) });
+  }
+
+  // Who is in which box of a day's log. Each open page says where it is every few seconds and hears where the others
+  // are, each in a colour of their own, so two people do not type in the same box. It also hears whether anything on
+  // that day was saved since (`v`), to show it right away. Nothing about a patient is kept: a row's id and a box's name.
+  if (method === 'POST' && path === '/log/here') {
+    const { date, row = '', field = '', gone = '' } = parseForm(event);
+    if (!isIsoDate(date)) return json({ error: 'Which day?' }, 400);
+    const all = await store.list('here');
+    const { mine, others } = placeHere(all, { by: user.email, date, row: String(row).slice(0, 80), field: LOG_FIELDS.some((f) => f.key === field) ? field : '', gone: gone === '1' });
+    await store.put('here', { id: createHash('sha256').update(`here ${user.email}`).digest('hex').slice(0, 24), ...mine });
+    return json({ others, v: all.find((r) => r.id === `day|${date}`)?.v ?? '' });
   }
 
   // Sends the row's IV note to eCW. Checked here first, so what is missing shows at once; the robot checks again.

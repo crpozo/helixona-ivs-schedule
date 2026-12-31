@@ -28,6 +28,16 @@ empty one is seen as a box, and a filled one stands out. “Other…” in a lis
 (Enter or leaving it keeps what was typed and adds it to the list; Escape or “Back to list” puts the list back):
 no window opens on top of the page. An open “Note details” says whose it is and closes from its own corner.
 
+**Who is where.** Several people fill in the same day's log at once, so each open page shows where the others are,
+as a shared spreadsheet does: the box someone else is in has a frame in that person's colour with their name on
+its corner (on the row's name when the box is in a part folded away on this screen), and the people who have the
+day open are named at the top. Every 2.5 seconds, and at once when it moves to another box, a page says where it
+is (`POST /log/here`: the day, the row's id, the box's name) and hears where the others are and whether anything
+on that day was saved since; if so it shows it right away instead of at the next 20-second round. A colour is given
+for the day, the first one nobody else on that day has (`src/shared/presence.mjs`); someone not heard from for 12
+seconds has left. Only who, which day, which row and which box is kept (`here` records, one per person), never
+what was typed.
+
 Nothing the robot does removes what is typed here: its readings replace visits and prescriptions, never `log`
 records. A row whose visit has left eCW's schedule stays on its day, under “No longer on the schedule”.
 

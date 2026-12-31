@@ -232,7 +232,14 @@ table.log td input:focus,table.log td textarea:focus,table.log td select:focus{b
 /* What is filled in stands out from what is still empty. */
 table.log td :is(input,textarea,select):not([data-saved=""]){border-color:#b9ab86;font-weight:500}
 table.log .other{display:block}table.log .other input{border-color:var(--brand);background:var(--field)}table.log .other button{display:block;margin:3px 0 0;font-size:12px}
-table.log select[hidden]{display:none}table.log td>select,table.log td>input,table.log .other input{min-height:38px}table.log td>textarea{min-height:38px}
+table.log select[hidden]{display:none}
+/* Where someone else is: a frame in that person's colour and their name on its corner. */
+table.log :is(td,.fld).held{box-shadow:inset 0 0 0 2px var(--who)}table.log td.held:not(.patient),table.log .fld.held{position:relative}
+table.log td.patient.held{box-shadow:inset 0 0 0 2px var(--who),1px 0 0 var(--line-gold)}
+table.log span.who,table.log .fld>span.who{position:absolute;top:-8px;right:3px;z-index:5;margin:0;padding:0 6px;border-radius:3px;color:#fff;font-size:11px;font-weight:600;line-height:16px;white-space:nowrap;pointer-events:none}
+table.log .fld.held{padding:3px;margin:-3px;border-radius:6px}table.log td.patient span.who{top:2px}
+.people{display:inline-flex;gap:6px;flex-wrap:wrap;align-items:center}.people .person{display:inline-flex;align-items:center;gap:6px;padding:2px 10px 2px 8px;border:1px solid var(--line);border-radius:999px;font-size:13px;background:var(--card)}
+.people .person::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--who)}table.log td>select,table.log td>input,table.log .other input{min-height:38px}table.log td>textarea{min-height:38px}
 table.log tr.sec th span{position:sticky;left:12px;display:inline-block}
 table.log tr.open>td{border-top:2px solid var(--brand)}table.log tr.open>td.patient{background:var(--card2)}
 table.log tr.more>td{border-bottom:2px solid var(--brand)}
@@ -754,9 +761,63 @@ function startLog() {
     }).catch(function () {});
   }
   var poll = setInterval(function () { if (!document.hidden) refresh(); }, 20000);
+  // ---- who else is here: each person's place shows in that person's colour, as in a shared spreadsheet ----
+  // Every few seconds the page says which box it is in and hears where the others are. It also hears whether
+  // anything on this day was saved since, and then shows it at once instead of at the next round.
+  var people = document.getElementById('log-people'), day = table.getAttribute('data-date');
+  var place = { row: '', field: '' }, lastSaved = null, marks = [], over = false;
+  function whereIs(el) {
+    var typing = el && el.closest && el.closest('.other');
+    var box = typing ? typing.previousElementSibling : el && el.closest && el.closest('[data-log]');
+    return box && table.contains(box) ? { row: rowOf(box), field: box.getAttribute('data-log') } : { row: '', field: '' };
+  }
+  function showPeople(others) {
+    marks.forEach(function (m) { m.remove(); }); marks = [];
+    table.querySelectorAll('.held').forEach(function (c) { c.classList.remove('held'); c.style.removeProperty('--who'); });
+    people.textContent = '';
+    others.forEach(function (o) {
+      var chip = document.createElement('span');
+      chip.className = 'person'; chip.style.setProperty('--who', o.color); chip.textContent = o.name; chip.title = o.name + ' has this day open';
+      people.appendChild(chip);
+      var box = null;
+      if (o.row && o.field) boxes().forEach(function (b) { if (b.getAttribute('data-log') === o.field && rowOf(b) === o.row) box = b; });
+      if (!box) return;
+      // In a part that is folded here, the mark goes on that row's name.
+      var more = box.closest('tr.more');
+      var cell = more && more.hidden ? more.previousElementSibling.querySelector('td.patient') : (box.closest('.fld') || box.closest('td'));
+      var tag = document.createElement('span');
+      tag.className = 'who'; tag.textContent = o.name; tag.style.background = o.color;
+      cell.classList.add('held'); cell.style.setProperty('--who', o.color); cell.appendChild(tag); marks.push(tag);
+    });
+  }
+  function tell(gone) {
+    var body = new URLSearchParams({ date: day, row: place.row, field: place.field, gone: gone ? '1' : '' });
+    if (gone) { if (navigator.sendBeacon) navigator.sendBeacon('/log/here', body); return; }
+    fetch('/log/here', { method: 'POST', body: body }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+      if (!d || over) return;
+      showPeople(d.others || []);
+      if (lastSaved !== null && d.v !== lastSaved) refresh();
+      lastSaved = d.v;
+    }).catch(function () {});
+  }
+  function moved(el) {
+    var now = whereIs(el);
+    if (now.row === place.row && now.field === place.field) return;
+    place = now; tell();
+  }
+  function seen() { tell(document.hidden); }
+  table.addEventListener('focusin', function (e) { moved(e.target); });
+  table.addEventListener('focusout', function () { setTimeout(function () { if (!over) moved(document.activeElement); }, 60); });
+  document.addEventListener('visibilitychange', seen);
+  var beat = setInterval(function () { if (!document.hidden) tell(); }, 2500);
+  tell();
   return {
     refresh: refresh,
-    stop: function () { clearInterval(poll); timers.forEach(function (t) { clearTimeout(t); }); window.removeEventListener('beforeunload', guard); },
+    stop: function () {
+      over = true; tell(true);
+      clearInterval(poll); clearInterval(beat); document.removeEventListener('visibilitychange', seen);
+      timers.forEach(function (t) { clearTimeout(t); }); window.removeEventListener('beforeunload', guard);
+    },
     // Before leaving this day: saves what is not saved yet, and answers whether everything is saved now.
     settle: function () {
       pending().forEach(function (b) { if (!b.saving) { b.classList.remove('unsaved'); save(b); } });
