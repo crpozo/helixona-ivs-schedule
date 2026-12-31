@@ -112,7 +112,7 @@ async function writeForm(page, plan, form, at) {
     await box.scrollIntoViewIfNeeded();
     if (!(await box.isChecked())) await box.click({ force: true });
     await wait(page, 120);
-    if (!(await box.isChecked())) flag(opts?.loose ? 'tick:nurse' : `tick:${squash(label).slice(0, 14)}`); // never part of a person's name
+    if (!(await box.isChecked())) flag(opts?.person ? 'tick:nurse' : `tick:${squash(label).slice(0, 14)}`); // never part of a person's name
     return box;
   };
   // The n-th time box after a control; its date box is the one just before it.
@@ -172,25 +172,41 @@ async function writeForm(page, plan, form, at) {
   await choose('Ordering Provider', 'ordering provider', '', (texts) => orderingProvider(plan.prescriber, texts));
   await choose('After informed consent was obtained', 'IV site', plan.site);
   if (plan.portFlushed) await set('Port flushed?');
+  // The three forms (by insurance) are not worded alike everywhere: "1 Gram" is "1 gram" in one, "B Complex 100" is
+  // "B-Complex 100" in another. Such boxes are found by their letters and digits alone.
+  const alike = { loose: true };
   if (plan.rocephin) {
     const r = await set('Rocephin');
-    await set(plan.rocephin.dose);
+    await set(plan.rocephin.dose, 0, alike);
     await when(r, 0, plan.rocephin.time, 'rocephin');
   }
   const section = `Primary Infusion - ${plan.ascorbic ? 'Ascorbic Acid' : 'Non-Ascorbic Acid'}`;
   const primary = await choose(section, 'primary infusion', plan.primary);
+  // With some IVs the form then asks how much NAD (a line of its own appears). An amount that nobody recorded is not made up.
+  const asksNad = await page.evaluate(() => {
+    for (const w = document.createTreeWalker(document.querySelector('.modal.in#pn'), NodeFilter.SHOW_TEXT); w.nextNode();) {
+      const said = w.currentNode.textContent; // "Concurrent Infusion:" opens the line that asks; the list of materials has a heading that ends with it
+      if (/Concurrent Infusion\s*:/.test(said) && !/Materials/i.test(said) && w.currentNode.parentElement.getBoundingClientRect().width > 0) return true;
+    }
+    return false;
+  });
+  if (asksNad && !plan.nad) throw new NoteStop('eCW asks how much NAD was given with this IV. Record "NAD (mg)" in the Treatment Log, then send again.');
   if (plan.nad) await choose('Concurrent Infusion', 'NAD amount', plan.nad);
   const first = primary.locator('input').first();
   await when(first, 0, plan.start, 'start');
   await when(first, 1, plan.stop, 'stop');
   await set(plan.total, plan.ascorbic ? 0 : 1);
-  for (const p of plan.pushes) await when(await set(p.name), 0, p.time, 'push');
+  for (const p of plan.pushes) await when(await set(p.name, 0, alike), 0, p.time, 'push');
   for (const e of plan.extras) await when(await set(e.dose, e.nth), 0, e.time, 'extra');
   if (plan.glutathione) {
     const g = await set('Glutathione');
     await when(g, 0, plan.glutathione.start, 'glut-start');
     await when(g, 1, plan.glutathione.stop, 'glut-stop');
-    await choose({ id: await g.getAttribute('id') }, 'glutathione amount', plan.glutathione.amount);
+    // How much: a list of amounts ("1,000mg") in one form, of volumes ("5mL (1000mg)") in another, and boxes with those volumes in the third.
+    const mg = Number(plan.glutathione.amount.replace(/\D/g, ''));
+    const volume = `${mg / 200}mL (${mg}mg)`;
+    if ((await controls(page, volume)).length) await set(volume);
+    else await choose({ id: await g.getAttribute('id') }, 'glutathione amount', '', (titles) => titles.find((t) => Number((/\(([\d,]+)\s*mg\)/i.exec(t)?.[1] ?? t).replace(/\D/g, '')) === mg));
   }
   if (plan.oxygen) {
     for (const [label, time] of [['Oxygen Start:', plan.oxygen.start], ['Oxygen Stop:', plan.oxygen.stop]]) {
@@ -202,7 +218,7 @@ async function writeForm(page, plan, form, at) {
   // "Administered by" and "Note verified by" must be the same person (the clinic's rule).
   const nurse = await controls(page, plan.nurse, { loose: true });
   if (nurse.length !== 2) throw new NoteStop(`The eCW form does not list ${plan.nurse} under "Administered by". Ask for the name to be added in eCW.`);
-  for (const nth of [0, 1]) await set(plan.nurse, nth, { loose: true });
+  for (const nth of [0, 1]) await set(plan.nurse, nth, { loose: true, person: true });
 
   // Nothing but what the plan says may be ticked.
   const ticked = await page.locator(`${WIN} input[type=radio]:checked, ${WIN} input[type=checkbox]:checked`).evaluateAll((es) => es.filter((e) => e.getBoundingClientRect().width > 0).map((e) => e.id));
@@ -338,7 +354,9 @@ export function checkNote(noteText, plan, form) {
     ...(plan.glutathione ? [['glutathione', `Start Time: ${stamp(plan.glutathione.start)}`], ['glutathione', `Stop Time: ${stamp(plan.glutathione.stop)}`]] : []),
     ...plan.materials.map((m) => ['material', m]),
   ];
-  const missing = must.filter(([, want]) => !text.includes(want)).map(([what]) => what);
+  // A push's name and Rocephin's dose are worded a little differently from form to form ("B-Complex 100", "1 gram").
+  const flat = squash(text);
+  const missing = must.filter(([what, want]) => !(what === 'push' || what === 'rocephin' ? flat.includes(squash(want)) : text.includes(want))).map(([what]) => what);
   const count = (re) => (text.match(re) ?? []).length;
   if (count(/Push Time:/g) !== plan.pushes.length + (plan.rocephin ? 1 : 0)) missing.push('push-count');
   if (count(/^\s*(Zofran|Toradol|Benadryl): \d+mg \d\d\//gm) !== plan.extras.length) missing.push('extra-count');

@@ -93,9 +93,15 @@ function showNote() {
 const SITES = ['R AC', 'L AC', 'RFA', 'LFA', 'R Wrist', 'L Wrist', 'R Hand', 'L Hand'];
 const TOTALS = ['1.5 to 2.5 Hours', '2.5 to 3.5 Hours', '3.5 to 4.5 Hours', '4.5 to 5.5 Hours', '5.5 to 6.5 Hours'];
 const PUSHES = ['Methylcobalamin', 'B Complex 100', 'Dexpanthenol', 'Pyridoxine', 'Leucovorin', 'Levocarnitine', 'Magnesium Sulfate', 'Magnesium Chloride', 'Thiamine'];
-const MATERIALS = ['Sterile Water 250mL', 'Sterile Water 500mL', '0.9% Sodium Chloride 500mL', 'Ascorbic Acid 500mg/mL', 'Plenamine 15% Amino Acid', 'Calcium Gluconate 100mg/mL', 'Taurine 50mg/mL Injectable',
-  'Dexpanthenol 250mg/mL Injectable', 'B-Complex', 'Levocarnitine 200mg/mL', 'Leucovorin Calcium 200mg/vial', 'Pyridoxine 100mg/mL', 'Methylcobalamin (B-12) 5mg/mL Injectable',
-  'Magnesium Sulfate Injection, USP 500mg/mL', 'Dihenhydramine HCl, USP 50mg/mL', 'Ketorolac Tromethamine Injection, USP 30mg/mL', 'Ondansetron Injection, USP 2mg/mL', 'Thiamine HCl', 'BR+/NAD 50mg/mL', 'Glutathione 200mg/mL Injectable'];
+const MATERIALS = ['Sterile Water 250mL', 'Sterile Water 500mL', 'Sterile Water 1000mL', 'Lactated Ringers 250mL', '0.9% Sodium Chloride 250mL', '0.9% Sodium Chloride 500mL', 'Ascorbic Acid 500mg/mL', 'Plenamine 15% Amino Acid',
+  'Calcium Gluconate 100mg/mL', 'Taurine 50mg/mL Injectable', 'Dexpanthenol 250mg/mL Injectable', 'B-Complex', 'Levocarnitine 200mg/mL', 'Leucovorin Calcium 200mg/vial', 'Pyridoxine 100mg/mL', 'Methylcobalamin (B-12) 5mg/mL Injectable',
+  'Magnesium Sulfate Injection, USP 500mg/mL', 'Dihenhydramine HCl, USP 50mg/mL', 'Famotidine Injection, USP', 'Ketorolac Tromethamine Injection, USP 30mg/mL', 'Midazolam Injection 2mg/2mL', 'Ondansetron Injection, USP 2mg/mL',
+  'Potassium Chloride 2meq/mL', 'Sodium Bicarbonate Injection USP, 8.4%', 'Thiamine HCl', 'Zinc Chloride Injection, 1mg/mL', 'BR+/NAD 50mg/mL', 'Glutathione 200mg/mL Injectable'];
+// The choices of the two lists of IVs, as the forms have them.
+const ASCORBIC = ['Cellular Boost', 'Chelation', 'Detox Prime', 'Foundational Flow 5g', 'Foundational Flow 10g', 'Foundational Flow 15g', 'Foundational Flow 20g', 'Foundational Flow 25g', 'Foundational Flow 50g',
+  'Mega C 25g', 'Mega C 50g', 'Mega C 75g', 'Mega C 100g', 'Migraine', 'Mito Boost', 'Mini Mito Boost', 'Mini Mito Boost - Custom'];
+const OTHERS = ['Cognitive Support', 'Core Restore', 'Eboo Boost', 'Essential Aminos', 'Mast Cell'];
+const VOLUMES = ['1mL (200mg)', '2mL (400mg)', '3mL (600mg)', '4mL (800mg)', '5mL (1000mg)'];
 window.STAFF = ['Lee Demo, RN', 'Kit Sample, NP'];
 let n = 0;
 const radio = (label, group) => `<label><input type="radio" id="common_SingleSelect${++n}" name="${group ?? `g${n}`}"> ${label}</label>`;
@@ -103,7 +109,8 @@ const check = (label) => `<label><input type="checkbox" id="common_MultiSelect${
 const dt = () => `<input type="date"><input type="text" id="TimePicker${++n}_common" placeholder="00:00 AM/PM">`;
 const dd = (options, on = '') => `<span id="DropdownLookupWrapper"><div class="display-drop-down" data-options='${JSON.stringify(options)}' data-on="${on}"><div class="input-group"><input type="text" class="multiselectInput"><div class="input-group-btn"><button type="button" class="btn btnDD">v</button></div><ul class="list-multiSelect-search"></ul></div></div></span>`;
 const row = (kind, html, extra = '') => `<div data-r="${kind}" ${extra}>${html}</div>`;
-const formHtml = () => { n = 0; return [
+// The form for Medicare (M) and the one for Anthem (A) word a few things their own way.
+const formHtml = (name = '') => { n = 0; const M = /MVC/.test(name), A = /AVC/.test(name); const nadMg = ['25mg', '50mg', '100mg', '150mg', '200mg', '250mg', ...(M || A ? [] : ['500mg'])]; return [
   row('pick', `<b>Treatment:</b> ${radio('IV Infusion of Ascorbic Acid', 't')} ${radio('IV Infusion (non-Ascorbic Acid)', 't')}`),
   row('list', `<b>Ordering Provider:</b> ${dd(['Sam Sample, MD', 'NP/PA'])}`),
   row('', '<b>IVRx Start Date:</b> <input type="date"> <b>IVRx End Date:</b> <input type="date"> <b>Treatment #:</b> <input type="text">'),
@@ -111,23 +118,26 @@ const formHtml = () => { n = 0; return [
   row('pick', check('Port flushed?')),
   row('head', 'Rocephin Infusion', 'class="section-header"'),
   row('gate', `<b>IV Push of less than 16 minutes |</b> ${radio('Rocephin')} : In a sterile fashion, Rocephin was reconstituted.`),
-  row('pick', `<b>Dosage:</b> ${radio('1 Gram', 'dose')} ${radio('2 Grams', 'dose')}`), row('time', `<b>Push Time:</b> ${dt()}`),
+  row('pick', `<b>Dosage:</b> ${radio(M ? '1 gram' : '1 Gram', 'dose')} ${radio(M ? '2 grams' : '2 Grams', 'dose')}`), row('time', `<b>Push Time:</b> ${dt()}`),
   row('head', 'Primary Infusion - Ascorbic Acid', 'class="section-header"'),
-  row('list', `<b>Primary Infusion -</b> ${dd(['Cellular Boost', 'Mega C 25g', 'Mito Boost', 'Mini Mito Boost'], 'nad')}`),
-  row('list', `<b>Concurrent Infusion:</b> In a sterile fashion, ${dd(['25mg', '50mg', '100mg', '150mg', '200mg', '250mg', '500mg'])} of Nicotinamide Adenine Dinucleotide`, 'id="nadLine" style="display:none" data-before="Concurrent Infusion: In a sterile fashion," data-after="of NAD was drawn into a separate sterile syringe"'),
+  row('list', `<b>Primary Infusion -</b> ${dd(ASCORBIC, 'nad')}`),
+  row('list', `<b>Concurrent Infusion${A ? ' ' : ''}:</b> In a sterile fashion, ${dd(nadMg)} of Nicotinamide Adenine Dinucleotide`, 'id="nadLine" style="display:none" data-before="Concurrent Infusion: In a sterile fashion," data-after="of NAD was drawn into a separate sterile syringe"'),
   row('time', `<b>Start Date/Time:</b> ${dt()}`), row('time', `<b>Stop Date/Time:</b> ${dt()}`),
   row('pick', `<b>Total Infusion Time:</b> ${['Less than 90 minutes', ...TOTALS].map(check).join(' ')}`),
   row('head', 'Primary Infusion - Non-Ascorbic Acid', 'class="section-header"'),
-  row('list', `<b>Primary Infusion -</b> ${dd(['Core Restore', 'Mast Cell'])}`), row('time', `<b>Start Date/Time:</b> ${dt()}`), row('time', `<b>Stop Date/Time:</b> ${dt()}`),
-  row('pick', `<b>Total Infusion Time:</b> ${['Less than 90 mins', ...TOTALS].map(check).join(' ')}`),
-  ...PUSHES.flatMap((p) => [row('gate', `<b>IV Push of less than 16 minutes |</b> ${radio(p)} : In a sterile fashion it was drawn in a separate sterile syringe.`), row('time', `<b>Push Time:</b> ${dt()}`)]),
+  row('list', `<b>Primary Infusion -</b> ${dd(OTHERS, 'nad2')}`),
+  row('list', `<b>Concurrent Infusion:</b> In a sterile fashion, ${dd(nadMg)} of Nicotinamide Adenine Dinucleotide`, 'id="nadLine2" style="display:none" data-before="Concurrent Infusion: In a sterile fashion," data-after="of NAD was drawn into a separate sterile syringe"'),
+  row('time', `<b>Start Date/Time:</b> ${dt()}`), row('time', `<b>Stop Date/Time:</b> ${dt()}`),
+  row('pick', `<b>Total Infusion Time:</b> ${[M || A ? 'Less than 90 minutes' : 'Less than 90 mins', ...TOTALS].map(check).join(' ')}`),
+  ...PUSHES.flatMap((p) => [row('gate', `<b>IV Push of less than 16 minutes |</b> ${p === 'B Complex 100' && M ? check(p) : radio(p === 'B Complex 100' && A ? 'B-Complex 100' : p)} : In a sterile fashion it was drawn in a separate sterile syringe.`), row('time', `<b>Push Time:</b> ${dt()}`)]),
   row('head', 'Mast Cell IV Infusion', 'class="section-header"'),
   ...['Zofran', 'Midazolam', 'Toradol'].flatMap((m) => [row('gate', `<b>IV Push/Infusion of less than 16 minutes |</b> ${radio(m)}: In sterile fashion.`), row('time', `<b>Start Date/Time:</b> ${dt()}`), row('time', `<b>Stop Date/Time:</b> ${dt()}`)]),
   row('head', 'Additional Sequential IV Push', 'class="section-header"'),
   ...[['Zofran:', '4mg'], ['Zofran:', '4mg'], ['Toradol:', '30mg'], ['Benadryl:', '25mg']].map(([who, dose]) => row('dose', `<b>${who}</b> ${radio(dose)} ${dt()}`)),
   row('time', `<b>Oxygen Start:</b> ${dt()}`), row('time', `<b>Oxygen Stop:</b> ${dt()}`),
   row('gate', `<b>Sequential IV Infusion |</b> ${radio('Glutathione')}:`), row('time', `<b>Start Time:</b> ${dt()}`), row('time', `<b>Stop Time:</b> ${dt()}`),
-  row('list', `In a sterile fashion, ${dd(['200mg', '400mg', '600mg', '800mg', '1,000mg'])} of Glutathione (200 mg/mL) was drawn`, 'data-before="In a sterile fashion," data-after="of Glutathione (200 mg/mL) was drawn"'),
+  A ? row('pick', `<b>In a sterile fashion,</b> ${VOLUMES.map((v) => radio(v, 'glut')).join(' ')} of Glutathione (200 mg/mL) was drawn`)
+    : row('list', `In a sterile fashion, ${dd(M ? VOLUMES : ['200mg', '400mg', '600mg', '800mg', '1,000mg'])} of Glutathione (200 mg/mL) was drawn`, 'data-before="In a sterile fashion," data-after="of Glutathione (200 mg/mL) was drawn"'),
   row('head', 'Materials Used:', 'class="section-header"'), ...MATERIALS.map((m) => row('mat', `${check(m)} <span>| NDC: 0000-0000-00</span>`)),
   row('pick', `<b>Administered by:</b> ${STAFF.map((s) => radio(s, 'adm')).join(' ')}`), row('pick', `<b>Note verified by:</b> ${STAFF.map((s) => radio(s, 'ver')).join(' ')}`),
 ].join(''); };
@@ -177,7 +187,7 @@ let stage = 0;
 $('#pnBody').addEventListener('click', (e) => {
   const t = e.target;
   if (t.id === 'dyn') $('#forms').style.display = 'block';
-  else if (t.parentElement?.id === 'forms') { chart.formName = t.textContent; setTimeout(() => { $('#form').innerHTML = formHtml(); }, 40); }
+  else if (t.parentElement?.id === 'forms') { chart.formName = t.textContent; setTimeout(() => { $('#form').innerHTML = formHtml(chart.formName); }, 40); }
   else if (t.closest('.btnDD')) { // one <li> holds every choice, as rows named by their title
     const box = t.closest('.display-drop-down'), list = box.querySelector('ul');
     list.innerHTML = list.innerHTML ? '' : `<li><div><table><tbody>${JSON.parse(box.dataset.options).map((o) => `<tr title="${o}"><td><span class="dd-normal-lablel"><span>${o}</span></span></td></tr>`).join('')}</tbody></table></div></li>`;
@@ -185,7 +195,8 @@ $('#pnBody').addEventListener('click', (e) => {
     const box = t.closest('.display-drop-down'), value = t.closest('tr[title]').title;
     box.querySelector('.badge-container')?.remove(); box.querySelector('ul').innerHTML = '';
     box.querySelector('input').insertAdjacentHTML('beforebegin', `<div class="badge-container"><span class="badges"><span class="pull-left badges-text" title="${value}">${value}</span></span></div>`);
-    if (box.dataset.on === 'nad') $('#nadLine').style.display = /Mito Boost/.test(value) ? '' : 'none';
+    if (box.dataset.on === 'nad') $('#nadLine').style.display = /Mito Boost/.test(value) ? '' : 'none'; // the line that asks for NAD comes with some IVs only
+    if (box.dataset.on === 'nad2') $('#nadLine2').style.display = value === 'Core Restore' ? '' : 'none';
   } else if (section === 'Assessment' && t.closest('#found') && t.tagName === 'SPAN') { const tr = t.closest('tr'); chart.dx.push([tr.children[1].innerText, tr.children[2].innerText]); $('#chosen tbody').innerHTML = `<tr><th>P</th><th>PL</th><th>Code</th><th>Diagnosis</th></tr>${chosenRows()}`; }
   else if (section === 'Vitals' && t.closest('#vital1 td')?.querySelector('input')) { const i = t.closest('td').querySelector('input'); i.style.display = ''; i.focus(); }
 });

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { buildNote } from '../src/shared/ecw-note.mjs';
+import { buildNote, useFormBook } from '../src/shared/ecw-note.mjs';
 import { addDays, todayPT } from '../src/shared/logic.mjs';
 import { lookAtForm, writeIvNote, NoteStop } from '../src/sync/ecw-note.mjs';
 
@@ -177,9 +177,9 @@ test('note writer: looking at a form lists what it offers, on a test chart, and 
     assert.deepEqual(of('section').map((s) => s.text).slice(0, 3), ['Rocephin Infusion', 'Primary Infusion - Ascorbic Acid', 'Primary Infusion - Non-Ascorbic Acid']);
     // Every list's choices, each with the form's wording before it: a list that is not on screen yet too.
     const lists = of('list');
-    assert.deepEqual(lists.map((l) => [/Primary Infusion -$/.test(l.before), l.shown, l.options.length]).filter(([primary]) => primary), [[true, true, 4], [true, true, 2]]);
-    assert.deepEqual(lists.find((l) => /Primary Infusion -$/.test(l.before)).options, ['Cellular Boost', 'Mega C 25g', 'Mito Boost', 'Mini Mito Boost']);
-    assert.deepEqual(lists.find((l) => /Concurrent Infusion/.test(l.before)).shown, false);
+    assert.deepEqual(lists.map((l) => [/Primary Infusion -$/.test(l.before), l.shown, l.options.length]).filter(([primary]) => primary), [[true, true, 17], [true, true, 5]]);
+    assert.deepEqual(lists.find((l) => /Primary Infusion -$/.test(l.before)).options.slice(0, 4), ['Cellular Boost', 'Chelation', 'Detox Prime', 'Foundational Flow 5g']);
+    assert.deepEqual(lists.filter((l) => /Concurrent Infusion/.test(l.before)).map((l) => l.shown), [false, false]);
     // Who may order is counted, not copied; nor are the nurses' names.
     assert.deepEqual(lists.find((l) => /Ordering Provider/.test(l.before)).options, ['(2 people)', 'NP/PA']);
     assert.equal(JSON.stringify(seen).includes('Demo'), false);
@@ -196,4 +196,53 @@ test('note writer: looking at a form lists what it offers, on a test chart, and 
     await stops(lookAtForm(page, today, { date: today, time: '13:00', column: 2, patientName: 'Alpha, Ann', visitType: 'Mito Boost' }, { waits: 0.01 }), /test charts only/, false);
     assert.deepEqual((await state(page)).saves, []);
   });
+});
+
+test('note writer: the forms word a few things their own way, and the other treatment has its own list, times and NAD', { skip: !chromium }, async () => {
+  // (Made-up entries, as the private record holds the clinic's.)
+  useFormBook({
+    'Core Restore': { treatment: 'IV Infusion (non-Ascorbic Acid)', ascorbic: false, option: 'Core Restore', nad: 'optional', solution: '0.9% Sodium Chloride 250mL', bag: ['B-Complex'] },
+    'Mini MB': { treatment: 'IV Infusion of Ascorbic Acid', ascorbic: true, option: 'Mini Mito Boost', nad: 'optional', solution: 'Sterile Water 250mL', bag: ['Ascorbic Acid 500mg/mL'] },
+    'Flow 25': { treatment: 'IV Infusion of Ascorbic Acid', ascorbic: true, option: 'Foundational Flow 25g', nad: false, solution: 'Sterile Water 500mL', bag: ['Ascorbic Acid 500mg/mL', 'Calcium Gluconate 100mg/mL'] },
+  });
+  const given = { pushes: 'Methylcobalamin, B Complex 100', piggybacks: 'Magnesium Sulfate' };
+  try {
+    // Anthem's form: "B-Complex 100", and glutathione's amount is a box to tick ("5mL (1000mg)").
+    await withEcw(async (page, write) => {
+      const plan = planFor('Test, Past', '07:30', { ...given, nadMg: '' }, { date: addDays(today, -1), column: 1, ivName: 'Flow 25', ecwIvName: 'Cell Boost', rx: { ivName: 'Flow 25' } });
+      const out = await write(plan);
+      assert.equal(out.form, 'IV Infusion - AVC/ANC');
+      const text = await page.locator('#pnController').innerText();
+      assert.match(text, /Primary Infusion - Foundational Flow 25g/);
+      assert.match(text, /B-Complex 100[^]*In a sterile fashion, 5mL \(1000mg\)/);
+      assert.deepEqual((await state(page)).forbidden, []);
+    });
+    // Medicare's form: "1 gram", "B Complex 100" as a tick box, and glutathione's amount in a list of volumes.
+    await withEcw(async (page, write) => {
+      const out = await write(planFor('Test, Care', '17:00', { ...given, nadMg: '' }, { ivName: 'Flow 25', rx: { ivName: 'Flow 25' } }));
+      assert.equal(out.form, 'IV Infusion - MVC/MVC');
+      const text = await page.locator('#pnController').innerText();
+      assert.match(text, /Dosage: 1 gram/);
+      assert.match(text, /In a sterile fashion, 5mL \(1000mg\) of Glutathione/);
+    });
+    // The form's other treatment: its own list of IVs, its own start, stop and total time, and its own line for NAD.
+    await withEcw(async (page, write) => {
+      const out = await write(planFor('Test, Pat,(Patty Demo...)', '08:00', { ...given, nadMg: '100' }, { ivName: 'Core Rest', rx: { ivName: 'Core Restore' } }));
+      assert.equal(out.form, 'IV Infusion - OVC/ONVC');
+      const text = await page.locator('#pnController').innerText();
+      assert.match(text, /Treatment: IV Infusion \(non-Ascorbic Acid\)[^]*Primary Infusion - Core Restore[^]*Concurrent Infusion: In a sterile fashion, 100mg[^]*Total Infusion Time: 1\.5 to 2\.5 Hours/);
+      assert.doesNotMatch(text, /Primary Infusion - (Mito|Cellular)/);
+    });
+    // An IV for which the form asks how much NAD, and none was recorded: it stops, and nothing is saved.
+    await withEcw(async (page, write) => {
+      await stops(write(planFor('Test, Pat,(Patty Demo...)', '08:00', { ...given, nadMg: '' }, { ivName: 'Mini MB', rx: { ivName: 'Mini Mito Boost' } })), /eCW asks how much NAD/, false);
+      assert.deepEqual((await state(page)).saves, []);
+    });
+    // NAD recorded for an IV that has no place for it in the form: it stops too.
+    await withEcw(async (page, write) => {
+      const plan = { ...planFor('Test, Pat,(Patty Demo...)', '08:00', { ...given, nadMg: '' }, { ivName: 'Flow 25', rx: { ivName: 'Flow 25' } }), nad: '100mg' };
+      await stops(write(plan), /no place for NAD amount/, false);
+      assert.deepEqual((await state(page)).saves, []);
+    });
+  } finally { useFormBook(); }
 });

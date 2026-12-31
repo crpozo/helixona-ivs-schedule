@@ -67,7 +67,8 @@ written as eCW writes them (“2:30 PM”).
 the account are behind a menu button.
 
 **A note that cannot be sent** (an IV whose eCW form is not known here yet, or a cash visit) says so from the
-start, in the row and at the review, and has no “Send to eCW” button (`cannotSend` in `src/shared/ecw-note.mjs`).
+start, in the row and at the review, and has no “Send to eCW” button (`cannotSend` in `src/shared/ecw-note.mjs`). Which IVs can be sent: Mito Boost and Cellular Boost as written in the code, and the others by entries
+kept privately (the `meta` record `ecwForms`), since they come from the clinic's recipe book (`docs/ecw-iv-note.md`).
 
 **The review's two buttons.** “Send to eCW” has eCW's blue, like no other button of the site, and says beside it
 what it does (it writes the visit's note into the chart). While a note is still to send, the button that leaves the

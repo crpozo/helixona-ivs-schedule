@@ -595,6 +595,13 @@ test('treatment log: "Send to eCW" checks the row, starts the robot once and sho
   assert.equal((await send('s1')).status, 409);
   assert.match((await rowsOf()).s1, /data-send hidden/);
   assert.equal((await store.get('log', 's1')).ecwNote.token, undefined); // spent
+  // What whoever reviews the note must know is said with it: a bag the form has no box for was not ticked.
+  await visit('s6', 'Test, Lara');
+  await req('POST', '/log/save', { id: 's6', field: 'bag', value: 'Lactated Ringers 500 mL' });
+  assert.equal((await send('s6')).status, 200);
+  assert.deepEqual(await robot(async () => ({ form: 'IV Infusion - OVC/ONVC', cptCodes: 9 })), { ok: true });
+  assert.match((await note('s6')).html, /Review it there and lock it\. The eCW form has no box for Lactated Ringers 500 mL: no bag is ticked under its materials\./);
+  await store.remove('appt', 's6'); await store.remove('log', 's6'); await store.remove('rx', 'rx-s6');
 
   // Stopped before anything was saved: said in red, and it can be sent again.
   const stop = (message, saved) => async () => { throw Object.assign(new Error(message), { name: 'NoteStop', safe: true, saved }); };

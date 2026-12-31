@@ -21,6 +21,32 @@ Boost, is refused with the reason; the note is read back and never locked. Not y
 was turned on: the first sends are to be read in eCW with care. To go back to test charts only, set
 `realPatients` to false in that record.
 
+**2026-12-31, later:** the three forms were read with the robot's "look" (below), and the other IVs were mapped:
+Cellular Boost, Chelation, Detox Prime, Foundational Flow 5 to 50 g, Mega C 25 to 100 g, Migraine, Mini Mito Boost
+(ascorbic acid) and Cognitive Support, Core Restore, Eboo Boost, Essential Aminos (the form's other treatment).
+Their entries are built from the clinic's recipe book, which is not public, so they are kept privately: the `meta`
+record `ecwForms`, read with `useFormBook`. Not mapped: Mast Cell (its medicines have a section of their own), Mega C
+15 g and Hydration (not among the form's choices), Mini Mito Boost - Custom (no fixed recipe), cash visits. None of
+the newly mapped IVs had been sent when this was written: the first note of each is to be read in eCW with care.
+
+## The three forms are not worded alike
+
+Read on 2026-12-31. The same choices of IVs, sites and materials in all three; the differences the robot allows for:
+
+| | OVC/ONVC | MVC/MVC (Medicare) | AVC/ANC (Anthem) |
+|---|---|---|---|
+| Rocephin's dose | 1 Gram, 2 Grams | 1 gram, 2 grams | 1 Gram, 2 Grams |
+| The B complex push | B Complex 100 (radio) | B Complex 100 (tick box) | B-Complex 100 (radio) |
+| Glutathione, how much | a list: 200mg ... 1,000mg | a list: 1mL (200mg) ... 5mL (1000mg) | boxes: 1mL (200mg) ... 5mL (1000mg) |
+| NAD | 25 to 500 mg | 25 to 250 mg | 25 to 250 mg |
+| First box of the other treatment's total time | Less than 90 mins | Less than 90 minutes | Less than 90 minutes |
+
+Each form has two lists of IVs, one per treatment ("Primary Infusion - Ascorbic Acid" and "- Non-Ascorbic Acid"), each
+with its own start, stop and total time. A line that asks how much NAD comes with some IVs only (it appears once the
+IV is chosen): when it comes and no NAD was recorded, the robot stops before saving. The bags the forms have a box
+for: sterile water 250, 500 and 1000 mL, lactated Ringer's 250 mL, saline 250 and 500 mL. A larger bag of the last
+two cannot be ticked by anyone: the note is sent without a bag among its materials, and the row says so.
+
 ## How it is asked for
 
 "Send to eCW" on a row's Note details -> the site checks the row (`buildNote`) and says what is missing ->
@@ -58,7 +84,7 @@ Total infusion time: exactly 90 minutes counts as "Less than 90 minutes".
 | Ordering provider, ICD codes | The IV prescription in eCW |
 | Primary infusion, site, start, NAD, glutathione amount and start | Treatment Log |
 | Administered by | Treatment Log (the name must exist in the eCW form) |
-| Ascorbic or not, the form's choice, what is always in the bag | `RECIPES` (Mito Boost from the videos; Cell Boost from the clinic's own prescriptions). Other IVs: recipe book **needed** |
+| Ascorbic or not, the form's choice, what is always in the bag | `RECIPES` (Mito Boost from the videos; Cell Boost from the clinic's own prescriptions) and, for the other IVs, the private record `ecwForms`, built from the recipe book and the forms as read |
 | The bag itself | The recipe when it names it; a "Hydration change" in the Treatment Log (another bag, or none) overrides it. Sterile water is never chosen in the log |
 | Which pushes and piggybacks, and each one's material | Treatment Log, "Pushes: Which" and "Piggybacks: Which" (left untouched: what the row's notes list, else the IV's own, `usualGiven`). The eCW form words them all as pushes |
 | Time of each push, piggyback and add-on | Worked out, never typed: one a minute, the first a minute after the IV starts; the recipe's pushes, the add-on pushes, the recipe's piggybacks, the add-on piggy backs (the clinic's rule, 2026-12-30; one minute apart is still to be confirmed) |

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildNote, clock12, formFor, mayWrite, totalTime } from '../src/shared/ecw-note.mjs';
+import { buildNote, cannotSend, clock12, formFor, mayWrite, totalTime, useFormBook } from '../src/shared/ecw-note.mjs';
 import { parseDiagnoses, parseIvOrders } from '../src/sync/ecw-parse.mjs';
 import { givenInNotes, recipePiggybacks, recipePushes, useRecipeBook } from '../src/shared/log.mjs';
 import { checkNote, orderingProvider } from '../src/sync/ecw-note.mjs';
@@ -25,7 +25,7 @@ test('eCW note: the Treatment Log becomes what the IV form asks for', () => {
     // The bag, then only what was given: two pushes, a piggyback, NAD and glutathione.
     materials: ['Sterile Water 500mL', 'Ascorbic Acid 500mg/mL', 'Plenamine 15% Amino Acid', 'Calcium Gluconate 100mg/mL', 'Taurine 50mg/mL Injectable', 'Dexpanthenol 250mg/mL Injectable', 'B-Complex',
       'Methylcobalamin (B-12) 5mg/mL Injectable', 'Pyridoxine 100mg/mL', 'Magnesium Sulfate Injection, USP 500mg/mL', 'BR+/NAD 50mg/mL', 'Glutathione 200mg/mL Injectable'],
-    nurse: 'Lee Demo RN', vitals: { bp: '124/75', hr: '75', rr: '18', temp: '98.9', o2: '99' }, diagnoses: rx.diagnoses,
+    nurse: 'Lee Demo RN', vitals: { bp: '124/75', hr: '75', rr: '18', temp: '98.9', o2: '99' }, diagnoses: rx.diagnoses, remarks: [],
   });
   // Add-ons, only when chosen. Every push comes first (the recipe's, then the add-ons'), then what is piggybacked (the
   // recipe's, then the add-ons'), a minute apart. Rocephin alone has its own time.
@@ -79,7 +79,11 @@ test('eCW note: the Treatment Log becomes what the IV form asks for', () => {
   assert.deepEqual(cell({ nadMg: '250', bag: 'Normal Saline 500 mL' }).problems, ['NAD is recorded, but this IV has none in eCW.']);
   const sent = cell({ bag: 'Normal Saline 500 mL' });
   assert.deepEqual([sent.problems, sent.plan.primary, sent.plan.nad, sent.plan.materials[0], sent.plan.materials.includes('BR+/NAD 50mg/mL')], [[], 'Cellular Boost', '', '0.9% Sodium Chloride 500mL', false]);
-  assert.equal(note({ bag: 'Lactated Ringers 1000 mL' }).plan.materials[0], 'Lactated Ringers 1000mL'); // a change of hydration overrides the recipe's own bag
+  assert.equal(note({ bag: 'Lactated Ringers 250 mL' }).plan.materials[0], 'Lactated Ringers 250mL'); // a change of hydration overrides the recipe's own bag
+  // A bag the form has no box for: the note goes without a bag among its materials (never the recipe's own in its place), and says so.
+  const large = note({ bag: 'Lactated Ringers 1000 mL' });
+  assert.deepEqual([large.problems, large.plan.materials[0], large.plan.remarks], [[], 'Ascorbic Acid 500mg/mL', ['The eCW form has no box for Lactated Ringers 1000 mL: no bag is ticked under its materials.']]);
+  assert.deepEqual(note({}).plan.remarks, []);
   // No hydration at all: no bag among the materials, and nothing is missing. Sterile water is never a choice.
   assert.deepEqual([cell({ bag: 'No hydration' }).problems, cell({ bag: 'No hydration' }).plan.materials[0]], [[], 'Ascorbic Acid 500mg/mL']);
   assert.equal(note({ bag: 'Sterile Water 1000 mL' }).plan.materials[0], 'Sterile Water 500mL'); // an old choice of it is not used: the recipe's own stands
@@ -182,4 +186,32 @@ Billing Information:\n   Visit Code:\n\n   Procedure Codes:\n\n\t96367 OON - TX/
   assert.equal(check({}, text.replace(', Temp: 98.9 F, Oxygen sat %: 99 %', '')).missing.includes('vitals'), true);
   assert.deepEqual(check({ diagnoses: [...plan.diagnoses, { code: 'R53.82', name: '' }] }).missing, ['assessment']);
   assert.deepEqual(check({}, text.replace(/Procedure Codes:[^]*$/, 'Procedure Codes:\n')).missing, ['cpt']);
+});
+
+test('eCW note: the other IVs are sent by entries kept privately, each said as the form says it', () => {
+  // (Made-up entries: the clinic's own are not in the repository.)
+  const drip = { ...appt, ivName: 'Demo Drip' }, dripRx = [{ ...rx, ivName: 'Demo Drip' }];
+  const of = (changes = {}) => buildNote({ appt: drip, log: { ...log, nadMg: '', ...changes }, prescriptions: dripRx });
+  assert.deepEqual(of().problems, ['Only Mito Boost, Cell Boost can be sent to eCW for now. Write this Demo Drip note in eCW by hand.']);
+  try {
+    useFormBook({
+      'Demo Drip': { treatment: 'IV Infusion (non-Ascorbic Acid)', ascorbic: false, option: 'Demo Drip', nad: 'optional', solution: '0.9% Sodium Chloride 250mL', bag: ['B-Complex'] },
+      'Cell Boost': { treatment: 'IV Infusion of Ascorbic Acid', ascorbic: true, option: 'Cellular Boost', nad: false, solution: 'Sterile Water 500mL', bag: ['Ascorbic Acid 500mg/mL'] },
+      Broken: { option: 'No treatment named' }, // not an entry: left out
+    });
+    assert.deepEqual([cannotSend('Demo Drip'), cannotSend('Cellular Boost'), cannotSend('Mito Boost')], ['', '', '']);
+    assert.deepEqual([cannotSend('Broken'), cannotSend('Vitamin Z')], ['This IV cannot be sent to eCW from here yet. Write this Broken note in eCW by hand.', 'This IV cannot be sent to eCW from here yet. Write this Vitamin Z note in eCW by hand.']);
+    // It is the form's other treatment, with its own bag; NAD goes in only when it was recorded.
+    const plain = of();
+    assert.deepEqual([plain.problems, plain.plan.treatment, plain.plan.ascorbic, plain.plan.primary, plain.plan.nad], [[], 'IV Infusion (non-Ascorbic Acid)', false, 'Demo Drip', '']);
+    assert.deepEqual(plain.plan.materials.slice(0, 2), ['0.9% Sodium Chloride 250mL', 'B-Complex']);
+    assert.equal(plain.plan.materials.includes('BR+/NAD 50mg/mL'), false);
+    const withNad = of({ nadMg: '50' });
+    assert.deepEqual([withNad.problems, withNad.plan.nad, withNad.plan.materials.includes('BR+/NAD 50mg/mL')], [[], '50mg', true]);
+    assert.deepEqual(of({ nadMg: '75' }).problems, ['The eCW form has no 75 mg of NAD.']);
+    // An entry kept privately takes the place of the one written here: the bag is then known without being asked.
+    const cell = buildNote({ appt: { ...appt, ivName: 'Cell Boost' }, log: { ...log, nadMg: '' }, prescriptions: [{ ...rx, ivName: 'Cellular Boost' }] });
+    assert.deepEqual([cell.problems, cell.plan.materials.slice(0, 2)], [[], ['Sterile Water 500mL', 'Ascorbic Acid 500mg/mL']]);
+  } finally { useFormBook(); }
+  assert.match(cannotSend('Demo Drip'), /^Only Mito Boost, Cell Boost can be sent/);
 });

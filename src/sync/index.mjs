@@ -5,7 +5,7 @@ import { getStore } from '../shared/store.mjs';
 import { IV_COLUMNS, mergeSameOrders, norm, todayPT } from '../shared/logic.mjs';
 import { putNote } from '../shared/notes.mjs';
 import { fetchEcwData, lookEcwForm, writeEcwNote, EcwNotConfiguredError } from './ecw.mjs';
-import { buildNote, isTestChart, mayWrite } from '../shared/ecw-note.mjs';
+import { buildNote, isTestChart, mayWrite, useFormBook } from '../shared/ecw-note.mjs';
 import { useRecipeBook, withChosenIv } from '../shared/log.mjs';
 import { applySync } from './apply.mjs';
 import { FIRST_READ_DAYS, MAX_PROVIDER_NOTES_FIRST } from './ecw-screens.mjs';
@@ -104,10 +104,11 @@ export async function runWrite({ id, token } = {}, { store, write = writeEcwNote
     const realPatients = settings?.realPatients === true;
     if (!mayWrite(appt.patientName, { realPatients })) return await failed('Notes are sent only for eCW test patients for now.');
     useRecipeBook((await store.get('meta', 'recipeGiven'))?.ivs); // what each IV's recipe gives, as the site shows it
+    useFormBook((await store.get('meta', 'ecwForms'))?.ivs); // and how each IV is said in the eCW form
     const { problems, plan } = buildNote({ appt: withChosenIv(appt, log), log, prescriptions: mergeSameOrders(prescriptions) }); // as the site shows them
     if (problems.length) return await failed(problems.join(' '));
     const out = await write({ credentials: credentials ?? await loadCredentials(), today, plan, realPatients, at: (step) => console.log(JSON.stringify({ note: step })) });
-    await set({ status: 'sent', at: now(), form: out.form, cptCodes: out.cptCodes });
+    await set({ status: 'sent', at: now(), form: out.form, cptCodes: out.cptCodes, ...(plan.remarks?.length ? { remarks: plan.remarks } : {}) }); // what the reviewer must know goes with it
     return { ok: true };
   } catch (err) {
     // A stop explains itself in words that can be shown. Anything else (a broken step, the network) cannot.

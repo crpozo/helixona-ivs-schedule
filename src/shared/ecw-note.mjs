@@ -7,9 +7,15 @@
 import { canonIv, norm, trafficLight } from './logic.mjs';
 import { listOf, NONE, PIGGY_NAMES, PUSH_NAMES, usualGiven } from './log.mjs';
 
-// One entry per IV that may be sent. The rest wait for the recipe book.
-// `bag` is always in the bag; a push, NAD or glutathione adds its own material only when it was given.
-// `solution` is the bag itself when the recipe names it; otherwise the nurse says which one was used.
+// One entry per IV that may be sent: which of the form's two treatments it is, its name in the form's list, and what
+// is always in its bag, by the names of the form's own boxes. A push, NAD or glutathione adds its material only when
+// it was given. `solution` is the bag itself when the recipe names it; otherwise the nurse says which one was used.
+// `nad`: true when the form always asks how much NAD; 'optional' when the IV may have some (the form then says).
+//
+// Only what the clinic's training videos and prescriptions show is written here. The other IVs' entries come from the
+// clinic's own recipe book, which is not public: they are kept privately (the `meta` record "ecwForms", built from the
+// book and from what the form offers, read with the robot's "look") and added with `useFormBook` by whoever checks
+// or builds a note. An entry there takes the place of the one here.
 const MITO_BAG = ['Ascorbic Acid 500mg/mL', 'Plenamine 15% Amino Acid', 'Calcium Gluconate 100mg/mL', 'Taurine 50mg/mL Injectable', 'Dexpanthenol 250mg/mL Injectable', 'B-Complex'];
 export const RECIPES = {
   // From the clinic's training videos.
@@ -18,10 +24,15 @@ export const RECIPES = {
   // Mito Boost, and no NAD. They do not say how much water.
   'Cell Boost': { treatment: 'IV Infusion of Ascorbic Acid', ascorbic: true, option: 'Cellular Boost', nad: false, solution: '', bag: MITO_BAG },
 };
-// The bag chosen under "Hydration change" -> the material's name in the eCW form. (The 250 and 500 mL names were read
-// from the form; the larger ones follow the same wording and have not been seen there yet.)
-const BAGS = { 'Lactated Ringers 250 mL': 'Lactated Ringers 250mL', 'Lactated Ringers 500 mL': 'Lactated Ringers 500mL', 'Lactated Ringers 1000 mL': 'Lactated Ringers 1000mL',
-  'Normal Saline 250 mL': '0.9% Sodium Chloride 250mL', 'Normal Saline 500 mL': '0.9% Sodium Chloride 500mL', 'Normal Saline 1000 mL': '0.9% Sodium Chloride 1000mL' };
+let formBook = {};
+const usable = (r) => Boolean(r) && typeof r.treatment === 'string' && typeof r.option === 'string' && Array.isArray(r.bag);
+/** Takes the privately kept entries (`{ [IV as canonIv names it]: entry }`); anything else empties them. */
+export const useFormBook = (ivs) => { formBook = ivs && typeof ivs === 'object' ? Object.fromEntries(Object.entries(ivs).filter(([, r]) => usable(r))) : {}; };
+const recipeOf = (ivName) => formBook[canonIv(ivName)] ?? RECIPES[canonIv(ivName)];
+
+// The bag chosen under "Hydration change" -> the material's name in the eCW form. These are all the bags the form has a
+// box for besides sterile water (read from it on 2026-12-31): it has none for the larger bags of either.
+const BAGS = { 'Lactated Ringers 250 mL': 'Lactated Ringers 250mL', 'Normal Saline 250 mL': '0.9% Sodium Chloride 250mL', 'Normal Saline 500 mL': '0.9% Sodium Chloride 500mL' };
 
 // A push's name in the eCW form -> the material it uses.
 export const PUSHES = {
@@ -85,7 +96,9 @@ export const mayWrite = (patientName, { realPatients = false } = {}) => realPati
 export function cannotSend(ivName) {
   const name = String(ivName ?? '').trim();
   if (/^cash\b/i.test(name)) return 'Cash visits use other eCW forms. They cannot be sent yet.';
-  return RECIPES[canonIv(name)] ? '' : `Only ${Object.keys(RECIPES).join(', ')} can be sent to eCW for now. Write this ${name ? `${name} ` : ''}note in eCW by hand.`;
+  if (recipeOf(name)) return '';
+  const byHand = `Write this ${name ? `${name} ` : ''}note in eCW by hand.`;
+  return Object.keys(formBook).length ? `This IV cannot be sent to eCW from here yet. ${byHand}` : `Only ${Object.keys(RECIPES).join(', ')} can be sent to eCW for now. ${byHand}`;
 }
 
 /**
@@ -98,8 +111,7 @@ export function buildNote({ appt, log = {}, prescriptions = [] }) {
   const need = (k, label) => { if (!v(k)) problems.push(`${label} is missing.`); return v(k); };
   const after = (a, b, label) => { if (a && b && minutes(b) <= minutes(a)) problems.push(`${label} is not after its start.`); };
 
-  const iv = canonIv(appt.ivName);
-  const recipe = RECIPES[iv];
+  const recipe = recipeOf(appt.ivName);
   if (cannotSend(appt.ivName)) problems.push(cannotSend(appt.ivName));
 
   // The prescription: the note says the IV was given under it, and its diagnoses go in the note.
@@ -126,9 +138,11 @@ export function buildNote({ appt, log = {}, prescriptions = [] }) {
   const total = start && stop && minutes(stop) > minutes(start) ? totalTime(start, stop) : '';
   if (start && stop && minutes(stop) > minutes(start) && !total) problems.push('The infusion is longer than 6.5 hours: the eCW form has no box for it.');
 
+  // NAD: always asked for with some IVs; with others it goes in when it was recorded (the form then says whether it
+  // has a place for it, or wants it: the robot stops there, before anything is saved).
   let nad = '';
   if (recipe?.nad) {
-    const mg = Number(need('nadMg', 'NAD mg'));
+    const mg = Number(recipe.nad === true ? need('nadMg', 'NAD mg') : v('nadMg'));
     if (v('nadMg') && !NAD_MG.includes(mg)) problems.push(`The eCW form has no ${v('nadMg')} mg of NAD.`);
     else if (mg) nad = `${mg}mg`;
   } else if (v('nadMg')) problems.push('NAD is recorded, but this IV has none in eCW.');
@@ -181,8 +195,13 @@ export function buildNote({ appt, log = {}, prescriptions = [] }) {
 
   const nurse = need('ivInitials', 'Who started the IV (Initials)');
   // The IV's own bag, unless a change of hydration was recorded: another bag, or none.
-  const solution = v('bag') === 'No hydration' ? '' : BAGS[v('bag')] ?? recipe?.solution ?? '';
-  if (recipe && !solution && v('bag') !== 'No hydration') problems.push('This IV\'s bag is not known here. Say which one was used under "Hydration change" (Note details).');
+  // A bag the form has no box for (the larger ones) cannot be ticked by anyone, by hand either: the note goes without
+  // a bag among its materials, and says so to whoever reviews it. (Sterile water is never a choice: the recipe's own stands.)
+  const remarks = [];
+  const noBox = /^(Lactated Ringers|Normal Saline)\b/.test(v('bag')) && !BAGS[v('bag')];
+  const solution = v('bag') === 'No hydration' || noBox ? '' : BAGS[v('bag')] ?? recipe?.solution ?? '';
+  if (noBox) remarks.push(`The eCW form has no box for ${v('bag')}: no bag is ticked under its materials.`);
+  else if (recipe && !solution && v('bag') !== 'No hydration') problems.push('This IV\'s bag is not known here. Say which one was used under "Hydration change" (Note details).');
 
   const materials = recipe ? [...new Set([solution, ...recipe.bag, ...pushes.map((p) => p.material), ...extras.map((e) => e.material),
     ...(nad ? ['BR+/NAD 50mg/mL'] : []), ...(glutathione ? ['Glutathione 200mg/mL Injectable'] : [])].filter(Boolean))] : [];
@@ -194,7 +213,7 @@ export function buildNote({ appt, log = {}, prescriptions = [] }) {
       treatment: recipe?.treatment ?? '', ascorbic: Boolean(recipe?.ascorbic), primary: recipe?.option ?? '', nad,
       prescriber: light.rx?.prescriber ?? '', site, portFlushed: v('portFlushed') === 'Yes', rocephin,
       start, stop, total, pushes: pushes.map(({ name, time }) => ({ name, time })), extras: extras.map(({ dose, nth, time }) => ({ dose, nth, time })), oxygen,
-      glutathione, materials, nurse, vitals, diagnoses,
+      glutathione, materials, nurse, vitals, diagnoses, remarks,
     },
   };
 }
@@ -212,7 +231,7 @@ export function noteState(n, now = Date.now()) {
     if (now - Date.parse(n.startedAt ?? n.askedAt) < STALE_MS) return { kind: 'busy', canSend: false, text: 'Sending to eCW… It takes about 5 minutes.' };
     return { kind: 'check', canSend: true, text: 'The robot did not answer. Look at the note in eCW before sending it again.' };
   }
-  if (n.status === 'sent') return { kind: 'sent', canSend: false, text: `In eCW since ${clock(n.at)}, sent by ${n.by}. Review it there and lock it.` };
+  if (n.status === 'sent') return { kind: 'sent', canSend: false, text: [`In eCW since ${clock(n.at)}, sent by ${n.by}. Review it there and lock it.`, ...(Array.isArray(n.remarks) ? n.remarks : [])].join(' ') };
   if (n.status === 'check') return { kind: 'check', canSend: false, text: n.reason };
   return { kind: 'failed', canSend: true, text: `NOT sent. ${n.reason}` };
 }
