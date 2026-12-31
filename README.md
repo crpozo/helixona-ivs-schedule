@@ -53,12 +53,14 @@ steps on one line; then the step's card, from its title, with where saving stand
 “No-show or cancelled”, “Continue to …”). Blood pressure is typed in two boxes (systolic / diastolic) and kept
 as one value; units are written inside the boxes; the pushes, piggybacks and add-ons are buttons to press.
 
-**Times.** Every time on the site (the sheet, the steps, the form that adds an appointment) is typed loosely in a
-plain box: “805” is 8:05, “230” is 2:30, “1415” is 2:15 PM. It is written out with AM or PM beside it, and one
-press switches it; AM or PM is the half of the day nearest the visit's own time (or, with none, the clinic's hours),
-and an “a” or a “p” typed after the digits settles it. “Now” stays while the box is empty; the arrow keys, and “−” and
-“+” where there is room, move it a minute. The browser's own time box keeps the value (`HH:MM`) out of sight and is
-what prints (`readTime` and `easyTime` in `src/web/assets.mjs`).
+**Times.** Every time that is typed on the site (the sheet, the steps, the form that adds an appointment) goes in
+a plain box and is written out in 24 hours: “1430” is 14:30, “0805” is 08:05, “16” is 16:00. An hour typed with
+one digit (“805”, “230”) may be either half of the day: it is taken as the one nearest the visit's own time (or,
+with none, the clinic's hours), and an “a” or a “p” typed after it settles it. “Now” stays while the box is
+empty; the arrow keys, and “−” and “+” where there is room, move it a minute. The review reads the times back the
+same way. The browser's own time box keeps the value (`HH:MM`) out of sight, since it writes a time as the computer
+is set to (`readTime` and `easyTime` in `src/web/assets.mjs`). Appointment times, which come from eCW, are still
+written as eCW writes them (“2:30 PM”).
 
 **The review's two buttons.** “Send to eCW” has eCW's blue, like no other button of the site, and says beside it
 what it does (it writes the visit's note into the chart). While a note is still to send, the button that leaves the

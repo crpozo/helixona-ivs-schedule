@@ -82,22 +82,21 @@ button.link.danger:hover{color:var(--bad)}
 form.inline{display:inline}
 input,select,textarea{font:inherit;padding:7px 10px;border:1px solid var(--edge);border-radius:6px;background:var(--field);color:var(--ink);max-width:100%}
 input:focus,select:focus,textarea:focus{border-color:var(--brand);outline:none}
-/* A time. It is typed loosely ("805", "2:30") in a box of the page's own and written out there; beside it, AM or PM (a
-   press switches it), a minute less or more where there is room, and "Now" while it is empty. The browser's own time
-   box keeps the value, out of sight; on paper it is the one that shows. */
-@media screen{input.kept{display:none!important}}
-@media print{.clock{display:none!important}}
+/* A time. It is typed loosely ("1430", "805") in a box of the page's own and written out there in 24 hours; beside it,
+   a minute less or more where there is room, and "Now" while it is empty. The browser's own time box keeps the
+   value, out of sight. */
+input.kept{display:none!important}
 .clock{position:relative;display:block}.clock .clock-in{width:100%}
 .clock-acts{position:absolute;right:5px;top:50%;transform:translateY(-50%);display:flex;gap:4px;align-items:center}
 .clock-acts button,table.log .clock-acts .now{position:static;transform:none;min-height:0;padding:1px 7px;font-size:12px;font-weight:600;line-height:1.5;letter-spacing:0;text-transform:none;border-radius:5px;background:var(--card2);color:var(--brand-hi)}
 .clock-acts button:hover{background:var(--gold-hi)}
-.clock-acts .min,.clock:not(.has) .clock-acts .half,.clock.has .clock-acts [data-now]{display:none}
-.clock.has .clock-in{padding-right:44px}.clock:not(.has) .clock-in{padding-right:50px}
+.clock-acts .min,.clock.has .clock-acts [data-now]{display:none}
+@media screen{.clock:not(.has) .clock-in{padding-right:50px}}
 :is(td,.fld):has(>input.kept.unsaved) .clock-in{border-color:var(--bad)!important;background-color:var(--badbg)!important}
 .grid .clock .clock-acts{right:8px;gap:6px}.grid .clock .clock-acts button{padding:5px 10px;font-size:13px}
-.grid .clock.has .clock-acts .min{display:inline-block}.grid .clock.has .clock-in{padding-right:132px}
+.grid .clock.has .clock-acts .min{display:inline-block}.grid .clock.has .clock-in{padding-right:86px}
 table.log.one .clock .clock-in{height:44px;min-height:44px;padding:7px 12px;font-size:16px;font-weight:400;width:100%;min-width:0;border:1px solid var(--edge);border-radius:6px;background-color:var(--field);field-sizing:fixed;display:block}
-table.log.one .clock.has .clock-in{padding-right:138px}table.log.one .clock:not(.has) .clock-in{padding-right:72px}
+table.log.one .clock.has .clock-in{padding-right:86px}table.log.one .clock:not(.has) .clock-in{padding-right:72px}
 table.log.one .clock-acts{right:7px;gap:6px}
 table.log.one .clock-acts button,table.log.one .clock-acts .now{height:30px;padding:0 11px;font-size:14px;line-height:28px;background:var(--card)}
 table.log.one .clock.has .clock-acts .min{display:inline-block;width:30px;padding:0;font-size:18px;font-weight:400;text-align:center}
@@ -347,20 +346,21 @@ table.log tbody.away td{background:var(--card2);color:var(--muted)}table.log tbo
 }
 .ic{display:inline-flex;flex:none;width:20px;height:20px;color:var(--brand)}.ic svg{display:block;width:100%;height:100%}
 /* Who it is: a card like any other, with the patient's name as the page's title. */
-.one-bar{display:flex;gap:8px 16px;align-items:center;flex-wrap:wrap;padding:10px 16px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
-.one-bar .avatar{flex:none;width:44px;height:44px;border-radius:50%;border:1px solid var(--line-gold);display:grid;place-items:center;font-size:15px;font-weight:600;letter-spacing:.03em;color:var(--brand);background:var(--head)}
+.one-bar{display:flex;gap:6px 14px;align-items:center;flex-wrap:wrap;padding:6px 14px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.one-bar h2{font-size:25px}.one-bar .l2{font-size:15px}.one-bar button{padding-top:6px;padding-bottom:6px}
+.one-bar .avatar{flex:none;width:38px;height:38px;border-radius:50%;border:1px solid var(--line-gold);display:grid;place-items:center;font-size:14px;font-weight:600;letter-spacing:.03em;color:var(--brand);background:var(--head)}
 .one-bar .whom{flex:1;min-width:230px}
 .one-bar .l1{display:flex;gap:2px 12px;align-items:center;flex-wrap:wrap}
 .one-bar .l2{display:flex;gap:7px;align-items:center;flex-wrap:wrap}.one-bar .l2 .ic{width:17px;height:17px;color:var(--muted)}.one-bar .l2 .dot{color:var(--muted);margin:0 3px}
 .one-bar .place{white-space:nowrap;font-variant-numeric:tabular-nums}
 .one-bar button{white-space:nowrap}.one-bar button[disabled],.step-foot button[disabled]{opacity:.4;cursor:default}
 /* Where the visit is: the steps on one line. */
-.stepper{list-style:none;display:flex;align-items:center;margin:0;padding:10px 8px}
+.stepper{list-style:none;display:flex;align-items:center;margin:0;padding:12px 8px;font-size:18px}
 .stepper li{display:flex;align-items:center;flex:1 1 auto;min-width:0}.stepper li:last-child{flex:0 0 auto}
 .stepper li:not(:last-child)::after{content:"";flex:1;height:1px;min-width:12px;margin:0 12px;background:var(--line-gold)}
-.stepper .pill,.stepper .pill:hover{all:unset;box-sizing:border-box;display:flex;gap:9px;align-items:center;cursor:pointer;color:var(--ink);white-space:nowrap;border-radius:99px;padding:3px 8px 3px 3px}
+.stepper .pill,.stepper .pill:hover{all:unset;box-sizing:border-box;display:flex;gap:11px;align-items:center;cursor:pointer;color:var(--ink);white-space:nowrap;border-radius:99px;padding:3px 8px 3px 3px}
 .stepper .pill:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
-.stepper .num{flex:none;width:30px;height:30px;border-radius:50%;border:1px solid var(--edge);display:grid;place-items:center;font-size:14px;font-weight:600;color:var(--ink);background:var(--card);font-variant-numeric:lining-nums}
+.stepper .num{flex:none;width:36px;height:36px;border-radius:50%;border:1px solid var(--edge);display:grid;place-items:center;font-size:16px;font-weight:600;color:var(--ink);background:var(--card);font-variant-numeric:lining-nums}
 .stepper .pill:hover .num{border-color:var(--brand)}
 .stepper .pill.done .num{color:var(--ok);border-color:#b7dcc4;background:var(--okbg)}
 .stepper .pill.part .num{color:var(--warn);border-color:#ecd9a0;background:var(--warnbg)}
@@ -508,7 +508,7 @@ table.log.one .ecw-ask{align-items:center;gap:8px 12px}table.log.one .ecw-ask p{
 @media screen and (max-width:600px){
  /* A phone: the way back and the arrows on one line, the patient under them; the steps as numbers (the card names the one on screen). */
  .one-bar{gap:8px 10px;padding:10px 12px}.one-bar>button:first-child{margin-right:auto}.one-bar .avatar{display:none}
- .one-bar .whom{flex:1 0 100%;order:5}.one-bar h2{font-size:26px}
+ .one-bar .whom{flex:1 0 100%;order:5}.one-bar h2{font-size:24px}
  .stepper{padding:10px 0}.stepper .pill.on .lbl{display:none}.stepper li:not(:last-child)::after{margin:0 4px;min-width:6px}
  table.log.one .sites{flex-wrap:wrap}table.log.one .sites .figure,table.log.one .site-hint{display:none}
  table.log.one .sites .more{width:100%;padding-left:0;border-left:0}table.log.one .sites .kinds-title{margin-top:6px;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:var(--brand)}
@@ -645,8 +645,7 @@ table.log .unsaved{border-color:var(--bad)!important;background-color:var(--badb
  table.log td select{appearance:none;white-space:normal;overflow-wrap:anywhere}
  table.log td.f-ivInitials select,table.log td.f-pullInitials select{font-size:6.5pt}
  table.log td:has(input[type=time]){min-width:0;padding:0 .5mm}
- table.log td input[type=time]{font-size:7.5pt;padding:0}
- table.log input[type=time][data-saved=""]{visibility:hidden}
+ table.log td .clock-in{font-size:7.5pt;padding:0}
  table.log input::-webkit-calendar-picker-indicator{display:none}
 }
 @page log{size:landscape;margin:7mm}
@@ -863,11 +862,12 @@ document.addEventListener('change', function (e) {
 });
 // ---- treatment log: every box saves by itself; what others type shows up by itself ----
 // Started again for each day shown (see "changing day"): returns how to stop it, or null where there is no log.
-// ---- a time: typed loosely in a box of the page's own, and written out there with AM or PM beside it ----
-// "805" is 8:05, "230" is 2:30, "1415" is 2:15 PM, "8" is 8 o'clock; an "a" or a "p" says which half of the day.
-// Without one, it is the half that puts the time nearest to two hours after "near" (the visit's own time, in minutes:
-// what is recorded for a visit is seldom before it or long after it); with no such time, the clinic's hours (7 to 11
-// is the morning). Gives "HH:MM", "" for nothing typed, null for what is not a time.
+// ---- a time: typed loosely in a box of the page's own, and written out there in 24 hours ("14:30") ----
+// "1430" is 14:30, "0805" is 08:05, "16" is 16:00: an hour typed with two digits is taken as it stands. An hour of
+// one digit ("805", "230", "7") may be either half of the day: it is the one that puts the time nearest to two hours
+// after "near" (the visit's own time, in minutes: what is recorded for a visit is seldom before it or long after
+// it) or, with no such time, the clinic's hours (7 to 9 is the morning). An "a" or a "p" after it settles it.
+// Gives "HH:MM", "" for nothing typed, null for what is not a time.
 function readTime(text, near) {
   var t = String(text || '').toLowerCase().replace(/[\\s.]/g, '');
   if (!t) return '';
@@ -875,20 +875,16 @@ function readTime(text, near) {
   if (!m) return null;
   var h = Number(m[1]), min = Number(m[2] || 0);
   if (h > 23 || min > 59) return null;
-  if (h >= 1 && h <= 12) {
-    var am = h % 12, pm = am + 12;
-    if (half) h = half === 'a' ? am : pm;
-    else if (typeof near === 'number') h = Math.abs(am * 60 + min - near - 120) < Math.abs(pm * 60 + min - near - 120) ? am : pm;
-    else h = h >= 7 && h <= 11 ? am : pm;
+  if (half) { if (h >= 1 && h <= 12) h = h % 12 + (half === 'p' ? 12 : 0); }
+  else if (m[1].length === 1 && h >= 1) {
+    if (typeof near === 'number') h = Math.abs(h * 60 + min - near - 120) < Math.abs((h + 12) * 60 + min - near - 120) ? h : h + 12;
+    else h = h >= 7 ? h : h + 12;
   }
   return (h < 10 ? '0' : '') + h + ':' + (min < 10 ? '0' : '') + min;
 }
-function showTime(value) {
-  var m = /^(\\d\\d):(\\d\\d)$/.exec(value || '');
-  return m ? { text: (Number(m[1]) % 12 || 12) + ':' + m[2], half: Number(m[1]) < 12 ? 'AM' : 'PM' } : null;
-}
-// The browser's own time box ("real") keeps the value and is put out of sight; what is typed goes in a plain box, with
-// beside it: AM or PM (a press switches it), a minute less and a minute more, and "Now" while the box is empty.
+// The browser's own time box ("real") keeps the value and is put out of sight (it writes a time as the computer is set
+// to, with AM and PM): what is typed goes in a plain box, with beside it a minute less and a minute more where there
+// is room, and "Now" while the box is empty.
 // o.near() is the visit's time in minutes, o.changed(sure) is told of a new value (sure: the box was left, or a
 // button pressed), o.bad() of something typed that is not a time, o.left() that the box was left.
 function easyTime(real, o) {
@@ -905,14 +901,12 @@ function easyTime(real, o) {
     return b;
   }
   function fill(all) {
-    var shown = showTime(real.value);
-    if (all || document.activeElement !== text) written = text.value = shown ? shown.text : '';
-    half.textContent = shown ? shown.half : '';
-    wrap.classList.toggle('has', !!shown);
+    if (all || document.activeElement !== text) written = text.value = real.value;
+    wrap.classList.toggle('has', !!real.value);
     text.setAttribute('data-saved', real.value); // a box that holds something is drawn as the others that do
   }
   function take(sure) {
-    // What the box says was written by the page, not typed: it is not read again (it does not say AM or PM).
+    // What the box says was written by the page, not typed: there is nothing to read.
     if (text.value === written) return;
     var typed = text.value.trim(), value = readTime(typed, o.near ? o.near() : null);
     if (value === null) { if (sure && o.bad) o.bad(); return; }
@@ -934,9 +928,8 @@ function easyTime(real, o) {
   }
   act('min', '−', 'One minute earlier', function () { bump(-1); });
   act('min', '+', 'One minute later', function () { bump(1); });
-  var half = act('half', '', 'Switch between AM and PM', function () { bump(720); });
   wrap.className = 'clock'; acts.className = 'clock-acts no-print';
-  text.type = 'text'; text.className = 'clock-in'; text.inputMode = 'numeric'; text.autocomplete = 'off'; text.maxLength = 9; text.placeholder = 'e.g. 805';
+  text.type = 'text'; text.className = 'clock-in'; text.inputMode = 'numeric'; text.autocomplete = 'off'; text.maxLength = 9; text.placeholder = 'e.g. 1430';
   if (real.getAttribute('aria-label')) text.setAttribute('aria-label', real.getAttribute('aria-label'));
   if (real.title) text.title = real.title;
   if (real.id) { text.id = real.id; real.removeAttribute('id'); } // its label goes to the box that is seen
@@ -1120,7 +1113,7 @@ function startLog() {
         if (sure) return save(box);
         clearTimeout(timers.get(box)); timers.set(box, setTimeout(function () { save(box); }, 900)); say('Saving…');
       },
-      bad: function () { say('That is not a time. Type it like 805 or 2:30.', true); },
+      bad: function () { say('That is not a time. Type it like 1430 or 8:05.', true); },
       left: function () { if (box.value !== box.getAttribute('data-saved')) save(box); }, // what was waiting to be saved is saved now
     });
   });
@@ -1277,10 +1270,7 @@ function startLog() {
     try { window.localStorage.setItem('logView', b.getAttribute('data-view')); } catch (err) {}
     setView(b.getAttribute('data-view'));
   });
-  function clock(v) {
-    var m = /^(\\d\\d):(\\d\\d)$/.exec(v);
-    return m ? ((Number(m[1]) + 11) % 12 + 1) + ':' + m[2] + (Number(m[1]) < 12 ? ' AM' : ' PM') : v;
-  }
+  function clock(v) { return v; } // a time is read back as it is recorded and typed: in 24 hours
   // Small line drawings, for the step screens (drawn here: the page takes no pictures from elsewhere).
   var ICONS = {
     left: '<path d="M15 5l-7 7 7 7"/>', right: '<path d="M9 5l7 7-7 7"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
@@ -1597,7 +1587,7 @@ function startLog() {
         if (none && none.value === '' && !none.textContent) { texts.push([none, 'textContent', '']); none.textContent = list2.closest('.tog') ? 'No change' : 'Select…'; }
       });
       r.querySelectorAll('textarea[data-log]').forEach(function (area) { texts.push([area, 'placeholder', area.placeholder]); area.placeholder = 'Add optional notes'; });
-      r.querySelectorAll('.clock-in').forEach(function (t) { texts.push([t, 'placeholder', t.placeholder]); t.placeholder = 'Type it, e.g. 805'; });
+      r.querySelectorAll('.clock-in').forEach(function (t) { texts.push([t, 'placeholder', t.placeholder]); t.placeholder = 'Type it in 24 h, e.g. 1430'; });
     });
     var panel = more.querySelector('.panel'), opt = el('div', 'opt-head');
     opt.appendChild(el('strong', '', 'Additional details')); opt.appendChild(el('span', 'tag pending', 'Optional'));
