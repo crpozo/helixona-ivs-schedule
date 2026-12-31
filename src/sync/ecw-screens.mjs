@@ -14,7 +14,8 @@ import { EcwError, scrubbed } from './ecw.mjs';
 import { isTestChart } from '../shared/ecw-note.mjs';
 import { copyVisibleNote, orderHtml, pdfMaker } from './note-pdf.mjs';
 import {
-  alertsHeader, isAdministeredStatus, isCancelledStatus, isGivenStatus, isIvResource, isIvReason, isPhoneVisit, isProviderVisit, nameMatch, nameOrder, noteMatch, noteHeader, parseIvAlerts, parseIvNote, parseIvOrders, providerAnswered, stableId, UNNAMED_IV, time12To24, usDateToIso,
+  alertsHeader, hasOrderText, isAdministeredStatus, isCancelledStatus, isGivenStatus, isIvResource, isIvReason, isPhoneVisit, isProviderVisit, ivsNamedIn, listedIvs, nameMatch, nameOrder, noteMatch, noteHeader, parseIvAlerts, parseIvNote, parseIvOrders,
+  PARSER_VERSION, providerAnswered, stableId, UNNAMED_IV, time12To24, usDateToIso,
 } from './ecw-parse.mjs';
 
 export const SCREENS_MAPPED = true;
@@ -320,6 +321,12 @@ export const MAX_PROVIDER_NOTES_FIRST = 60; // someone seen every two weeks has 
 // "IVRx Only"); the others are questions and messages and are not opened.
 const MAX_PHONE_ORDERS = 4;
 const MAX_PHONE_ORDERS_FIRST = 20;
+// A request the provider has not answered is opened again at each read, for the answer, for this long. After that
+// no answer is coming, and opening it every day would only fill the encounter's own log with the robot's visits.
+const REQUEST_ANSWER_DAYS = 60;
+// An encounter eCW refused to open (assigned to someone who has left) is tried again this often: it opens once
+// someone reassigns it.
+const RETRY_BLOCKED_DAYS = 7;
 
 /** Opens Hub -> Encounters for a row of Office Visits. Returns its rows, newest first. */
 async function openEncounters(page, rowIndex, at, selected = false) {
@@ -424,7 +431,7 @@ async function withNote(page, dom, use) {
 }
 
 /** Reads a patient's IV prescriptions, starting from their row of Office Visits. */
-async function readPatientPrescriptions(page, rowIndex, patientName, today, todaysIvs, at, problem, savePdf, deep = false, cache = {}, book = null, { noted = null, alertsBefore = [] } = {}) {
+async function readPatientPrescriptions(page, rowIndex, patientName, today, todaysIvs, at, problem, savePdf, deep = false, cache = {}, book = null, { noted = null, alertsBefore = [], blockedBefore = [] } = {}) {
   const rows = await openEncounters(page, rowIndex, at, Boolean(noted?.selected));
   const byIv = new Map();
   rows.forEach((cells, dom) => {
@@ -526,14 +533,37 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
     .filter((v) => v.date && v.date <= today && v.date >= since
       && !isIvResource(v.cells[ENC.resource]) && !isCancelledStatus(v.cells[ENC.status]) && (testChart || !/^PEN$/i.test(v.cells[ENC.status])));
   const phone = pastVisits.filter((v) => isPhoneVisit(v.cells[ENC.type]) && isIvReason(v.cells.slice(ENC.resource + 1).join(' '))).map((v) => ({ ...v, phone: true }));
+  const fewPhone = phone.slice(0, deep ? MAX_PHONE_ORDERS_FIRST : MAX_PHONE_ORDERS);
+  // An encounter eCW would not open before is tried again now and then, wherever it stands in the list.
+  const isSame = (b, v) => b.date === v.date && b.type === v.cells[ENC.type] && (!b.time || b.time === v.cells[ENC.date + 1]);
+  const retry = phone.filter((v) => !fewPhone.includes(v) && blockedBefore.some((b) => isSame(b, v) && !(b.tried > addDays(today, -RETRY_BLOCKED_DAYS))));
   const toOpen = [
     ...pastVisits.filter((v) => isProviderVisit(v.cells[ENC.type]) || (testChart && !isPhoneVisit(v.cells[ENC.type]))).slice(0, deep ? MAX_PROVIDER_NOTES_FIRST : MAX_PROVIDER_NOTES),
-    ...phone.slice(0, deep ? MAX_PHONE_ORDERS_FIRST : MAX_PHONE_ORDERS),
+    ...fewPhone, ...retry,
   ].sort((a, b) => a.dom - b.dom); // newest first
   // Orders in notes that are weeks old do not change, so those are opened only once.
   const reads = {};
   const blockedVisits = []; // encounters eCW does not open until someone reassigns them
+  const tried = []; // the telephone and web encounters this run asked eCW for, opened or not
   const settled = addDays(today, -REREAD_DAYS);
+  const near = (x, y, days) => Math.abs(Date.parse(x) - Date.parse(y)) <= days * 86400e3;
+  // Does an IV note written under this order carry it? The provider did not answer the request in its encounter, but
+  // the nurses' notes of the IVs given under it show the prescription they went by. The latest such IV within the
+  // order's dates is looked at (and, if a later prescription had taken over by then, the last one before that).
+  // `checkedTo` on the order says how far that has been done, so the same note is not opened at every read.
+  const inIvNotes = async (o, given) => {
+    let under = given.filter((x) => x.date >= o.prescribedDate && x.date <= o.expDate).sort((a, b) => b.date.localeCompare(a.date));
+    if (!under.length || o.checkedTo === under[0].date) return false;
+    o.checkedTo = under[0].date;
+    for (let tries = 0; tries < 2 && under.length; tries++) {
+      const note = await viewNote(under[0].dom);
+      if (!note) return false;
+      if (near(note.prescribedDate, o.prescribedDate, 3)) return true;
+      if (!(note.prescribedDate > o.prescribedDate)) return false; // still the prescription before it
+      under = under.filter((x) => x.date < note.prescribedDate);
+    }
+    return false;
+  };
   const seenOrders = new Set();
   // Orders that had no name on an earlier run and have one now: the prescription saved then, and the one that replaces it.
   const renamed = [];
@@ -545,13 +575,17 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
     const read = async (content, said) => {
       const text = await content.innerText();
       const signed = v.phone ? providerAnswered(said?.message, said?.action) : true;
-      return { header: noteHeader(text), orders: parseIvOrders(text, { book }).map((o) => (v.phone ? { ...o, signed } : o)), match: noteMatch(patientName, text) };
+      return { header: noteHeader(text), orders: parseIvOrders(text, { book }).map((o) => (v.phone ? { ...o, signed } : o)), match: noteMatch(patientName, text),
+        // What the provider's note still lists for the patient; whether the note holds anything that is read at all; and how it was read.
+        listed: v.phone ? [] : listedIvs(text), maybe: hasOrderText(text), v: PARSER_VERSION };
     };
     let blockedNote = false;
     let got = v.date < settled ? cache[visitKey] : undefined;
-    // A request the provider had not answered is opened again each time: the answer comes later. (So is one read
-    // before the answer was looked for at all.)
-    if (got && v.phone && (got.orders ?? []).some((o) => o.signed !== true)) got = undefined;
+    // Kept from when such notes were read another way: read again, unless the note holds nothing that is ever read.
+    if (got && got.v !== PARSER_VERSION && !(got.v && got.maybe === false)) got = undefined;
+    // A request the provider had not answered is opened again for the answer, while one may still come. (So is one
+    // read before the answer was looked for at all.)
+    if (got && v.phone && (got.orders ?? []).some((o) => o.signed === undefined || (o.signed === false && v.date >= addDays(today, -REQUEST_ANSWER_DAYS)))) got = undefined;
     // read before; what was left without a name is looked at again, for what has been learnt about contents since
     if (got) got = { ...got, orders: (got.orders ?? []).map((o) => nameOrder(o, book)) };
     else if (!v.phone) got = await withNote(page, v.dom, read);
@@ -570,18 +604,20 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
         continue;
       }
       blockedNote = blocked;
+      tried.push(v);
     }
-    if (!got) { problem(blockedNote ? 'phone:inactive-user' : 'phone:no-virtual-visit'); got = { header: {}, orders: [], match: 'same' }; }
+    if (!got) { problem(blockedNote ? 'phone:inactive-user' : 'phone:no-virtual-visit'); got = { header: {}, orders: [], match: 'same', listed: [], maybe: false, v: PARSER_VERSION }; }
     const { header, orders, match } = got;
     at('provider-notes');
     if (!usable(match, header.accountNumber)) continue;
-    if (blockedNote) blockedVisits.push({ date: v.date, type: v.cells[ENC.type] });
-    else reads[visitKey] = { header: { accountNumber: header.accountNumber ?? '' }, match, orders };
+    // What its "Reason" says it is about goes with it ("IV Rx - Mito Boost"), so the site can say which prescription lacks its note.
+    if (blockedNote) blockedVisits.push({ date: v.date, time: v.cells[ENC.date + 1], type: v.cells[ENC.type], ivs: ivsNamedIn(v.cells.slice(ENC.resource + 1).join(' ')), tried: today });
+    else reads[visitKey] = { header: { accountNumber: header.accountNumber ?? '' }, match, orders, listed: got.listed ?? [], maybe: got.maybe ?? true, v: got.v ?? PARSER_VERSION };
     for (const [i, o] of orders.entries()) {
       const id = stableId(header.accountNumber || patientName, o.ivName, o.prescribedDate, ...(o.nameFrom === 'none' ? [i] : []));
       // Named from its contents: while it had no name it was saved under this other id.
       const unnamedId = o.nameFrom === 'contents' ? stableId(header.accountNumber || patientName, UNNAMED_IV, o.prescribedDate, i) : '';
-      const unsigned = Boolean(v.phone) && o.signed !== true; // asked for in a telephone or web encounter, not answered there
+      let unsigned = Boolean(v.phone) && o.signed !== true; // asked for in a telephone or web encounter, not answered there
       if (seenOrders.has(id)) { // the same order copied forward into an older note
         if (unnamedId) renamed.push({ from: unnamedId, to: savedAs.get(id) ?? id });
         // Signed there, though the newer copy was only the request for it.
@@ -602,6 +638,14 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
         || (o.nameFrom !== 'none' && f.prescribedDate === o.prescribedDate && norm(canonIv(f.ivName)) === norm(o.ivName)));
       savedAs.set(id, known?.ecwId ?? id);
       if (unnamedId) renamed.push({ from: unnamedId, to: known?.ecwId ?? id });
+      const given = [...byIv.values()].flat().filter((x) => x.administered && sameIv(x.type, o.ivName));
+      // Not answered in the encounter, yet in force: the notes carry it. Another note has this very prescription
+      // (the IV notes, or the provider's own), or the IV notes written under it give its start date.
+      if (unsigned && (known ? !known.requested : await inIvNotes(o, given))) {
+        unsigned = false;
+        Object.assign(o, { signed: true, signedBy: 'notes' });
+        problem('order-requested:in-the-iv-notes');
+      }
       if (known) { // already read from an IV note: the provider's order decides the end date, unless its own is only assumed (or only asked for)
         if (o.endFrom !== 'assumed' && !unsigned) known.expDate = o.expDate;
         if (!unsigned) known.asNeeded ||= Boolean(o.asNeeded);
@@ -611,7 +655,6 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
         known.notes.push(...copies);
         continue;
       }
-      const given = [...byIv.values()].flat().filter((x) => x.administered && sameIv(x.type, o.ivName));
       found.push({
         ecwId: id, notes: copies, patientName, ivName: o.ivName, nameFrom: o.nameFrom,
         prescribedDate: o.prescribedDate, expDate: o.expDate, prescriber: v.cells[ENC.provider], diagnoses: o.diagnoses ?? [],
@@ -633,7 +676,6 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
   if (noted?.read) {
     const { found: inAlerts, unread } = parseIvAlerts(noted.alerts, today);
     if (unread) problem('alert:not-made-out');
-    const near = (x, y, days) => Math.abs(Date.parse(x) - Date.parse(y)) <= days * 86400e3;
     const sameKind = (x, y) => sameIv(x, y) || sameIv(y, x) || Boolean(titrateOf(x) && titrateOf(x) === titrateOf(y));
     const now = [];
     const fromNotes = (a) => found.filter((f) => f.nameFrom !== 'none' && f.nameFrom !== 'alert' && sameKind(f.ivName, a.ivName));
@@ -679,7 +721,20 @@ async function readPatientPrescriptions(page, rowIndex, patientName, today, toda
     }
     alerts = now.filter((n) => n.own).map(({ id, ivName, prescribedDate, expDate }) => ({ id, ivName, prescribedDate, expDate }));
   }
-  return { found: found.map((f) => countVisits(f, found)), complete: !phoneFailed, reads, blockedVisits, renamed, alerts };
+  // Encounters eCW still does not open: those of this run, and those of earlier runs that were not tried again now.
+  const blocked = [...blockedVisits, ...blockedBefore.filter((b) => !tried.some((v) => isSame(b, v)))];
+  const about = (ivName, names) => names.some((n) => sameIv(ivName, n) || sameIv(n, ivName));
+  // What has been read of the provider's notes, now and on earlier runs.
+  const everRead = Object.entries({ ...cache, ...reads });
+  for (const f of found) {
+    // The encounters that may hold this prescription's order: within its dates, or in the month before it starts.
+    const mine = blocked.filter((b) => b.date >= addDays(f.prescribedDate, -30) && b.date <= (f.expDate || '9999') && (!b.ivs?.length || about(f.ivName, b.ivs)));
+    if (mine.length) f.unread = mine.map(({ date, type }) => ({ date, type }));
+    // The provider's latest note that still lists this IV for the patient ("Therapies prescribed").
+    const listedOn = everRead.filter(([key, r]) => key.slice(0, 10) >= f.prescribedDate && about(f.ivName, r.listed ?? [])).map(([key]) => key.slice(0, 10)).sort().at(-1);
+    if (listedOn) f.listedOn = listedOn;
+  }
+  return { found: found.map((f) => countVisits(f, found)), complete: !phoneFailed, reads, blockedVisits: blocked, renamed, alerts };
 }
 
 /**
@@ -702,13 +757,14 @@ function countVisits({ visitDates, ...rx }, all) {
  * read recently, so not opened again.
  * `history`: patients whose last two years are already on file; the others get a full read.
  * They get it after everyone on a day's schedule has had the shorter read, if there is time.
- * `cache`: per patient, the orders found in older notes on earlier runs. `deadline`: the time by which
+ * `cache`: per patient, the orders found in older notes on earlier runs. `blockedBefore`: per patient, the encounters
+ * eCW would not open then. `deadline`: the time by which
  * it must return with whatever it has.
  * `saveNote(key, pdf)`: where to keep PDF copies of the notes the prescriptions were read from.
  * Each appointment carries `rxRead`: whether that patient's prescriptions could be read, so the
  * site never presents "could not read" as "has no prescription".
  */
-export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTimeoutMs = 20_000, only, saveNote, daysBack = 0, known = new Set(), history = new Set(), cache = new Map(), deadline = Infinity, book = null, alertsBefore = new Map() } = {}) {
+export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTimeoutMs = 20_000, only, saveNote, daysBack = 0, known = new Set(), history = new Set(), cache = new Map(), deadline = Infinity, book = null, alertsBefore = new Map(), blockedBefore = new Map() } = {}) {
   const day = addDays(today, -daysBack); // whose schedule; prescriptions are always read as of today
   const openDay = async () => {
     await openOfficeVisits(page);
@@ -788,7 +844,7 @@ export async function readAll(page, today, { budgetMs = 11.5 * 60_000, answerTim
         if (at < 0) throw new Error('row moved');
       }
       const { found, complete, reads: visits, blockedVisits, renamed: named, alerts } = await readPatientPrescriptions(page, at, patientName, today, todaysIvs, (s) => { step = s; }, problem, savePdf, deep, cache.get(norm(patientName)), book,
-        { noted, alertsBefore: alertsBefore.get(norm(patientName)) ?? [] });
+        { noted, alertsBefore: alertsBefore.get(norm(patientName)) ?? [], blockedBefore: blockedBefore.get(norm(patientName)) ?? [] });
       if (stopped) return;
       if (deep && complete) deepRead.add(squash(patientName));
       reads[norm(patientName)] = { visits, blocked: blockedVisits, alerts };

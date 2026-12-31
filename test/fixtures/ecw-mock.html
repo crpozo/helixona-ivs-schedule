@@ -71,7 +71,9 @@ const patients = {
     ['11/20/2026', '09:00 AM', 'Mito Boost', 'CANC', 'IV-2', ''],
     ['09/18/2026', '09:00 AM', 'Mito Boost', 'IV Locked', 'IV-2', oldNote('Ann Alpha', '1001', 'Mito Boost', 'Sam Sample, MD', '9/18/2026', '2/5/2027', 60, 1)], // the visit it was renewed in
     ['07/01/2026', '09:00 AM', 'Mito Boost', 'IV Locked', 'IV-2', oldNote('Ann Alpha', '1001', 'Mito Boost', 'Sam Sample, MD', '2/23/2026', '7/13/2026', 60, 43)],
-    ['06/01/2026', '09:00 AM', 'MegaC 75g', 'IV Locked', 'IV - 3', note('Ann Alpha', '1001', 'MegaC 75g', 'Dana Demo, NP', '01/09/2026', '05/29/2026', 6, 6)]],
+    ['06/01/2026', '09:00 AM', 'MegaC 75g', 'IV Locked', 'IV - 3', note('Ann Alpha', '1001', 'MegaC 75g', 'Dana Demo, NP', '01/09/2026', '05/29/2026', 6, 6)],
+    // Asked for in a call long ago. The provider wrote nothing back in it, but the IV note of 7/1 was written under this very prescription.
+    ['02/23/2026', '09:30 AM', 'TEL', '', '', fu('Ann Alpha', '1001', [['Mito Boost Rx', 'IV infusion of NAD', '02/23/2026']]), 'IV Rx - Mito Boost', 'Hi Dr. S, can we have a new script for Mito Boost? Starting today.']],
   // Latest note has no end date; the day before was never closed out (ARR) but its note has the prescription.
   // The call of 12/20 is staff's request for a renewal, with the order written for the provider to sign: nobody has answered it.
   // The web encounter of 12/3 was a request too, and the provider answered in its message.
@@ -83,7 +85,9 @@ const patients = {
     ['12/02/2026', '03:10 PM', 'TEL', '', '', '', 'IV question'],
     ['12/02/2026', '01:30 PM', 'MegaC 75g', 'IV Comp', 'IV-2', note('Bob Beta', '1002', 'MegaC 75g', 'Dana Demo, NP', '11/01/2026', '', 8, 'NEED RX')],
     ['12/01/2026', '01:30 PM', 'MegaC 75g', 'ARR', 'IV-2', note('Bob Beta', '1002', 'MegaC 75g', 'Dana Demo, NP', '11/01/2026', '03/20/2027', 8, null)],
-    ['11/24/2026', '01:30 PM', 'MegaC 75g', 'IV Locked', 'IV-2', note('Bob Beta', '1002', 'MegaC 75g', 'Dana Demo, NP', '11/01/2026', '03/20/2027', 8, 2)]],
+    ['11/24/2026', '01:30 PM', 'MegaC 75g', 'IV Locked', 'IV-2', note('Bob Beta', '1002', 'MegaC 75g', 'Dana Demo, NP', '11/01/2026', '03/20/2027', 8, 2)],
+    // The call his Mega C was renewed in: never answered in writing, and it is the prescription his IV notes go by.
+    ['11/02/2026', '09:15 AM', 'TEL', '', '', fu('Bob Beta', '1002', [['Mega C 75g Rx', 'IV infusion of ascorbic acid', '11/01/2026']]), 'IV Rx - Mega C', 'Hi Dr. S, can we get a renewal for this IV Rx with a start date of 11/01/2026. Thanks!']],
   'Gamma, Gia': [['12/28/2099', '11:30 AM', 'Flow 10', 'PEN', 'IV-1', '']], // first visit: nothing given yet
 };
 const visits = { 11: [['Lab Draw', '08:00 AM', 'Delta, Dee', 'CHK'], ['Mito Boost', '09:00 AM', 'Alpha, Ann A', 'ARR'], ['Flow 10', '11:30 AM', 'Gamma, Gia', 'PEN'], ['Mito Boost', '03:00 PM', 'Zeta, Zed', 'CANC']],

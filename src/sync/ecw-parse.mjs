@@ -1,6 +1,6 @@
 // Pure text handling for what the eCW screens show. No browser here, so it is easy to test.
 import { createHash } from 'node:crypto';
-import { addDays, canonIv, isIsoDate } from '../shared/logic.mjs';
+import { addDays, canonIv, isIsoDate, titrateOf } from '../shared/logic.mjs';
 import { ivFromRecipes } from './recipes.mjs';
 
 // Labels that appear in an IV encounter note. A value runs from its label to the next label.
@@ -147,6 +147,75 @@ export const noteHeader = (text) => {
 };
 
 /**
+ * What this file makes of a provider's note or of an encounter is kept with the patient, so that a note that is weeks
+ * old is not opened again (ecw-screens.mjs). When what is read out of such a text changes, this number goes up, and
+ * what was kept under an older one is read again. (A reading kept from before the robot understood an order with a
+ * blank "Duration" once hid a renewal for good.)
+ */
+export const PARSER_VERSION = 2;
+
+/** Does a note hold anything this file reads? One that does not is never worth opening again, whatever changes here. */
+export const hasOrderText = (text) => /IV\s*Prescription|IV\s*Rx|Ascorbic Acid - IV Infusion|Therapies prescribed/i.test(String(text || ''));
+
+// The IVs by the words the notes use for them. "EBOO" alone is the procedure, not the IV that goes with it.
+const IV_WORDS = [
+  [/\bmini\s*(?:mb|mito\s*boost)\b/gi, 'Mini MB'], [/\bmito\s*boost\b/gi, 'Mito Boost'], [/\bcore\s*rest(?:ore)?\b/gi, 'Core Restore'],
+  [/\beboo\s*boost\b/gi, 'EBOO Boost'], [/\b(?:dtx|detox)\s*prime\b/gi, 'Detox Prime'], [/\bcell(?:ular)?\s*boost\b/gi, 'Cell Boost'],
+  [/\bcog(?:nitive)?\s*supp(?:ort)?\b/gi, 'Cog Supp'], [/\bchelation\b/gi, 'Chelation'], [/\bess(?:ential)?\.?\s*aminos?\b/gi, 'Ess Amino'],
+  [/\bmega\s*c\b/gi, 'MegaC'], [/\b(?:foundational\s*)?flow\b/gi, 'Flow'],
+];
+/** The IVs a line of free text names ("IV Rx - Mito Boost", "Continue IVRx: Foundational Flow + Core Restore"). */
+export function ivsNamedIn(text) {
+  let t = String(text || '').replace(/\u00a0/g, ' ');
+  const out = [];
+  for (const [re, name] of IV_WORDS) {
+    const found = t.replace(re, ' '); // taken out, so that "Mini Mito Boost" is not also "Mito Boost"
+    if (found === t) continue;
+    out.push(name);
+    t = found;
+  }
+  return out;
+}
+
+/**
+ * The IVs a provider's follow-up note still lists for the patient. Such a note ends with what the patient is on:
+ *   Therapies prescribed:
+ *   **Continue IVRx: Mito Boost
+ *   IV EBOO Boost to be scheduled 7 and 3 days before AND after EBOO
+ *   Therapies recommended:
+ * It is not an order (no dates), but it says the provider means the IV to go on: staff ask for a renewal on it.
+ * A line that stops or holds an IV lists nothing.
+ */
+export function listedIvs(text) {
+  const lines = String(text || '').replace(/\u00a0/g, ' ').split('\n').map((l) => l.trim());
+  const at = lines.findIndex((l) => /^[*\s-]*Therapies prescribed\s*:?\s*$/i.test(l));
+  if (at < 0) return [];
+  const out = new Set();
+  for (const line of lines.slice(at + 1, at + 26)) {
+    if (!line) continue;
+    // The next heading ("Therapies recommended:", "Supplements:"), or the orders themselves, end the list.
+    if (/^[*\s-]*[A-Z][A-Za-z /&-]{2,40}:\s*$/.test(line) || /^_{5,}/.test(line) || /^IV Prescription\b/i.test(line)) break;
+    if (/\b(?:stop|stopped|discontinue[ds]?|d\/c|hold|pause[ds]?|no longer)\b/i.test(line)) continue;
+    for (const name of ivsNamedIn(line)) out.add(name);
+  }
+  return [...out];
+}
+
+/**
+ * A titrate that the provider limits to one dose in the order's own comments:
+ *   Precautions/Comments: Flow 5 only. No titration.
+ * The form has no choice for a single low dose, so the titrate's text is chosen and the limit is written beside it.
+ * '' when the comments set no such limit.
+ */
+export function singleFlowDose(orderText) {
+  const said = [...String(orderText || '').matchAll(/^[ \t]*(?:[\w-]+\/)?(?:Precautions|Comments|Notes|Other)(?:\/[\w-]+)?[ \t]*:[ \t]*([^\n]*)/gim)].map((m) => m[1]).join(' . ');
+  const dose = /\bflow\s*(\d{1,3})\s*g?\s*only\b/i.exec(said) ?? (/\bno\s+titrat/i.test(said) ? /\bflow\s*(\d{1,3})\b/i.exec(said) : null);
+  return dose ? `Flow ${Number(dose[1])}` : '';
+}
+/** The order's name, or the one dose its comments limit a Foundational Flow titrate to. */
+const withDoseLimit = (name, orderText) => (/^flow \d+-\d+$/i.test(name) && titrateOf(name) ? singleFlowDose(orderText) || name : name);
+
+/**
  * Which IV has these contents? The practice's notes use one fixed text per IV, so this compares
  * against the texts seen in notes that do carry the name. '' when none fits: never a guess from a
  * single ingredient (NAD, for one, is in Mito Boost, Mini Mito Boost and Core Restore).
@@ -240,7 +309,7 @@ function parseFormOrders(text, book) {
       const [, weeks, quantity] = /Frequency\/Duration[ \t]*:[^\n]*?x[ \t]*(\d{1,3})[ \t]*w(?:ee)?ks?[ \t]*\((\d{1,3})/i.exec(part) ?? [];
       if (!prescribedDate || !weeks) continue;
       const contents = formContents(part);
-      const name = ivFromFormText(contents) || ivFromRecipes(contents, book);
+      const name = withDoseLimit(ivFromFormText(contents) || ivFromRecipes(contents, book), part);
       const diagnoses = parseDiagnoses(part);
       orders.push({
         ivName: name || UNNAMED_IV, nameFrom: name ? 'contents' : 'none',
@@ -272,20 +341,22 @@ export function parseIvOrders(text, { book } = {}) {
     const block = raw.split(/\n\s*_{10,}/)[0];
     const prescribedDate = usDateToIso(/IV\s*Rx\s*Start\s*Date\s*:\s*([\d/-]+)/i.exec(block)?.[1]);
     if (!prescribedDate) continue;
-    // The length is often left blank. Then it follows from the count ("Total number of IVs: 60", "per week: 2-3": 20 weeks);
-    // failing that, the practice's usual 20 weeks, and the prescription says that its end is assumed.
+    // The length is often left blank. Then it is the practice's usual 20 weeks, which is what staff count with, and the
+    // prescription says that its end is assumed. The count ("Total number of IVs: 24", "per week: 2") can only make it
+    // shorter: 60 IVs at "1-2 per week" are still 20 weeks, not 30.
     const written20 = Number(/Duration\s*:\s*(\d{1,3})\s*w(?:ee)?ks?/i.exec(block)?.[1]);
     const total = Number(/Total\s+number\s+of\s+IVs\s*:\s*(\d+)/i.exec(block)?.[1]) || 0;
     const perWeek = /Number\s+of\s+IVs\s+per\s+week\s*:\s*(\d+)(?:\s*(?:-|–|to)\s*(\d+))?/i.exec(block);
     const fromCount = total && perWeek ? Math.ceil(total / Number(perWeek[2] || perWeek[1])) : 0;
     const asNeeded = saysPrn(block.split('\n')[0], /Duration\s*:\s*([^\n]*)/i.exec(block)?.[1], /Number\s+of\s+IVs\s+per\s+week\s*:\s*([^\n]*)/i.exec(block)?.[1]);
-    const weeks = written20 || (fromCount >= 1 && fromCount <= 104 ? fromCount : 0) || (asNeeded ? 52 : 20);
-    const endFrom = written20 ? 'duration' : fromCount >= 1 && fromCount <= 104 ? 'count' : 'assumed';
+    const counted = fromCount >= 1 && fromCount <= 104 ? fromCount : 0;
+    const weeks = written20 || (asNeeded ? counted || 52 : Math.min(counted || 20, 20));
+    const endFrom = written20 ? 'duration' : counted && (asNeeded || counted <= 20) ? 'count' : 'assumed';
     const firstLine = canonIv(block.split('\n')[0].replace(/\b(prn|as[- ]needed)\b.*$/i, ''));
     const written = /^(iv)?\W*$/i.test(firstLine) ? '' : firstLine; // "=" or "IV" is not a name
     const fromContents = written ? '' : ivFromContents(block) || ivFromRecipes(ingredientsOf(block), book);
     orders.push({
-      ivName: written || fromContents || UNNAMED_IV,
+      ivName: withDoseLimit(written || fromContents, block) || UNNAMED_IV,
       nameFrom: written ? 'note' : fromContents ? 'contents' : 'none',
       prescribedDate,
       expDate: addDays(prescribedDate, weeks * 7),

@@ -111,6 +111,16 @@ export const isPrn = (rx) => (markOf(rx.prn) ? !rx.prn.off : Boolean(rx.asNeeded
  * { at, by }) when the provider said so some other way.
  */
 export const isRequested = (rx) => Boolean(rx?.requested) && !markOf(rx.confirmed);
+/**
+ * What the robot adds to a prescription beyond its order, kept when several records are shown as one row: the
+ * provider's latest note that still lists the IV (`listedOn`), and the telephone or web encounters eCW would not
+ * open that may hold its order (`unread`, [{ date, type }]).
+ */
+const alsoRead = (rows) => {
+  const unread = [];
+  for (const u of rows.flatMap((r) => r.unread ?? [])) if (!unread.some((x) => x.date === u.date && x.type === u.type)) unread.push(u);
+  return { listedOn: rows.map((r) => r.listedOn).filter(Boolean).sort().at(-1) ?? '', unread };
+};
 const latestMark = (rows, field) => rows.map((r) => markOf(r[field])).filter(Boolean).sort((a, b) => b.at.localeCompare(a.at))[0] ?? null;
 const latestRequest = (rows) => rows.map((r) => markOf(r.renewalRequest)).filter(Boolean).sort((a, b) => b.at.localeCompare(a.at))[0] ?? null;
 
@@ -219,6 +229,7 @@ function foldDoses(prescriptions) {
       prn: latestMark(rows, 'prn'), asNeeded: rows.some((r) => r.asNeeded),
       // A request only while every part of it is one.
       requested: rows.every((r) => Boolean(r.requested)), confirmed: latestMark(rows, 'confirmed'),
+      ...alsoRead(rows),
     }];
   });
 }
@@ -250,7 +261,7 @@ export function mergeSameOrders(prescriptions) {
       // The same order read from a note as well is no longer only a request.
       requested: Boolean(keep.requested && drop.requested), confirmed: latestMark([keep, drop], 'confirmed'),
       archived: markOf(keep.archived) ?? markOf(drop.archived), members: [...membersOf(other), ...membersOf(rx)],
-      prn: latestMark([keep, drop], 'prn'), asNeeded: Boolean(keep.asNeeded || drop.asNeeded) };
+      prn: latestMark([keep, drop], 'prn'), asNeeded: Boolean(keep.asNeeded || drop.asNeeded), ...alsoRead([keep, drop]) };
   }
   // A request that is plainly a prescription already signed (the same kind of IV, starting or ending within ten days
   // of it) is not a row of its own: the provider wrote the order in a note, with dates a little apart from those asked.
@@ -267,7 +278,7 @@ export function mergeSameOrders(prescriptions) {
     const notes = [...(signed.notes ?? [])];
     for (const n of ask.notes ?? []) if (!notes.some((m) => m.key === n.key)) notes.push(n);
     rows[at] = { ...signed, notes, remarks: signed.remarks || ask.remarks || '', renewalRequest: latestRequest([signed, ask]),
-      archived: markOf(signed.archived) ?? markOf(ask.archived), members: [...membersOf(signed), ...membersOf(ask)] };
+      archived: markOf(signed.archived) ?? markOf(ask.archived), members: [...membersOf(signed), ...membersOf(ask)], ...alsoRead([signed, ask]) };
     gone.add(ask);
   }
   return foldDoses(rows.filter((r) => !gone.has(r)));
@@ -290,6 +301,43 @@ export function matchRx(appt, prescriptions) {
     .sort((a, b) => (b.prescribedDate || '').localeCompare(a.prescribedDate || '')); // a renewal replaces the one before it
   if (usable.length) return usable[0];
   return candidates.sort((a, b) => (b.expDate || '').localeCompare(a.expDate || ''))[0];
+}
+
+/**
+ * IV visits that no prescription covered on their day: what staff otherwise look for date by date in eCW, to ask the
+ * provider for a renewal that covers them. A visit is covered when a prescription for its IV (not one only asked for)
+ * runs over its date, or is given as needed. Only the dates decide here: a prescription whose doses have all been
+ * given since still covered the visits given under it.
+ * One row per patient and IV: { patientName, ivName, visits: [{ id, date, time, given }] (oldest first),
+ *   rx: the prescription that ran out before them (or starts after them), or null when there is none at all,
+ *   ask: a prescription asked for in eCW that would cover them, not signed yet, or null,
+ *   unread: the patient's prescriptions could not be read from eCW }.
+ * `from`, `to`: the days looked at. Rows with the latest uncovered visit first.
+ */
+export function uncoveredVisits(appointments, prescriptions, { from, to }) {
+  const ofPatient = new Map();
+  for (const r of prescriptions) ofPatient.set(norm(r.patientName), [...(ofPatient.get(norm(r.patientName)) ?? []), r]);
+  const over = (rx, date) => Boolean(rx.prescribedDate) && rx.prescribedDate <= date && (!rx.expDate || rx.expDate >= date);
+  const rows = new Map();
+  for (const a of appointments) {
+    if (!(a.date >= from && a.date <= to) || isNonInfusion(a.ivName)) continue;
+    const mine = (ofPatient.get(norm(a.patientName)) ?? []).filter((rx) => [rx.ivName, ...(rx.names ?? [])].some((name) => sameIv(a.ivName, name)));
+    const signed = mine.filter((rx) => !isRequested(rx));
+    if (signed.some((rx) => isPrn(rx) || over(rx, a.date))) continue;
+    // The one that ran out last before the visit; failing that, one that only starts after it.
+    const before = signed.filter((rx) => rx.expDate && rx.expDate < a.date).sort((x, y) => y.expDate.localeCompare(x.expDate))[0];
+    const rx = before ?? signed.sort((x, y) => (x.prescribedDate || '').localeCompare(y.prescribedDate || ''))[0] ?? null;
+    const ask = mine.filter((r) => isRequested(r) && over(r, a.date)).sort((x, y) => (y.requestedOn || '').localeCompare(x.requestedOn || ''))[0] ?? null;
+    const key = [norm(a.patientName), rx?.id ?? `none ${norm(canonIv(a.ivName))}`].join('|');
+    if (!rows.has(key)) rows.set(key, { patientName: a.patientName, ivName: rx?.ivName ?? a.ivName, visits: [], rx, ask: null, unread: false });
+    const row = rows.get(key);
+    row.visits.push({ id: a.id, date: a.date, time: a.time ?? '', given: a.status === 'given' });
+    row.ask ??= ask;
+    row.unread ||= a.rxRead === false;
+  }
+  const last = (row) => row.visits.at(-1).date;
+  return [...rows.values()].map((row) => ({ ...row, visits: row.visits.sort((x, y) => x.date.localeCompare(y.date) || x.time.localeCompare(y.time)) }))
+    .sort((x, y) => last(y).localeCompare(last(x)) || norm(x.patientName).localeCompare(norm(y.patientName)));
 }
 
 // Visits that sit on the IV columns but are not infusions, so they need no IV prescription.

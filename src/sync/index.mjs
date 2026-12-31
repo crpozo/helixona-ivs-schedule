@@ -52,9 +52,11 @@ export async function runSync({ store, fetch = fetchEcwData, credentials, column
     const cache = new Map(readItems.map((r) => [r.patient, r.visits ?? {}]));
     // Prescriptions saved from each patient's Global Alerts on earlier runs, so one whose alert was corrected can give way.
     const alertsBefore = new Map(readItems.map((r) => [r.patient, r.alerts ?? []]));
+    // The telephone and web encounters eCW would not open for each patient (assigned to someone who has left), to try again.
+    const blockedBefore = new Map(readItems.map((r) => [r.patient, r.blocked ?? []]));
     // The clinic's recipe book names orders whose note leaves the IV's name blank. Without it the run goes on, and those stay unnamed.
     book = book === undefined ? await loadBook() : book;
-    const data = await fetch({ credentials, today: todayPT(), only: column, saveNote, daysBack, known, history, cache, deadline, book, alertsBefore });
+    const data = await fetch({ credentials, today: todayPT(), only: column, saveNote, daysBack, known, history, cache, deadline, book, alertsBefore, blockedBefore });
     const fullNow = new Set(data.appointments.filter((a) => a.fullRead).map((a) => norm(a.patientName)));
     const tooOld = daysBack > KEEP_VISITS_DAYS;
     const result = { ...await applySync(store, tooOld ? { ...data, appointments: [], covered: undefined } : data), unreadPatients: data.unreadPatients ?? 0, problems: { ...data.problems, ...(book || !(process.env.NOTES_BUCKET || process.env.RECIPES_FILE) ? {} : { 'recipe-book-not-read': 1 }) } };

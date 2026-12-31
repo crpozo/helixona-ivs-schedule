@@ -71,12 +71,12 @@ export function layout({ title, active, user, lastSync, body, version = '' }) {
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="stylesheet" href="/app.css?v=17"></head>
+<link rel="stylesheet" href="/app.css?v=19"></head>
 <body>
 <svg class="sprite" aria-hidden="true"><symbol id="pdf-file" viewBox="0 0 24 28"><path d="M4.5 1.5h10l6 6v18a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1v-23a1 1 0 0 1 1-1z" fill="#fff" stroke="#8d8570"/><path d="M14.5 1.5v6h6" fill="none" stroke="#8d8570"/><rect x="0" y="13" width="19" height="10" rx="2" fill="#b3261e"/><text x="9.5" y="20.6" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="700" fill="#fff">PDF</text></symbol><symbol id="open-new" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 9.5v3a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1h3"/><path d="M9.5 2.5h4v4"/><path d="M13.5 2.5 7.5 8.5"/></symbol></svg>
 <div class="masthead"><header class="top">
   <a class="logo" href="/day"><img src="/brand/helixona-logo.png" alt="Helixona"><span>IV Schedule</span></a>
-  <nav>${nav('/day', 'day', 'Daily schedule')}${nav('/log', 'log', 'Treatment log')}${nav('/', 'rx', 'Prescriptions')}</nav>
+  <nav>${nav('/day', 'day', 'Daily schedule')}${nav('/log', 'log', 'Treatment log')}${nav('/', 'rx', 'Prescriptions')}${nav('/gaps', 'gaps', 'Visits without Rx')}</nav>
   ${user ? `<div class="who">${esc(user.email)} · <a href="/logout">Sign out</a></div>` : ''}
 </header></div>
 <main>
@@ -84,7 +84,7 @@ ${lastSync && !lastSync.ok ? `<div class="note warn no-print">${syncLine(lastSyn
 ${body}
 <footer>${!lastSync || lastSync.ok ? syncLine(lastSync) : ''}</footer>
 </main>
-<script src="/app.js?v=12"></script>
+<script src="/app.js?v=14"></script>
 </body></html>`;
 }
 
@@ -94,6 +94,11 @@ const errorBox = (errors) =>
 // ---- Prescriptions -----------------------------------------------------------
 
 const RECENT_DAYS = 60; // "IVs last 60 days": how far back a prescription's use is counted
+// A prescription that ended long ago stays on the list as "Expired" while the provider's notes still list its IV for the
+// patient ("Therapies prescribed"): for this long after the latest such note.
+const LISTED_DAYS = 90;
+/** Does the provider's recent note still list this prescription's IV? */
+const stillListed = (rx, today) => Boolean(rx.listedOn) && rx.listedOn >= addDays(today, -LISTED_DAYS);
 // The list's columns. Who prescribed is said under the IV's name, not in a column of its own: it is nearly always
 // the same doctor, and the table reads better with room between its columns. The last column is the eCW notes the
 // prescription was read from, each by the day of its visit.
@@ -131,8 +136,9 @@ function statusFinder(prescriptions, today, recent) {
     const own = rxStatus(rx, today);
     const next = ['expired', 'expiring'].includes(own) ? renewal(rx) : null;
     let status = markOf(rx.archived) ? 'archived' : next ? 'renewed' : own;
-    // Ended long ago, and no IV given under it since: the patient no longer comes for it, so nothing is due.
-    if (status === 'expired' && recent && !recent.get(rx.id) && rx.expDate < addDays(today, -RECENT_DAYS)) status = 'unused';
+    // Ended long ago, and no IV given under it since: the patient no longer comes for it, so nothing is due. Unless the
+    // provider's recent note still lists it: then a renewal is what is missing, and it stays where staff see it.
+    if (status === 'expired' && recent && !recent.get(rx.id) && rx.expDate < addDays(today, -RECENT_DAYS) && !stillListed(rx, today)) status = 'unused';
     return { own, next, status };
   };
 }
@@ -155,7 +161,7 @@ const STATUS_TITLE = {
   requested: 'Staff asked the provider for this in an eCW telephone or web encounter, and the provider has not answered there yet. It is not a prescription until then.',
   unsigned: 'Staff asked the provider for this in an eCW telephone or web encounter. The provider never answered there, and its dates have passed.',
   prn: 'Given as needed: it has no end date to renew.',
-  unused: `It ended more than ${RECENT_DAYS} days ago and no IV was given under it in the last ${RECENT_DAYS} days: nothing to renew.`,
+  unused: `It ended more than ${RECENT_DAYS} days ago, no IV was given under it in the last ${RECENT_DAYS} days, and the provider's recent notes do not list it: nothing to renew.`,
 };
 const statusTag = (rx, { status, next }) => (status === 'archived' ? `<span class="tag archived" title="Archived ${fmtDate(dayOf(rx.archived.at))} by ${esc(shortName(rx.archived.by))}">Archived</span>`
   : status === 'renewed' ? `<span class="tag renewed" title="A later prescription took over on this date. Nothing to renew.">Renewed ${fmtDate(next.prescribedDate)}</span>`
@@ -188,7 +194,9 @@ export function rxListPage({ prescriptions, appointments = [], today, done }) {
     rx.nameFrom === 'contents' && '<span title="The order leaves the IV\'s name blank: it was named from what the order contains.">named from its contents</span>',
     rx.source === 'ecw' && !isPrn(rx) && ivNotesOnly(rx) && '<span title="No order from the provider was found for this prescription. Its dates are those written in the IV notes, where the start date is sometimes not updated after a renewal: check eCW if in doubt.">from IV notes only</span>',
     rx.nameFrom === 'alert' && `<span title="No eCW note with this prescription was found. It is what the patient\'s Global Alert in eCW says${rx.alertText ? `: ${esc(rx.alertText)}` : ''}.">from the eCW Global Alert${rx.undated ? ', which gives no dates' : rx.yearGuessed ? ', which gives no year' : rx.startGuessed ? ', which gives no start date' : ''}</span>`,
-    rx.endFrom === 'assumed' && !isPrn(rx) && !rx.undated && `<span title="${rx.nameFrom === 'alert' ? 'The alert gives no end date' : 'The order gives no length and no count'}: the usual 20 weeks were taken.">end date assumed, 20 weeks</span>`].filter(Boolean);
+    rx.endFrom === 'assumed' && !isPrn(rx) && !rx.undated && `<span title="${rx.nameFrom === 'alert' ? 'The alert gives no end date' : 'The order leaves its length blank'}: the usual 20 weeks were taken.">end date assumed, 20 weeks</span>`,
+    (rx.expDate || '') < today && stillListed(rx, today) && `<span title="This prescription has ended, but the provider's note of that day still lists this IV under &quot;Therapies prescribed&quot;.">still listed in the provider's note of ${fmtDate(rx.listedOn)}</span>`,
+    rx.unread?.length && `<span class="unread" title="eCW answers &quot;… is inactive. Please assign to another user&quot; and does not show what is in ${rx.unread.length > 1 ? 'these encounters' : 'this encounter'}. Once someone reassigns ${rx.unread.length > 1 ? 'them' : 'it'} in eCW, the next reading picks ${rx.unread.length > 1 ? 'them' : 'it'} up.">eCW does not open the ${rx.unread.map((u) => `${esc(u.type)} of ${fmtDate(u.date)}`).join(', ')}: reassign ${rx.unread.length > 1 ? 'them' : 'it'} in eCW</span>`].filter(Boolean);
   // Starts with what needs attention: soonest to expire first, then the already expired, latest first.
   const gone = (rx) => ((rx.expDate || '') < today ? 1 : 0);
   const rows = [...prescriptions].sort((a, b) =>
@@ -203,7 +211,7 @@ export function rxListPage({ prescriptions, appointments = [], today, done }) {
     const { status } = found;
     counts[status] = (counts[status] || 0) + 1;
     const qty = Number(rx.quantity) || 0;
-    const search = esc(norm(`${rx.patientName} ${rx.ivName} ${rx.prescriber} ${STATUS_LABEL[status]}`));
+    const search = esc(norm(`${rx.patientName} ${rx.ivName} ${rx.prescriber} ${STATUS_LABEL[status]}${rx.unread?.length ? ' not opened by ecw reassign inactive' : ''}`));
     // One sort value per column, in the order of the headers.
     const given = givenCount(rx);
     const lately = recent.get(rx.id) ?? 0;
@@ -252,7 +260,7 @@ export function rxListPage({ prescriptions, appointments = [], today, done }) {
   <span id="f-count" class="muted small" role="status"></span>
 </div>
 <div class="card scroll">
-${rows.length ? `<table class="stack" id="rx-table">
+${rows.length ? `<table class="stack" id="rx-table" data-past="${PAST_STATUSES.join(' ')}">
 <thead><tr>${RX_COLUMNS.map((c, i) => `<th${i === 9 ? ' class="no-print" title="The eCW notes this prescription was read from. The date on each is the day of that visit, not the day the prescription starts."' : i === 5 ? ` title="IVs in the last ${RECENT_DAYS} days: the visits that the site checks against this prescription."` : ''}><button type="button" class="sort" data-col="${i}">${c}</button></th>`).join('')}<th class="no-print"></th></tr></thead>
 <tbody>${trs}</tbody></table>`
     : '<div class="empty">No prescriptions yet. They will appear here after the eCW sync, or add one by hand.</div>'}
@@ -319,6 +327,56 @@ ${f('used', 'IVs given so far', 'number', 'min="0" step="1" inputmode="numeric"'
 ${acts}
 ${isNew ? '' : `<form method="post" action="/rx/delete" data-confirm="Delete this prescription?">
 ${hidden}<p><button class="link danger" type="submit">Delete this prescription</button></p></form>`}`;
+}
+
+// ---- Visits without a valid Rx ------------------------------------------------
+
+/**
+ * The IV visits of the last weeks that no prescription covered on their day, one row per patient and IV: what staff
+ * otherwise look for date by date in eCW, to ask the provider for a renewal that covers them. `rows`: uncoveredVisits().
+ */
+export function gapsPage({ rows, today, days }) {
+  const from = addDays(today, -days);
+  const visits = rows.reduce((n, r) => n + r.visits.length, 0);
+  const patients = new Set(rows.map((r) => norm(r.patientName))).size;
+  const trs = rows.map((r) => {
+    const { rx, ask } = r;
+    const first = r.visits[0].date;
+    const dates = r.visits.map((v) => `<a href="/day?date=${v.date}"${v.date === today ? ' class="today"' : ''} title="${v.date === today ? 'Today. ' : ''}${v.given ? 'Marked as given in eCW' : 'Not closed out in eCW'}: open that day">${fmtDate(v.date)}</a>`).join(', ');
+    const why = !rx ? `<span class="tag none">${r.unread ? 'Could not be read from eCW' : 'None found in eCW'}</span>`
+      : rx.expDate && rx.expDate < first ? `<span class="tag expired">Expired ${fmtDate(rx.expDate)}</span>`
+        : `<span class="tag pending">Starts ${fmtDate(rx.prescribedDate)}</span>`;
+    const blocked = rx?.unread?.length ? `<span class="sub small unread" title="Its order may be in an encounter that eCW does not open (assigned to someone who has left). Once someone reassigns it in eCW, the next reading picks it up.">eCW does not open the ${rx.unread.map((u) => `${esc(u.type)} of ${fmtDate(u.date)}`).join(', ')}</span>` : '';
+    const onFile = rx ? `<span class="sub muted small">${fmtDate(rx.prescribedDate)} – ${fmtDate(rx.expDate)}${rx.prescriber ? ` · ${esc(rx.prescriber)}` : ''}</span>` : '';
+    // Asked for in eCW already: that is said, so nobody asks twice. Otherwise the same button as on the list.
+    const renewal = ask ? `<span class="asked"><strong>Requested in eCW${ask.requestedOn ? ` ${fmtDate(ask.requestedOn)}` : ''}</strong> <span class="muted">from ${fmtDate(ask.prescribedDate)}, not signed yet</span></span>`
+      : rx ? renewalCell(rx, true) : '<span class="muted small">No prescription to renew: a new one is needed</span>';
+    return `<tr data-search="${esc(norm(`${r.patientName} ${r.ivName} ${displayIv(r.ivName)}`))}"${rx ? ` data-id="${esc(rx.id)}"` : ''}>
+<td class="patient">${displayName(r.patientName)}</td>
+<td data-label="IV" class="iv"><span class="name">${esc(displayIv(r.ivName))}</span></td>
+<td data-label="Visits without a valid Rx" class="visits"><strong>${r.visits.length}</strong> <span class="muted">${r.visits.length > 1 ? 'visits' : 'visit'}:</span> ${dates}</td>
+<td data-label="Renewal needed from" class="num">${fmtDate(first)}</td>
+<td data-label="Prescription on file" class="iv">${why}${onFile}${blocked}</td>
+<td data-label="Renewal request" class="ask-cell">${renewal}</td>
+<td data-label="Staff notes" class="small">${esc(rx?.remarks ?? '')}</td>
+<td class="num no-print links">${rx ? `<a href="/rx/edit?id=${encodeURIComponent(rx.id)}">Edit</a>` : ''}</td>
+</tr>`;
+  }).join('\n');
+  const span = (n) => `<a href="/gaps?days=${n}"${n === days ? ' class="on" aria-current="true"' : ''}>${n} days</a>`;
+  return `<div class="bar">
+  <h2>IV visits without a valid Rx</h2>
+  <span class="muted small" id="gaps-count">${visits} visit${visits === 1 ? '' : 's'} · ${patients} patient${patients === 1 ? '' : 's'}</span>
+  <span class="grow"></span>
+  <span id="gaps-status" class="small muted no-print" role="status"></span>
+  <span class="spans no-print">Last ${[14, 30, 60].map(span).join(' ')}</span>
+  <input id="gaps-filter" class="no-print" type="search" placeholder="Filter by patient or IV" size="26" aria-label="Filter">
+</div>
+<p class="small muted">Visits on the IV columns from ${fmtDate(from)} to today that no prescription covered on their day, as read from eCW: the prescription had ended, had not started, or none was found. Ask the provider for a renewal that starts on the first date. A visit leaves this list once a prescription that covers its date is read from eCW.</p>
+${rows.length ? `<div class="card scroll"><table id="gaps-table">
+<thead><tr><th>Patient</th><th>IV</th><th>Visits without a valid Rx</th><th>Renewal needed from</th><th>Prescription on file</th><th>Renewal request</th><th>Staff notes</th><th></th></tr></thead>
+<tbody>
+${trs}
+</tbody></table></div>` : '<div class="card empty">Every IV visit in these days was covered by a prescription.</div>'}`;
 }
 
 // ---- Daily schedule ----------------------------------------------------------
@@ -445,7 +503,7 @@ function logInput(row, f, label, staff) {
     ? `<input type="time" value="${esc(value)}" ${attrs}><button type="button" class="now no-print" data-now tabindex="-1">Now</button>`
     : ['pushNotes', 'notes'].includes(f.key)
       ? `<textarea rows="1" ${attrs}>${esc(value)}</textarea>`
-      : `<input type="text" value="${esc(value)}" ${f.mode === 'decimal' ? 'inputmode="decimal"' : ''}${f.bp ? 'data-bp placeholder="120/80"' : ''} ${attrs}>`;
+      : `<input type="text" value="${esc(value)}" ${f.mode === 'decimal' ? 'inputmode="decimal"' : ''}${f.bp ? 'data-bp placeholder="e.g. 120/80"' : ''} ${attrs}>`;
 }
 
 function logCell(row, f, first, staff) {
@@ -454,7 +512,7 @@ function logCell(row, f, first, staff) {
   return `<td class="${GROUP_CLASS[f.group] ?? ''}${first ? ' start' : ''} f-${f.key}" data-label="${esc(label)}">${input}</td>`;
 }
 
-const PANEL_CLASS = { Vitals: 'g-vit', IV: 'g-iv', 'Pushes: time given': 'g-push', 'Extra medicines': 'g-nad', 'Mast cell IV': 'g-glut' };
+const PANEL_CLASS = { Vitals: 'g-vit', IV: 'g-iv', 'Pushes: time given': 'g-push', 'Add-Ons': 'g-nad', Oxygen: 'g-vit', 'Mast cell IV': 'g-glut' };
 
 /** Where sending a row's note to eCW stands: its wording, and whether it can be sent (again). */
 export function noteSection(log) {
@@ -462,19 +520,33 @@ export function noteSection(log) {
   return { canSend: s.canSend, busy: s.kind === 'busy', html: `<span class="${['failed', 'check'].includes(s.kind) ? 'reason red' : s.kind === 'sent' ? 'ecw-sent' : 'muted'}">${esc(s.text)}</span>` };
 }
 
+/**
+ * The end of a row: where its eCW note stands, and the button that sends it. It is in the row itself, in sight,
+ * and not folded under it. Empty for a row whose note cannot be sent from here.
+ */
+function sendCell(row, sendable) {
+  if (!sendable) return '<td class="f-ecw no-print"></td>';
+  const note = noteSection(row.log);
+  return `<td class="f-ecw ecw no-print" data-label="eCW note" data-ecw><div class="ecw-state" role="status">${note.html}</div>
+<button type="button" class="primary send" data-send${note.canSend ? '' : ' hidden'} aria-label="${esc(`Send to eCW: the note of ${row.patientName}`)}">Send to eCW</button><ul class="ecw-problems reason red" hidden></ul></td>`;
+}
+
 /** What the eCW note asks for beyond the sheet's columns, folded under the patient's row. */
-function noteDetails(row, columns, staff, sendable) {
+function noteDetails(row, columns, staff) {
   const panels = Map.groupBy(LOG_FIELDS.filter((f) => f.panel), (f) => f.panel);
   const html = [...panels].map(([name, fields]) => {
-    const boxes = `<div class="flds">${fields.map((f) => `<div class="fld"><span>${esc(f.label)}</span>${logInput(row, f, `${name}: ${f.label}`, staff)}</div>`).join('')}</div>`;
+    const box = (f) => `<div class="fld"><span>${esc(f.label)}</span>${logInput(row, f, `${name}${f.sub ? `, ${f.sub}` : ''}: ${f.label}`, staff)}</div>`;
+    // A panel can have parts, each with its own heading ("Add-Ons": pushes, piggy backs).
+    const parts = Map.groupBy(fields, (f) => f.sub ?? '');
+    const boxes = parts.size > 1 || !parts.has('')
+      ? `<div class="parts">${[...parts].map(([part, list]) => `<div class="part"><h5>${esc(part)}</h5><div class="flds">${list.map(box).join('')}</div></div>`).join('')}</div>`
+      : `<div class="flds">${fields.map(box).join('')}</div>`;
     if (name !== 'Mast cell IV') return `<section class="${PANEL_CLASS[name]}"><h4>${esc(name)}</h4>${boxes}</section>`;
     const open = /\bmast/i.test(row.log.visitType) || fields.some((f) => row.log[f.key]);
     return `<details class="${PANEL_CLASS[name]}"${open ? ' open' : ''}><summary>${esc(name)} medicines</summary>${boxes}</details>`;
   }).join('');
-  const note = noteSection(row.log);
-  const send = sendable ? `<section class="g-pull ecw" data-ecw><h4>eCW note</h4><div class="flds"><div class="ecw-state" role="status">${note.html}</div>
-<button type="button" class="primary" data-send${note.canSend ? '' : ' hidden'}>Send to eCW</button><ul class="ecw-problems reason red" hidden></ul></div></section>` : '';
-  return `<tr class="more no-print" id="more-${esc(row.id)}" data-of="${esc(row.id)}" hidden><td colspan="${columns}"><div class="panel">${html}${send}</div></td></tr>`;
+  const head = `<div class="panel-head"><strong>${displayName(row.patientName)}</strong><span class="muted">Note details: the rest of what the eCW note asks for. Each box saves by itself.</span><button type="button" class="link small" data-close>Close</button></div>`;
+  return `<tr class="more no-print" id="more-${esc(row.id)}" data-of="${esc(row.id)}" hidden><td colspan="${columns}"><div class="panel">${head}${html}</div></td></tr>`;
 }
 
 export function logPage({ date, today, rows, prescriptions = [], staff = [], noteSettings, errors, draft }) {
@@ -486,14 +558,18 @@ export function logPage({ date, today, rows, prescriptions = [], staff = [], not
   }
   const starts = new Set(rest.filter((f, i) => i === 0 || !f.group || f.group !== rest[i - 1].group).map((f) => f.key));
   const lights = rows.map((r) => validIv(r, prescriptions));
+  // Whose note can be sent to eCW from here. The column for it is there only when some row can.
+  const sendable = rows.map((r) => !r.offSchedule && mayWrite(r.patientName, noteSettings ?? {}));
+  const sends = sendable.some(Boolean);
+  const width = 5 + rest.length + (sends ? 1 : 0);
   let column = null;
   const body = rows.map((r, i) => {
     const section = r.offSchedule ? 'No longer on the schedule' : `IV ${r.column}`;
-    const head = section === column ? '' : `${column === null ? '' : '</tbody>'}<tbody${r.offSchedule ? '' : ' class="iv"'}><tr class="sec"><th colspan="${5 + rest.length}">${section}</th></tr>`;
+    const head = section === column ? '' : `${column === null ? '' : '</tbody>'}<tbody${r.offSchedule ? '' : ' class="iv"'}><tr class="sec"><th colspan="${width}"><span>${section}</span></th></tr>`;
     column = section;
     return `${head}<tr data-row="${esc(r.id)}"${lights[i].level ? ` class="is-${lights[i].level}"` : ''}>
 <td class="n">${i + 1}</td><td class="patient">${displayName(r.patientName)}<button type="button" class="more-btn no-print" data-more aria-expanded="false" aria-controls="more-${esc(r.id)}">Note details<span></span></button></td><td class="num" data-label="Appt time">${fmtTime(r.time)}</td>
-${visitTypeCell(r, date, prescriptions)}<td class="valid" data-label="Valid IV?">${lights[i].html}</td>${rest.map((f) => logCell(r, f, starts.has(f.key), staff)).join('')}</tr>${noteDetails(r, 5 + rest.length, staff, !r.offSchedule && mayWrite(r.patientName, noteSettings ?? {}))}`;
+${visitTypeCell(r, date, prescriptions)}<td class="valid" data-label="Valid IV?">${lights[i].html}</td>${rest.map((f) => logCell(r, f, starts.has(f.key), staff)).join('')}${sends ? sendCell(r, sendable[i]) : ''}</tr>${noteDetails(r, width, staff)}`;
   }).join('\n');
   return `<div class="bar no-print">
   <h2>${esc(fmtLongDate(date))}${date === today ? ' <span class="muted small">Today</span>' : ''}</h2>
@@ -504,8 +580,8 @@ ${visitTypeCell(r, date, prescriptions)}<td class="valid" data-label="Valid IV?"
 </div>
 ${rows.length ? `<div class="card scroll logwrap"><table class="log" data-date="${esc(date)}">
 <colgroup><col class="c-n"><col class="c-patient"><col class="c-time"><col class="c-visitType"><col class="c-valid">${rest.map((f) => `<col class="c-${f.key}">`).join('')}</colgroup>
-<thead><tr><th colspan="5"><span class="log-date">${esc(fmtLongDate(date))}</span></th>${groups.map((g) => `<th colspan="${g.span}" class="start ${GROUP_CLASS[g.name] ?? ''}">${esc(g.name).replace('/', '/<wbr>')}</th>`).join('')}</tr>
-<tr><th></th><th>Patient Name</th><th>Appt Time</th><th>Visit Type</th><th>Valid IV?</th>${rest.map((f) => `<th class="${GROUP_CLASS[f.group] ?? ''}${starts.has(f.key) ? ' start' : ''}">${esc(f.label)}</th>`).join('')}</tr></thead>
+<thead><tr><th colspan="5"><span class="log-date">${esc(fmtLongDate(date))}</span></th>${groups.map((g) => `<th colspan="${g.span}" class="start ${GROUP_CLASS[g.name] ?? ''}">${esc(g.name).replace('/', '/<wbr>')}</th>`).join('')}${sends ? '<th class="start g-ecw no-print">eCW</th>' : ''}</tr>
+<tr><th></th><th>Patient Name</th><th>Appt Time</th><th>Visit Type</th><th>Valid IV?</th>${rest.map((f) => `<th class="${GROUP_CLASS[f.group] ?? ''}${starts.has(f.key) ? ' start' : ''}">${esc(f.label)}</th>`).join('')}${sends ? '<th class="start g-ecw no-print">Note</th>' : ''}</tr></thead>
 ${body}</tbody></table></div>` : '<div class="card empty">No appointments on this day.</div>'}
 <p class="small muted no-print">Patients come from the eCW schedule. What you type here is saved in IV Schedule only; it is not sent to eCW.</p>
 ${addAppointment({ date, prescriptions, errors, draft, from: 'log' })}`;

@@ -1,6 +1,6 @@
 // Request routing. Input/outputs use the Lambda Function URL (payload v2) shapes.
 import { freeze, getStore, keepLists, newId } from '../shared/store.mjs';
-import { addDays, givenCount, membersOf, mergeSameOrders, combineSyncs, describeAppt, isIsoDate, parseAppt, parseRx, todayPT } from '../shared/logic.mjs';
+import { addDays, givenCount, membersOf, mergeSameOrders, combineSyncs, describeAppt, isIsoDate, parseAppt, parseRx, todayPT, uncoveredVisits } from '../shared/logic.mjs';
 import { LOG_FIELDS, logRows, parseLogValue, staffNames, withChosenIv } from '../shared/log.mjs';
 import { buildNote, mayWrite, noteState } from '../shared/ecw-note.mjs';
 import { createHash, randomUUID } from 'node:crypto';
@@ -142,6 +142,14 @@ export async function handle(event) {
   if (method === 'GET' && path === '/') {
     const [prescriptions, appointments] = await Promise.all([listRx(), list('appt'), lastSyncs()]);
     return page('Prescriptions', 'rx', views.rxListPage({ prescriptions, appointments, today, done: query.done }));
+  }
+  // The IV visits of the last weeks that no prescription covered on their day, for staff to ask for renewals.
+  if (method === 'GET' && path === '/gaps') {
+    const days = [14, 30, 60].includes(Number(query.days)) ? Number(query.days) : 60;
+    const [prescriptions, appointments, logs] = await Promise.all([listRx(), list('appt'), store.list('log'), lastSyncs()]);
+    const logOf = new Map(logs.map((l) => [l.id, l]));
+    const rows = uncoveredVisits(appointments.map((a) => withChosenIv(a, logOf.get(a.id))), prescriptions, { from: addDays(today, -days), to: today });
+    return page('Visits without a valid Rx', 'gaps', views.gapsPage({ rows, today, days }));
   }
   // A row of the list can stand for several stored records (the same order read twice, the doses of one
   // prescription): what staff set on the row is set on each of them, so it holds whichever the row is named after.

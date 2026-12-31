@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canonIv, sameIv, isNonInfusion, describeAppt, fmtDate, fmtTime, isIsoDate, matchRx, mergeSameOrders, parseRx, rxStatus, todayPT } from '../src/shared/logic.mjs';
+import { canonIv, sameIv, isNonInfusion, describeAppt, fmtDate, fmtTime, isIsoDate, matchRx, mergeSameOrders, parseRx, rxStatus, todayPT, uncoveredVisits } from '../src/shared/logic.mjs';
 
 const rx = (o = {}) => ({ id: 'r', patientName: 'Pat One', ivName: 'Mito Boost', prescribedDate: '2026-02-23', expDate: '2026-07-13', quantity: 10, used: 3, ...o });
 
@@ -96,6 +96,44 @@ test('one order read from two notes is listed once, with its number and both PDF
   const b = rx({ id: 'b', source: 'ecw', used: 9, notes: [{ key: 'iv' }] });
   const out = mergeSameOrders([a, b, rx({ id: 'c', source: 'ecw', expDate: '2030-01-01' })]);
   assert.deepEqual(out.map((r) => [r.id, r.used, r.notes?.length ?? 0]), [['b', 9, 2], ['c', rx().used, 0]]);
+});
+
+test('IV visits that no prescription covered on their day are found, one row per patient and IV', () => {
+  const visit = (id, patientName, date, ivName, more = {}) => ({ id, patientName, date, time: '09:00', column: 1, ivName, status: 'given', ...more });
+  const prescriptions = [
+    rx({ id: 'mito', patientName: 'Ann Alpha', prescribedDate: '2026-07-30', expDate: '2026-12-17' }),
+    // Asked for in eCW to follow it, and not signed yet: it covers nothing, but the row says that it was asked for.
+    rx({ id: 'mito-ask', patientName: 'Ann Alpha', prescribedDate: '2026-12-18', expDate: '2027-05-07', requested: true, requestedOn: '2026-12-30', source: 'ecw' }),
+    rx({ id: 'flow', patientName: 'Bob Beta', ivName: 'Flow 5-25', prescribedDate: '2026-11-12', expDate: '2027-04-01' }),
+    // All its doses given since: on the days of those visits it was in force all the same.
+    rx({ id: 'done', patientName: 'Cy Gamma', ivName: 'MegaC 75g', prescribedDate: '2026-10-01', expDate: '2027-02-18', quantity: 6, used: 6 }),
+    rx({ id: 'prn', patientName: 'Cy Gamma', ivName: 'Migraine', prescribedDate: '2026-01-05', expDate: '2026-05-25', asNeeded: true }),
+    rx({ id: 'later', patientName: 'Dee Delta', ivName: 'Core Restore', prescribedDate: '2026-12-21', expDate: '2027-05-10' }),
+  ];
+  const appointments = [
+    visit('a1', 'Ann Alpha', '2026-12-11', 'Mito Boost'),                       // covered
+    visit('a2', 'Ann Alpha', '2026-12-30', 'Mito Boost', { status: 'scheduled' }),
+    visit('a3', 'Ann Alpha', '2026-12-22', 'Mito Boost'),
+    visit('a4', 'Ann Alpha', '2026-12-23', 'Lab Draw'),                         // not an infusion
+    visit('a5', 'Ann Alpha', '2026-10-02', 'Mito Boost'),                       // covered, and before the days asked about anyway
+    visit('b1', 'Bob Beta', '2026-12-18', 'Dtx Prime', { rxRead: true }),       // no such prescription at all
+    visit('b2', 'Bob Beta', '2026-12-20', 'Flow 10'),                           // a dose of his titrate: covered
+    visit('c1', 'Cy Gamma', '2026-12-05', 'MegaC 75g'),
+    visit('c2', 'Cy Gamma', '2026-12-06', 'Migraine'),                          // as needed: no end to run past
+    visit('d1', 'Dee Delta', '2026-12-14', 'Core Rest'),                        // given a week before its prescription starts
+    visit('e1', 'Eve Echo', '2026-12-29', 'Mito Boost', { rxRead: false }),     // her chart could not be read
+  ];
+  const rows = uncoveredVisits(appointments, prescriptions, { from: '2026-11-01', to: '2026-12-30' });
+  assert.deepEqual(rows.map((r) => [r.patientName, r.ivName, r.visits.map((v) => [v.date, v.given]), r.rx?.id ?? null, r.ask?.id ?? null, r.unread]), [
+    ['Ann Alpha', 'Mito Boost', [['2026-12-22', true], ['2026-12-30', false]], 'mito', 'mito-ask', false], // the latest uncovered visit first
+    ['Eve Echo', 'Mito Boost', [['2026-12-29', true]], null, null, true],
+    ['Bob Beta', 'Dtx Prime', [['2026-12-18', true]], null, null, false],
+    ['Dee Delta', 'Core Restore', [['2026-12-14', true]], 'later', null, false],
+  ]);
+  // Once the renewal is signed, her visits are covered and she leaves the list.
+  const signed = prescriptions.map((p) => (p.id === 'mito-ask' ? { ...p, requested: false } : p));
+  assert.ok(!uncoveredVisits(appointments, signed, { from: '2026-11-01', to: '2026-12-30' }).some((r) => r.patientName === 'Ann Alpha'));
+  assert.deepEqual(uncoveredVisits(appointments, prescriptions, { from: '2026-12-31', to: '2027-01-31' }), []);
 });
 
 test('traffic light: red and yellow always say why', async () => {

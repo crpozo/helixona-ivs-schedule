@@ -8,6 +8,8 @@ A small website for tracking IV prescriptions and printing each day's IV appoint
 - **Daily schedule** – the day's appointments in three columns (IV 1, IV 2, IV 3) with a **Print**
   button. Each appointment shows which IV number the patient is on ("IV 4 of 10") and a warning when
   the prescription is expired, used up, or missing.
+- **Visits without Rx** – the IV visits of the last weeks that no prescription covered on their day, one row per
+  patient and IV, with what is on file and the renewal request in the row (below).
 - **Morning sync** – a job that runs every day at 6:00 AM California time to pull the data from
   eClinicalWorks (eCW).
 
@@ -17,7 +19,29 @@ A small website for tracking IV prescriptions and printing each day's IV appoint
 `/log` has the columns of the staff's paper/sheet log (vitals, IV start, NAD, pushes, glutathione, final pull,
 notes). Rows come from the day's eCW schedule; each box saves by itself (`log` records, keyed by the visit).
 “Note details” under a row holds the rest of what the eCW IV note asks for. What is typed stays here unless
-someone presses “Send to eCW” (below).
+someone presses “Send to eCW” (below): that button, with where the note stands, is at the end of the row itself,
+in sight without unfolding anything. The column is there only on a day with a row whose note can be sent.
+
+On a wide screen the sheet behaves like a spreadsheet with frozen panes: it scrolls inside its own frame, and the
+headings, the patient's name and the end of the row (the eCW note) stay in sight. Every box has its border, so an
+empty one is seen as a box, and a filled one stands out. “Other…” in a list puts a box to type in the same cell
+(Enter or leaving it keeps what was typed and adds it to the list; Escape or “Back to list” puts the list back):
+no window opens on top of the page. An open “Note details” says whose it is and closes from its own corner.
+
+Nothing the robot does removes what is typed here: its readings replace visits and prescriptions, never `log`
+records. A row whose visit has left eCW's schedule stays on its day, under “No longer on the schedule”.
+
+## Visits without a valid Rx
+
+`/gaps` lists the IV visits of the last 14, 30 or 60 days that no prescription covered on their day, so staff do
+not have to look for them date by date in eCW before asking the provider for a renewal that covers them
+(`uncoveredVisits`). A visit is covered when a prescription for its IV, not one that is only asked for, runs over
+its date, or is given as needed. Only the dates decide: a prescription whose doses have all been given since still
+covered the visits given under it. One row per patient and IV: the dates (each opens its day), the first date a
+renewal must cover, the prescription that ran out (or “None found in eCW”), and the renewal request: the same
+“Request renewal” record as on the Prescriptions list, or “Requested in eCW …, not signed yet” when the request is
+already in a telephone or web encounter. A visit leaves the list once a prescription that covers its date is read.
+It knows the visits the site has, which are those up to today: eCW's future days are not read.
 
 ## What staff add to a prescription
 
@@ -92,9 +116,41 @@ Each morning the job signs in to eCW (web, V12) with a headless browser and:
    has the full contents of a known IV (and shown as such); otherwise it is listed as “IV not named in note”.
    Prescriptions written with the newer eCW form “Helixona Treatments Prescriptions” are read too: it never
    writes the IV's name, so the IV is told from the fixed text each of its choices writes (`docs/ecw-iv-note.md`).
-   Where `Duration` is left blank the length follows from the count (60 IVs at up to 3 a week are 20 weeks) or,
-   with nothing to go by, is taken as the usual 20 weeks, and the row says that its end date is assumed.
+   Where `Duration` is left blank the length is the practice's usual 20 weeks, which is what staff count with, and
+   the row says that its end date is assumed. The count of IVs can only make it shorter (24 IVs at 2 a week run
+   out in 12 weeks); it never makes it longer (60 IVs at “1-2 per week” are 20 weeks, not 30).
+   A Foundational Flow titrate that the order's own comments limit to one dose (“Precautions/Comments: Flow 5
+   only. No titration.”) is that dose, not the titrate: the form has no choice for a single low dose
+   (`singleFlowDose`).
    An order still without a name is compared with the clinic's recipe book (below).
+
+   **What was read of a note is kept** with the patient (`read` records), so a note that is weeks old is not opened
+   again. That reading is stamped with `PARSER_VERSION` (`ecw-parse.mjs`): when what is read out of such notes
+   changes, the number goes up and everything kept under an older one is read again, except notes that hold none
+   of the words that are ever read. (A reading kept from before the robot understood an order with a blank
+   `Duration` once hid a renewal for good.) After such a change, read everyone again (`scripts/backfill.sh`).
+
+#### What the provider's note still lists
+
+A follow-up note ends with what the patient is on (“Therapies prescribed: … Continue IVRx: Mito Boost …”). It is
+not an order, since it has no dates, but it says the provider means the IV to go on (`listedIvs`; a line that stops
+or holds an IV lists nothing, and “EBOO” alone is the procedure, not the IV). Each prescription carries the date
+of the latest note that lists its IV (`listedOn`). One that ended more than 60 days ago with no IV since would be
+“Not active” and leave the list; while such a note is no more than 90 days old it stays **Expired**, says “still
+listed in the provider's note of …”, and can be asked for: a renewal is what is missing.
+
+#### Encounters eCW does not open
+
+A telephone or web encounter assigned to someone who has left does not open: eCW answers “… is inactive. Please
+assign to another user”, to the robot as to anyone. Many renewals are written in such encounters. The robot only
+ever presses that notice's “OK”; it cannot reassign anything. So:
+
+- each such encounter is remembered with the patient (`blocked` on the `read` record: date, type, the IVs its
+  “Reason” names) and tried again, at most once a week, at later readings: once someone reassigns it in eCW it
+  opens, and its order is read;
+- the prescriptions it may be about (those of the IVs its reason names, or all of the patient's when it names none,
+  whose dates it falls in, or the month before they start) say so in red on the list: “eCW does not open the TEL
+  of 9/3/2026: reassign it in eCW”. Typing `reassign` in the list's filter shows them all.
 
 #### Which note files a row shows
 
@@ -122,10 +178,14 @@ encounter's status says nothing about that (answered ones stay “Open”, and u
 - With no answer the order is saved as **Requested**: no IV counts as valid under it, the visit is red on the
   day's sheet (“Rx requested in eCW on …, not signed by the provider yet”), and the prescription it would renew
   stays Expired, not Renewed. The row says when it was asked.
-- An unanswered encounter is opened again every time its patient is read, however old, so the answer is picked up
-  when it comes. An answered one is kept and not opened again.
-- The same order found in another note (the IV note of the first visit under it, or the provider's own note) is a
-  prescription whatever the encounter says.
+- An unanswered encounter is opened again each time its patient is read, for 60 days, so the answer is picked up
+  when it comes. After that no answer is coming, and opening it daily would only fill the encounter's own log in
+  eCW with the robot's visits. An answered one is kept and not opened again.
+- Providers often do not answer in writing: they sign, and the nurses go by the prescription. So an unanswered
+  order is a prescription all the same **when the notes carry it**: another note has this very prescription (the
+  same IV and start date, in the IV notes or the provider's own), or the IV note of the latest IV given within
+  its dates gives its start date (to within three days). The robot opens that one IV note to see, once
+  (`checkedTo` on the kept order), and keeps the order as signed (`signedBy: 'notes'`).
 - When the provider signed some other way, staff say so under Edit (“Mark as signed”): their word stands until
   the robot finds the answer itself.
 - A request that is plainly a prescription already signed (the same kind of IV, starting or ending within ten days

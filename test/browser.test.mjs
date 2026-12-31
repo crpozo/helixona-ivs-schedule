@@ -135,6 +135,48 @@ test('treatment log: the next day is already there, the page is not loaded again
   assert.equal(encodings.has(undefined), false); // every page went compressed
 });
 
+test('treatment log: "Other…" in a list is typed in the cell itself, and the folded part says whose it is', { skip: !chromium }, async () => {
+  await withPage(async (page) => {
+    let windows = 0;
+    page.on('dialog', (d) => { windows++; d.dismiss(); });
+    await page.goto(`${base}/log`);
+    const list = page.locator('tr[data-row="t"] [data-log="glutGrams"]');
+    const typed = page.locator('tr[data-row="t"] .other input');
+    await list.selectOption('__other');
+    await typed.waitFor();
+    assert.equal(await list.isVisible(), false);
+    assert.equal(await page.evaluate(() => Boolean(document.activeElement.closest('.other'))), true); // ready to type
+    await page.keyboard.type('2.4');
+    await page.keyboard.press('Enter');
+    await until('saved', async () => (await store.get('log', 't'))?.glutGrams === '2.4');
+    assert.deepEqual([await list.inputValue(), await list.isVisible(), await typed.count()], ['2.4', true, 0]); // it joined the list, and the list is back
+    // Escape, "Back to list", or leaving the box with nothing typed: the list is back as it was.
+    await list.selectOption('__other');
+    await page.keyboard.type('9');
+    await page.keyboard.press('Escape');
+    assert.deepEqual([await list.inputValue(), await typed.count()], ['2.4', 0]);
+    await list.selectOption('__other');
+    await page.click('tr[data-row="t"] .other button');
+    assert.deepEqual([await list.inputValue(), await typed.count()], ['2.4', 0]);
+    await list.selectOption('__other');
+    await page.click('.bar h2');
+    assert.deepEqual([await list.inputValue(), await typed.count()], ['2.4', 0]);
+    // Typed and left without Enter: kept, as every other box is.
+    await list.selectOption('__other');
+    await page.keyboard.type('1.5');
+    await page.click('.bar h2');
+    await until('saved', async () => (await store.get('log', 't'))?.glutGrams === '1.5');
+    assert.equal(windows, 0); // never a window on top of the page
+
+    // "Note details" opens under its row, says whose it is, and closes from its own corner.
+    await page.click('tr[data-row="t"] [data-more]');
+    assert.match(await page.innerText('#more-t .panel-head'), /^Sample Today/);
+    assert.equal(await page.evaluate(() => document.querySelector('tr[data-row="t"]').classList.contains('open')), true);
+    await page.click('#more-t [data-close]');
+    assert.deepEqual([await page.isVisible('#more-t'), await page.getAttribute('tr[data-row="t"] [data-more]', 'aria-expanded')], [false, 'false']);
+  });
+});
+
 test('treatment log: a box that cannot be saved keeps its day on screen, and so does a lost connection', { skip: !chromium }, async () => {
   await withPage(async (page) => {
     await page.goto(`${base}/log`);
@@ -277,6 +319,21 @@ test('prescriptions: a note typed in the row is saved, a renewal is asked for wi
     assert.equal(await page.innerText('form[action="/rx/archive"] button'), 'Archive');
     assert.equal((await store.get('rx', 'ended')).archived, null);
   });
+});
+
+test('prescriptions: a request that nobody signed is history, left out of the list unless past ones are asked for', { skip: !chromium }, async () => {
+  await store.put('rx', { id: 'never', ecwId: 'never', source: 'ecw', patientName: 'Nora Never', ivName: 'Mito Boost', prescribedDate: addDays(today, -200), expDate: addDays(today, -60), quantity: 60, used: 0, prescriber: 'Sam Sample, MD', remarks: '', requested: true, requestedOn: addDays(today, -200) });
+  try {
+    await withPage(async (page) => {
+      await page.goto(`${base}/`);
+      const hers = page.locator('#rx-table tbody tr:visible', { hasText: 'Nora Never' });
+      assert.equal(await hers.count(), 0);
+      await page.check('#f-past');
+      assert.equal(await hers.locator('.tag').innerText(), 'Never signed');
+      await page.uncheck('#f-past');
+      assert.equal(await hers.count(), 0);
+    });
+  } finally { await store.remove('rx', 'never'); }
 });
 
 test('a page left open says when a newer version was published, and a day from a newer version is loaded whole', { skip: !chromium }, async () => {

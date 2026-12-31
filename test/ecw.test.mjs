@@ -62,7 +62,7 @@ test('screen capture masks every name, number and typed value', { skip: !chromiu
 // ---- eCW screen steps ---------------------------------------------------------
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { isIvResource, ivFromFormText, parseIvNote, parseIvOrders, noteMatch, samePatient, stableId, time12To24, UNNAMED_IV, usDateToIso } from '../src/sync/ecw-parse.mjs';
+import { hasOrderText, isIvResource, ivFromFormText, ivsNamedIn, listedIvs, parseIvNote, parseIvOrders, noteMatch, PARSER_VERSION, samePatient, singleFlowDose, stableId, time12To24, UNNAMED_IV, usDateToIso } from '../src/sync/ecw-parse.mjs';
 import { readBook } from '../src/sync/recipes.mjs';
 import { readAll } from '../src/sync/ecw-screens.mjs';
 import { todayPT } from '../src/shared/logic.mjs';
@@ -134,10 +134,14 @@ test('screen steps read the day and the prescriptions from the stand-in eCW page
       // One order has no name but has Mito Boost's contents; the other gives no clue, so it is not guessed.
       ['Alpha, Ann A', 'Mito Boost', '2026-12-07', '2027-04-26', 0, 60, true, '', 'Sample, Sam'],
       ['Alpha, Ann A', 'IV not named in note', '2026-12-07', '2027-04-26', 0, 60, true, '', 'Sample, Sam'],
+      // Asked for in a call in February that the provider never answered in writing. The IV note of 7/1 was written
+      // under it (same start date), so it is a prescription, not a request left unsigned.
+      ['Alpha, Ann A', 'Mito Boost', '2026-02-23', '2026-07-13', 0, 60, true, '', 'Sample, Sam'],
       // Gia has not had an IV yet, so no note has her prescription: it is in her Global Alerts ("IV Rx").
       ['Gamma, Gia', 'Flow 5-25', '2026-12-20', '2027-05-09', 0, 0, true, '', ''],
-      // Newest note has no end date and "NEED RX": dates from the visit left in ARR, number from the one before.
-      ['Beta, Bob', 'MegaC 75g', '2026-11-01', '2027-03-20', 2, 8, false, '2026-11-24', 'Dana Demo, NP'],
+      // Newest note has no end date and "NEED RX": dates from the visit left in ARR, number from the one before. The call
+      // it was asked for in was never answered in writing, but it is the same prescription: its order gives the end date.
+      ['Beta, Bob', 'MegaC 75g', '2026-11-01', '2027-03-21', 2, 8, false, '2026-11-24', 'Dana Demo, NP'],
       // Asked for in a call that nobody has answered: a request, not a prescription yet.
       ['Beta, Bob', 'Cog Supp', '2026-12-21', '2027-05-10', 0, 60, true, '', 'Sample, Sam'],
       // Written only in a web encounter whose reason says "IV Script", and answered there by the provider.
@@ -149,12 +153,24 @@ test('screen steps read the day and the prescriptions from the stand-in eCW page
     ]);
     // Visits given under each prescription: 11/30 for Ann's first Mito Boost, 12/14 for its renewal,
     // none for the MegaC (its only visit was after it expired).
-    assert.deepEqual(out.prescriptions.map((p) => p.visitCount), [2, 0, 1, 0, 0, 2, 0, 0, 0, 0]); // Ann's: the visit it was renewed in, and the one of 11/30
+    assert.deepEqual(out.prescriptions.map((p) => p.visitCount), [2, 0, 1, 0, 1, 0, 2, 0, 0, 0, 0]); // Ann's: the visit it was renewed in, and the one of 11/30
     // Given after the last written number: Bob's note of 11/24 says 2, and he had another on 12/2.
-    assert.deepEqual(out.prescriptions.map((p) => p.usedSince), [0, 0, 0, 0, 0, 1, 0, 0, 0, 0]);
-    assert.deepEqual(out.prescriptions.map((p) => p.nameFrom ?? ''), ['', '', 'contents', 'none', 'alert', '', 'note', 'note', 'alert', 'alert']);
-    // Only the unanswered one is a request; it says when it was asked.
+    assert.deepEqual(out.prescriptions.map((p) => p.usedSince), [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0]);
+    assert.deepEqual(out.prescriptions.map((p) => p.nameFrom ?? ''), ['', '', 'contents', 'none', 'note', 'alert', '', 'note', 'note', 'alert', 'alert']);
+    // Only the unanswered one that no note carries is a request; it says when it was asked.
     assert.deepEqual(out.prescriptions.filter((p) => p.requested).map((p) => [p.ivName, p.requestedOn]), [['Cog Supp', '2026-12-20']]);
+    // The two that the IV notes carry are kept as signed, with where that comes from, so their calls are not opened at every read.
+    const callOf = (who, day) => Object.entries(out.reads[who].visits).find(([k]) => k.startsWith(day) && k.includes('|TEL|'))[1];
+    assert.deepEqual([callOf('alpha, ann a', '2026-02-23'), callOf('beta, bob', '2026-11-02')].map((r) => r.orders.map((o) => [o.signed, o.signedBy])), [[[true, 'notes']], [[true, 'notes']]]);
+    // Ann's follow-up note of 12/8 still lists Mito Boost under "Therapies prescribed": each of her Mito Boost prescriptions
+    // says so, and nothing else does. A call or web encounter lists nothing.
+    assert.deepEqual(out.prescriptions.map((p) => p.listedOn ?? ''), ['2026-12-08', '', '2026-12-08', '', '2026-12-08', '', '', '', '', '', '']);
+    assert.deepEqual(callOf('beta, bob', '2026-11-02').listed, []);
+    // Bob's call of 12/2 is assigned to someone who has left, and eCW does not open it. Its reason names no IV, so every
+    // prescription of his that it could be about says that a note is missing; Ann's say nothing.
+    assert.deepEqual(out.reads['beta, bob'].blocked, [{ date: '2026-12-02', time: '03:10 PM', type: 'TEL', ivs: [], tried: today }]);
+    assert.deepEqual(out.prescriptions.filter((p) => p.unread && p.ivName !== 'Migraine').map((p) => [p.patientName, p.ivName, p.unread]), // (the as-needed one counts from today)
+      ['MegaC 75g', 'Cog Supp', 'MastC', 'Detox Prime'].map((iv) => ['Beta, Bob', iv, [{ date: '2026-12-02', type: 'TEL' }]]));
     assert.deepEqual(out.prescriptions.filter((p) => p.nameFrom === 'alert').map((p) => [p.alertText, p.endFrom]), [
       ['IV Rx: Foundational Flow 25 (Titrate) 12/20/26. Expiry Date: 05/09/2027', 'alert'], ['IV Rx: Detox Prime 12.10 - 04.29.27', 'alert'], ['IV Rx: Migraine PRN', 'assumed'],
     ]);
@@ -167,8 +183,9 @@ test('screen steps read the day and the prescriptions from the stand-in eCW page
     assert.deepEqual(out.problems, { // twice each: the day's read, then the first full read
       'todays-iv:never-given-before': 4,
       'order-from-provider-note:name-from-contents': 2, 'order-from-provider-note:name-from-none': 2,
-      'order-from-provider-note:name-from-note': 4,
+      'order-from-provider-note:name-from-note': 5, // Ann's of February only on the full read, which reaches that far
       'order-requested:not-answered': 2,
+      'order-requested:in-the-iv-notes': 3,
       'phone:inactive-user': 2, // a call about an IV with no order in it
       'alert:same-as-note': 4, 'alert:prescription': 6,
       'alert:not-made-out': 2, // one of Bob's "IV Rx" alerts says "see chart"
@@ -247,7 +264,7 @@ test('screen steps read the day and the prescriptions from the stand-in eCW page
     await page.goto(pathToFileURL(fixture).href);
     const later = await readAll(page, today, { answerTimeoutMs: 50, only: 2, history: new Set(['beta, bob']) });
     assert.ok(later.prescriptions.some((p) => p.ivName === 'MastC') && !later.appointments[0].fullRead);
-    assert.equal(await page.evaluate(() => window.phoneOpened), 3);
+    assert.equal(await page.evaluate(() => window.phoneOpened), 4);
     assert.deepEqual(await page.evaluate(() => window.forbidden), []);
     assert.deepEqual(later.prescriptions.filter((p) => p.requested).map((p) => p.ivName), ['Cog Supp']);
 
@@ -257,8 +274,23 @@ test('screen steps read the day and the prescriptions from the stand-in eCW page
     const web = Object.keys(bob).find((k) => k.startsWith('2026-12-03') && k.includes('|WEB|'));
     assert.deepEqual(bob[web].orders.map((o) => [o.ivName, o.signed]), [['MastC', true]]);
     await page.goto(pathToFileURL(fixture).href);
-    await readAll(page, today, { answerTimeoutMs: 50, only: 2, history: new Set(['beta, bob']), cache: new Map([['beta, bob', bob]]) });
-    assert.equal(await page.evaluate(() => window.phoneOpened), 2);
+    // An encounter eCW refused on an earlier run and that is not tried now stays on the list of those it does not open,
+    // and the prescription it is about (its reason named the IV) says so.
+    const refused = { date: '2026-11-20', type: 'WEB', ivs: ['MegaC'], tried: today };
+    const again = await readAll(page, today, { answerTimeoutMs: 50, only: 2, history: new Set(['beta, bob']), cache: new Map([['beta, bob', bob]]), blockedBefore: new Map([['beta, bob', [refused, { date: '2026-12-02', type: 'TEL' }]]]) });
+    assert.equal(await page.evaluate(() => window.phoneOpened), 2); // the recent call, and the one that eCW does not open; the two kept as signed are not opened
+    assert.deepEqual(again.reads['beta, bob'].blocked.map((b) => [b.date, b.type, b.tried]), [['2026-12-02', 'TEL', today], ['2026-11-20', 'WEB', today]]);
+    assert.deepEqual(again.prescriptions.find((p) => p.ivName === 'MegaC 75g').unread, [{ date: '2026-12-02', type: 'TEL' }, { date: '2026-11-20', type: 'WEB' }]);
+    assert.deepEqual(again.prescriptions.find((p) => p.ivName === 'MastC').unread, [{ date: '2026-12-02', type: 'TEL' }]);
+    // What was kept of a note under an older way of reading such notes is not trusted: the note is opened again. (A reading
+    // kept from before the robot understood an order once hid a renewal.) Only a note with nothing in it that is ever read stays unopened.
+    const web3 = Object.keys(bob).find((k) => k.startsWith('2026-12-03') && k.includes('|WEB|'));
+    for (const [stale, found] of [[{ header: { accountNumber: '1002' }, match: 'same', orders: [] }, true], [{ header: { accountNumber: '1002' }, match: 'same', orders: [], maybe: false, v: PARSER_VERSION - 1 }, false]]) {
+      await page.goto(pathToFileURL(fixture).href);
+      const fresh = await readAll(page, today, { answerTimeoutMs: 50, only: 2, history: new Set(['beta, bob']), cache: new Map([['beta, bob', { ...bob, [web3]: stale }]]) });
+      assert.equal(fresh.prescriptions.some((p) => p.ivName === 'MastC'), found);
+      assert.equal(fresh.reads['beta, bob'].visits[web3].v, found ? PARSER_VERSION : PARSER_VERSION - 1);
+    }
     // Kept from before the answer was there (or before answers were looked for): opened again, and it is a prescription now.
     for (const signed of [false, undefined]) {
       await page.goto(pathToFileURL(fixture).href);
@@ -315,7 +347,7 @@ test('screen steps read the day and the prescriptions from the stand-in eCW page
       assert.equal(other.unreadPatients, expected);
       const mega = other.prescriptions.find((p) => p.ivName === 'MegaC 75g');
       if (expected) assert.equal(other.prescriptions.length, 0);
-      else { assert.equal(mega.expDate, '2027-03-20'); assert.equal(mega.usedUnknown, true); assert.ok(other.problems['note-under-another-surname']); }
+      else { assert.equal(mega.expDate, '2027-03-21'); assert.equal(mega.usedUnknown, true); assert.ok(other.problems['note-under-another-surname']); }
     }
 
     // Out of time: the day's schedule is still complete, and patients are reported as unread.
@@ -356,11 +388,43 @@ test('an order that leaves its length blank is still read, and one written as ne
   // ...or, with nothing to go by, the usual 20 weeks, and the prescription says that its end is assumed.
   const assumed = order('Duration:\nTotal number of IVs:');
   assert.deepEqual([assumed.expDate, assumed.endFrom], ['2027-04-26', 'assumed']);
+  // The count never makes it longer than those 20 weeks, which is what staff count with: 60 IVs at "1-2 per week" are not 30 weeks.
+  const slow = order('Duration: _\nNumber of IVs per week: 1-2 x per week\nTotal number of IVs: 60');
+  assert.deepEqual([slow.expDate, slow.endFrom], ['2027-04-26', 'assumed']);
+  // It can make it shorter: 24 IVs at 2 a week run out in 12.
+  const few = order('Duration: _\nNumber of IVs per week: 2\nTotal number of IVs: 24');
+  assert.deepEqual([few.expDate, few.endFrom], ['2027-03-01', 'count']);
   assert.equal(parseIvOrders('IV Prescription: Mito Boost\nDuration: 20 weeks').length, 0); // no start date: not a prescription to follow
   // As needed: said in the IV's name or its frequency, never taken from a standing order about another medicine.
   const prn = parseIvOrders('IV Prescription: Migraine Mag prn +/- Rocephin prn\nIV Rx Start Date: 12/07/2026\nDuration:\nNumber of IVs per week: PRN')[0];
   assert.deepEqual([prn.ivName, prn.asNeeded, prn.expDate], ['Migraine', true, '2027-12-06']);
   assert.equal(order('Duration: 20 weeks\nStanding Orders: Zofran 4 mg IV prn nausea').asNeeded, false);
+});
+
+test('a titrate that the order\'s comments limit to one dose is that dose, and a provider\'s note says which IVs it still lists', () => {
+  const form = (comments) => `IV Prescription\nAscorbic Acid - IV Infusion - IV Infusion of Ascorbic Acid 500mg/mL as tolerated 5g x2 10g x2 15g x2 20g x2 then 25g | Ascorbic Acid 500mg/mL, with Calcium Gluconate 100mg/mL, Magnesium Sulfate 500mg/mL. Pushes of B12 5mg/mL, B Complex 100, and Dexpanthenol 250mg/mL.
+Primary Diagnoses: R53.82 Chronic fatigue, unspecified\nFrequency/Duration: 2-3 IVs per week x 20 weeks (60 IVs)\nStart Date: 12/22/2026\n\nPrecautions/Comments: ${comments}\n`;
+  // The form has no choice for one low dose: the titrate's text is chosen, and the limit is written in the comments.
+  assert.deepEqual(parseIvOrders(form('Flow 5 only. No titration. Hx of kidney stones.')).map((o) => [o.ivName, o.nameFrom, o.expDate]), [['Flow 5', 'contents', '2027-05-11']]);
+  assert.equal(parseIvOrders(form('No titration, stay at Flow 10')).at(0).ivName, 'Flow 10');
+  // No such limit: the titrate. A remark about something else, or "no titration" with no dose named, changes nothing.
+  for (const other of ['_', 'Hx of kidney stones', 'No titration', 'Only if labs are in']) assert.equal(parseIvOrders(form(other)).at(0).ivName, 'Flow 5-25');
+  // The older way of writing an order has its own lines for this.
+  const old = (name, last) => parseIvOrders(`IV Prescription: ${name}\nIV infusion of things\nIV Rx Start Date: 12/07/2026\nDuration: 20 weeks\nAllergies/Precautions: ${last}\nOther: _`)[0].ivName;
+  assert.deepEqual([old('Foundational Flow Titrate (5g - 25g)', 'Flow 5 only'), old('Foundational Flow Titrate (5g - 25g)', '_'), old('Mito Boost Rx', 'Flow 5 only')], ['Flow 5', 'Flow 5-25', 'Mito Boost']);
+  assert.equal(singleFlowDose('Notes: nothing here'), '');
+
+  // What the provider's note lists under "Therapies prescribed", up to the next heading. Not what it stops, and not
+  // the EBOO procedure, which is no IV prescription.
+  const note = ['Plan:', 'Therapies prescribed:', '**Continue IVRx: Mito Boost', 'IV EBOO Boost to be scheduled 7 and 3 days before AND after EBOO', 'New EBOO Rx: 3-6 sessions', '**Stop Mega C for now',
+    '**New IVT: Foundational Flow 5 only alternating with Core restore 1-2x weekly', 'Mini Mito Boost on travel weeks', 'Therapies recommended:', 'Detox Prime'].join('\n');
+  assert.deepEqual(listedIvs(note), ['Mito Boost', 'EBOO Boost', 'Core Restore', 'Flow', 'Mini MB']);
+  assert.deepEqual([listedIvs('Therapies recommended:\nMito Boost'), listedIvs('Therapies prescribed:\n\nFollow Up:\nMito Boost')], [[], []]);
+  // The IVs a line names, as an encounter's "Reason" does.
+  assert.deepEqual([ivsNamedIn('IV Rx - Mito Boost'), ivsNamedIn('IV script: Mini MB + Dtx Prime'), ivsNamedIn('IV Rx Renewal'), ivsNamedIn('Foundational Flow 5 Only')], [['Mito Boost'], ['Mini MB', 'Detox Prime'], [], ['Flow']]);
+  // A note with none of the words that are ever read is never worth opening again.
+  assert.deepEqual([hasOrderText('Vitals reviewed. Follow up in 6 weeks.'), hasOrderText('IV Rx Start Date: 1/2/2026'), hasOrderText('Therapies prescribed:')], [false, true, true]);
+  assert.ok(Number.isInteger(PARSER_VERSION) && PARSER_VERSION >= 2);
 });
 
 test('an order with a blank name is named only from the full contents of a known IV', () => {

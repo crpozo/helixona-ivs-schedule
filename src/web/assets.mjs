@@ -96,8 +96,12 @@ td.ask-cell .asked strong{font-weight:600}td.ask-cell .asked .muted{display:bloc
 button.ask{padding:4px 11px;font-size:13.5px;white-space:nowrap}
 td.remark{min-width:160px;max-width:280px;white-space:normal}
 /* The list is a wide table. Patient, IV and staff notes share the room; every other column is as wide as what it holds, so no space is scattered between them. */
-main:has(#rx-table){max-width:1840px}
-td.iv .name{display:block}td.iv .sub{display:block;margin-top:2px;line-height:1.4}
+main:has(#rx-table),main:has(#gaps-table){max-width:1840px}
+#gaps-table{font-size:15px}#gaps-table th,#gaps-table td{padding:12px 14px;vertical-align:top}#gaps-table th{font-size:12px;white-space:nowrap}
+#gaps-table td.patient{min-width:160px;font-weight:600}#gaps-table td.visits{min-width:260px;line-height:1.6}#gaps-table td.visits a{white-space:nowrap}#gaps-table td.visits a.today{font-weight:700}
+#gaps-table td.iv .sub{display:block;margin-top:4px}#gaps-table td.iv .unread{color:var(--bad)}#gaps-table td.ask-cell{white-space:nowrap}#gaps-table tr[hidden]{display:none}
+.bar .spans{font-size:14px;color:var(--muted)}.bar .spans a{margin-left:6px;padding:3px 9px;border:1px solid var(--line);border-radius:999px;text-decoration:none;color:inherit}.bar .spans a.on{background:var(--head);border-color:var(--line-gold);color:var(--ink);font-weight:600}
+td.iv .name{display:block}td.iv .sub{display:block;margin-top:2px;line-height:1.4}td.iv .sub .unread{color:var(--bad)}
 @media (min-width:861px){
 #rx-table{font-size:15px}#rx-table th,#rx-table td{padding:12px 14px}
 #rx-table th{font-size:12px;white-space:nowrap;vertical-align:bottom;padding-top:14px;padding-bottom:12px}
@@ -218,13 +222,40 @@ table.log th.g-push{background:var(--push)}table.log th.g-glut{background:var(--
 table.log .start{border-left:2px solid var(--brand)}
 table.log tr.sec th{text-align:left;font-family:var(--heading);font-size:16px;letter-spacing:0;text-transform:none;padding:7px 12px}
 table.log td.n{color:var(--muted);text-align:right}
-table.log td.patient{white-space:nowrap;position:sticky;left:0;background:var(--card);z-index:1}
+table.log td.patient{white-space:nowrap;position:sticky;left:0;background:var(--card);z-index:1;font-weight:600}
 table.log td.valid{min-width:170px;max-width:210px}table.log td.valid .reason{font-size:12.5px;line-height:1.3;margin-top:2px}table.log td.valid .small{font-size:12px;line-height:1.3}
 table.log td.f-visitType select{min-width:125px}
 table.log tr.is-red td{background:var(--badbg)}
-table.log td input,table.log td textarea,table.log td select{width:100%;min-width:64px;border-color:transparent;background:transparent;padding:8px 6px;border-radius:4px;resize:none;display:block;field-sizing:content}
+table.log td input,table.log td textarea,table.log td select{width:100%;min-width:64px;border-color:#d5cdbb;background:var(--field);padding:7px 6px;border-radius:5px;resize:none;display:block;field-sizing:content}
 table.log td input:hover,table.log td textarea:hover,table.log td select:hover{border-color:var(--edge)}
-table.log td input:focus,table.log td textarea:focus,table.log td select:focus{border-color:var(--brand);background:var(--field)}
+table.log td input:focus,table.log td textarea:focus,table.log td select:focus{border-color:var(--brand);background:var(--field);outline:2px solid rgba(128,96,28,.25);outline-offset:0}
+/* What is filled in stands out from what is still empty. */
+table.log td :is(input,textarea,select):not([data-saved=""]){border-color:#b9ab86;font-weight:500}
+table.log .other{display:block}table.log .other input{border-color:var(--brand);background:var(--field)}table.log .other button{display:block;margin:3px 0 0;font-size:12px}
+table.log select[hidden]{display:none}table.log td>select,table.log td>input,table.log .other input{min-height:38px}table.log td>textarea{min-height:38px}
+table.log tr.sec th span{position:sticky;left:12px;display:inline-block}
+table.log tr.open>td{border-top:2px solid var(--brand)}table.log tr.open>td.patient{background:var(--card2)}
+table.log tr.more>td{border-bottom:2px solid var(--brand)}
+table.log .panel .panel-head{flex:1 0 100%;display:flex;gap:12px;align-items:baseline;background:none;border:0;border-radius:0;overflow:visible;font-size:14px}
+table.log .panel-head strong{font-size:16px}table.log .panel-head button{margin-left:auto}
+@media screen and (min-width:861px){
+ /* The sheet is wide and long: its headings and the patient's name stay in sight, like frozen panes. */
+ .logwrap{max-height:calc(100vh - 205px);min-height:320px;overflow:auto;overscroll-behavior:contain}
+ table.log{border-collapse:separate;border-spacing:0}
+ table.log th,table.log td{border-width:0 1px 1px 0}
+ table.log .start{border-left-width:2px}
+ table.log thead th{position:sticky;z-index:3;white-space:nowrap}
+ table.log thead tr:first-child th{top:0;height:30px;padding-top:0;padding-bottom:0}
+ table.log thead tr:nth-child(2) th{top:30px;box-shadow:0 2px 0 var(--line-gold)}
+ table.log thead tr:nth-child(2) th:nth-child(2){left:0;z-index:4}
+ /* Above the frozen "Patient name" heading, the first row of headings passes underneath: it is covered there. */
+ table.log thead tr:nth-child(2) th:nth-child(2)::before{content:"";position:absolute;left:0;right:-1px;bottom:100%;height:31px;background:var(--head);border-right:1px solid var(--line)}
+ table.log td.patient{z-index:2;box-shadow:1px 0 0 var(--line-gold),10px 0 10px -10px rgba(40,30,10,.35)}
+ /* So does the end of the row, where its note is sent to eCW. */
+ table.log td.f-ecw,table.log thead th.g-ecw{position:sticky;right:0}
+ table.log td.f-ecw{z-index:2;background:var(--card);box-shadow:-1px 0 0 var(--line-gold),-10px 0 10px -10px rgba(40,30,10,.35)}
+ table.log thead th.g-ecw{z-index:4}
+}
 table.log td.f-vitals input{min-width:90px}table.log td.f-ivLocation select{min-width:115px}table.log td.f-ivInitials select,table.log td.f-pullInitials select{min-width:140px}
 table.log ::placeholder{color:#b9b3a4}
 table.log td.f-pushNotes textarea{min-width:160px}table.log td.f-notes textarea{min-width:220px}
@@ -242,10 +273,15 @@ table.log .panel h4,table.log .panel summary{margin:0;padding:6px 12px;font-size
 table.log .panel .g-vit>:first-child{background:var(--vit)}table.log .panel .g-iv>:first-child{background:var(--iv)}table.log .panel .g-push>:first-child{background:var(--push)}
 table.log .panel .g-nad>:first-child{background:var(--nad)}table.log .panel .g-glut>:first-child{background:var(--glut)}table.log .panel .g-pull>:first-child{background:var(--pull)}
 table.log .flds{display:flex;flex-wrap:wrap;gap:10px 12px;padding:10px 12px 12px}
-table.log .fld{width:150px}table.log .fld>span{display:block;font-size:12.5px;color:var(--muted);margin-bottom:2px}
+table.log .fld{width:150px;display:flex;flex-direction:column;justify-content:flex-end}table.log .fld>span{display:block;font-size:12.5px;color:var(--muted);margin-bottom:2px}
+table.log .part .fld{width:168px}
 table.log .panel .fld :is(input,select){border-color:var(--edge);background:var(--field);height:36px;padding:5px 8px;field-sizing:fixed}
 table.log .fld .now{top:auto;bottom:6px;transform:none}
-table.log .ecw .flds{display:block;max-width:420px}table.log .ecw-state{font-size:13.5px;line-height:1.4;margin-bottom:8px}table.log .ecw-sent{color:var(--ok);font-weight:600}
+table.log .parts{display:flex;flex-wrap:wrap}table.log .part+.part{border-left:1px solid var(--line)}
+table.log .part h5{margin:0;padding:9px 12px 0;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:var(--brand)}table.log .part .flds{padding-top:6px}
+table.log td.f-ecw{min-width:168px;max-width:260px;white-space:normal;vertical-align:middle;padding:8px 10px}table.log thead th.g-ecw{background:var(--pull);color:#1c1a15}
+table.log .ecw-state{font-size:13px;line-height:1.35;margin-bottom:6px}table.log .ecw-sent{color:var(--ok);font-weight:600}
+table.log td.f-ecw .send{display:block;width:100%;padding:9px 12px;font-size:14px;font-weight:600;white-space:nowrap}
 table.log .ecw-problems{margin:8px 0 0;padding-left:18px;font-size:13.5px;line-height:1.45}table.log .ecw [hidden]{display:none}
 table.log .unsaved{border-color:var(--bad)!important;background:var(--badbg)!important}
 #log-status.bad{color:var(--bad);font-weight:600}
@@ -267,7 +303,8 @@ table.log .unsaved{border-color:var(--bad)!important;background:var(--badbg)!imp
  table.log .panel{position:static;width:auto;padding:10px;gap:10px}table.log .panel>*{flex:1 1 100%}
  table.log .flds{display:grid;grid-template-columns:1fr 1fr;gap:10px}table.log .fld{width:auto;min-width:0!important}table.log .panel .fld :is(input,select){height:44px}
  table.log td.patient{grid-column:1/-1;position:static;font-size:17px;white-space:normal}
- table.log td.f-vitals,table.log td.f-pushNotes,table.log td.f-notes,table.log td.valid{grid-column:1/-1}
+ table.log td.f-vitals,table.log td.f-pushNotes,table.log td.f-notes,table.log td.valid,table.log td.f-ecw{grid-column:1/-1}
+ table.log td.f-ecw{max-width:none;padding:0}table.log td.f-ecw:empty{display:none}
  table.log td[data-label]::before{content:attr(data-label);display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
  table.log td input,table.log td textarea,table.log td select{border-color:var(--edge);background:var(--field);min-width:0!important;min-height:44px;padding:10px}
  table.log .now{top:auto;bottom:5px;transform:none;padding:6px 12px}
@@ -370,7 +407,7 @@ document.addEventListener('submit', function (e) {
   var body = table.tBodies[0], original = Array.prototype.slice.call(body.rows), heads = table.querySelectorAll('button.sort');
   original.forEach(function (tr) { tr.sortValues = JSON.parse(tr.getAttribute('data-sort')); tr.note = tr.querySelector('[data-remark]'); });
   var state = { sort: '', status: '', past: '', asked: '', recent: '', pat: '', exp: '', from: '', to: '' };
-  var PAST = ['renewed', 'unused', 'archived']; // history: nothing is due on these
+  var PAST = (table.getAttribute('data-past') || '').split(' '); // history: nothing is due on these. The list of them is the site's own (PAST_STATUSES).
   // Going to Edit and back keeps the view. Only these choices are kept, never the search text.
   try { Object.assign(state, JSON.parse(sessionStorage.getItem('rx-view') || '{}')); } catch (e) {}
   function apply() {
@@ -494,6 +531,33 @@ document.addEventListener('submit', function (e) {
     }, function (e) { b.disabled = false; say('NOT recorded: ' + e.message, true); });
   });
 })();
+// Visits without a valid Rx: the filter, and "Request renewal" in the row (the same record as on the list).
+(function () {
+  var table = document.getElementById('gaps-table');
+  if (!table) return;
+  var filter = document.getElementById('gaps-filter'), status = document.getElementById('gaps-status'), count = document.getElementById('gaps-count');
+  var all = count.textContent;
+  filter.addEventListener('input', function () {
+    var q = filter.value.trim().toLowerCase(), n = 0, rows = table.querySelectorAll('tbody tr');
+    rows.forEach(function (tr) { tr.hidden = !!q && tr.getAttribute('data-search').indexOf(q) < 0; if (!tr.hidden) n++; });
+    count.textContent = q ? n + ' of ' + rows.length + ' rows' : all;
+  });
+  table.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-renewal]');
+    if (!b) return;
+    var tr = b.closest('tr'), cell = b.closest('td');
+    b.disabled = true;
+    fetch('/rx/quick/renewal', { method: 'POST', body: new URLSearchParams({ id: tr.getAttribute('data-id'), on: b.getAttribute('data-renewal') }) }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (d) {
+        if (!r.ok || r.redirected || !d.html) throw new Error(r.status === 401 || r.redirected ? 'you were signed out. Sign in again in another tab, then come back here.' : (d.error || 'please try again.'));
+        cell.innerHTML = d.html;
+        status.textContent = d.asked ? 'Renewal request recorded' : 'Renewal request taken back'; status.className = 'small muted no-print';
+        var next = cell.querySelector('button');
+        if (next) next.focus();
+      });
+    }, function () { throw new Error('no connection.'); }).catch(function (e) { b.disabled = false; status.textContent = 'NOT recorded: ' + e.message; status.className = 'small bad no-print'; });
+  });
+})();
 document.addEventListener('change', function (e) {
   if (!e.target.hasAttribute('data-autosubmit')) return;
   if (days && e.target.closest('[data-days]')) return days.pick(e.target.value);
@@ -523,12 +587,15 @@ function startLog() {
   function light(row, l) {
     if (!l) return;
     row.querySelector('td.valid').innerHTML = l.html;
+    var open = row.classList.contains('open'); // its "Note details" are showing
     row.className = l.level ? 'is-' + l.level : '';
+    row.classList.toggle('open', open);
   }
   function rowOf(box) { var tr = box.closest('tr'); return tr.getAttribute('data-row') || tr.getAttribute('data-of'); }
   // The extra boxes for the note, under each row: opened with its button, which says how many are filled in.
   function openMore(tr, open) {
     tr.hidden = !open;
+    tr.previousElementSibling.classList.toggle('open', open);
     tr.previousElementSibling.querySelector('[data-more]').setAttribute('aria-expanded', String(open));
   }
   function reveal(box) {
@@ -570,17 +637,48 @@ function startLog() {
         report();
       });
   }
+  // "Other…" in a list: a box to type in takes the list's place, in the same cell. Enter or leaving it keeps what was
+  // typed (it joins the list); Escape, "Back to list" or nothing typed puts the list back as it was.
+  function other(box) {
+    // What the list said before "Other…" was chosen: what it goes back to. (Not always what is saved: a save may be on its way.)
+    var saved = typeof box.was === 'string' ? box.was : box.getAttribute('data-saved'), done = false;
+    var wrap = document.createElement('span'), input = document.createElement('input'), back = document.createElement('button');
+    wrap.className = 'other';
+    input.type = 'text'; input.maxLength = 60; input.placeholder = 'Type it, then Enter'; input.autocomplete = 'off';
+    input.setAttribute('aria-label', box.getAttribute('aria-label') + ': type another value');
+    back.type = 'button'; back.className = 'link small'; back.textContent = 'Back to list';
+    wrap.appendChild(input); wrap.appendChild(back);
+    set(box, saved); // nothing is changed until something is typed
+    box.hidden = true; box.parentNode.insertBefore(wrap, box.nextSibling);
+    input.focus();
+    function finish(keep) {
+      if (done) return;
+      done = true;
+      var typed = keep ? input.value.trim() : '';
+      wrap.remove(); box.hidden = false;
+      if (typed) { set(box, typed); box.was = typed; save(box); }
+      if (document.activeElement === document.body) box.focus();
+    }
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+      else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+    });
+    input.addEventListener('blur', function () { finish(true); });
+    back.addEventListener('mousedown', function (e) { e.preventDefault(); finish(false); });
+    back.addEventListener('click', function () { finish(false); });
+  }
   table.addEventListener('input', function (e) {
     var box = e.target.closest('[data-log]');
     if (!box) return;
-    if (box.value === '__other') {
-      var typed = (window.prompt(box.getAttribute('aria-label')) || '').trim();
-      set(box, typed || box.getAttribute('data-saved'));
-    }
-    if (box.tagName === 'SELECT') return save(box);
+    if (box.value === '__other') return other(box);
+    if (box.tagName === 'SELECT') { box.was = box.value; return save(box); }
     clearTimeout(timers.get(box));
     timers.set(box, setTimeout(function () { save(box); }, 900));
     say('Saving…');
+  });
+  table.addEventListener('focusin', function (e) {
+    var list = e.target.closest('select[data-log]');
+    if (list && list.value !== '__other') list.was = list.value;
   });
   table.addEventListener('focusout', function (e) {
     var box = e.target.closest('[data-log]');
@@ -607,12 +705,12 @@ function startLog() {
     (problems || []).forEach(function (p) { var li = document.createElement('li'); li.textContent = p; list.appendChild(li); });
   }
   function send(button) {
-    var tr = button.closest('tr.more'), state = tr.querySelector('.ecw-state');
+    var tr = button.closest('tr[data-row]'), state = tr.querySelector('.ecw-state');
     if (pending().length || busy) { state.innerHTML = '<span class="reason red">Wait until everything is saved, then send again.</span>'; return; }
     if (!window.confirm('Send this note to eCW? It is written into the chart. You then review it in eCW and lock it.')) return;
     button.disabled = true; tr.sending = true;
     state.innerHTML = '<span class="muted">Checking…</span>';
-    fetch('/log/send', { method: 'POST', body: new URLSearchParams({ id: tr.getAttribute('data-of') }) })
+    fetch('/log/send', { method: 'POST', body: new URLSearchParams({ id: tr.getAttribute('data-row') }) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, d: d, signedOut: r.status === 401 }; }); }, function () { return { d: { error: 'No connection. Nothing was sent.' } }; })
       .then(function (r) {
         button.disabled = false; tr.sending = false;
@@ -625,6 +723,8 @@ function startLog() {
     if (s) return send(s);
     var m = e.target.closest('[data-more]');
     if (m) { var under = m.closest('tr').nextElementSibling; return openMore(under, under.hidden); }
+    var c = e.target.closest('[data-close]');
+    if (c) { var mine = c.closest('tr.more'); openMore(mine, false); return mine.previousElementSibling.querySelector('[data-more]').focus(); }
     var b = e.target.closest('[data-now]');
     if (!b) return;
     var box = b.parentNode.querySelector('[data-log]');
@@ -640,8 +740,8 @@ function startLog() {
         var row = d.rows[tr.getAttribute('data-row')], iv = tr.querySelector('[data-log=visitType]');
         if (row && !iv.saving && iv.value === row.visitType) light(tr, row.light);
         // What is missing stays on screen until the nurse sends again.
-        var more = tr.nextElementSibling, missing = more && more.querySelector('.ecw-problems');
-        if (row && row.note && missing && missing.hidden && !more.sending) note(more, row.note);
+        var missing = tr.querySelector('.ecw-problems');
+        if (row && row.note && missing && missing.hidden && !tr.sending) note(tr, row.note);
       });
       boxes().forEach(function (box) {
         var row = d.rows[rowOf(box)];

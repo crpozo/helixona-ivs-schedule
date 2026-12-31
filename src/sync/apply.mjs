@@ -21,7 +21,10 @@ export async function applySync(store, { prescriptions = [], appointments = [], 
     if (!p.ecwId || errors.length) { result.skipped++; continue; }
     const id = `ecw-${p.ecwId}`;
     const prev = existingRx.find((r) => r.id === id);
-    await store.put('rx', { ...rx, remarks: prev?.remarks ?? '', renewalRequest: prev?.renewalRequest, archived: prev?.archived, prn: prev?.prn, confirmed: prev?.confirmed, id, ecwId: String(p.ecwId), source: 'ecw', usedUnknown: Boolean(p.usedUnknown), usedAsOf: isIsoDate(p.usedAsOf) ? p.usedAsOf : '', visitCount: Number(p.visitCount) || 0, usedSince: Number(p.usedSince) || 0, nameFrom: p.nameFrom ?? '', asNeeded: Boolean(p.asNeeded), endFrom: p.endFrom ?? '', requested: Boolean(p.requested), requestedOn: isIsoDate(p.requestedOn) ? p.requestedOn : '', yearGuessed: Boolean(p.yearGuessed), startGuessed: Boolean(p.startGuessed), undated: Boolean(p.undated), alertText: String(p.alertText ?? '').slice(0, 300), diagnoses: p.diagnoses?.length ? p.diagnoses.slice(0, 20) : prev?.diagnoses ?? [], notes: p.notes?.length ? p.notes : prev?.notes ?? [] });
+    await store.put('rx', { ...rx, remarks: prev?.remarks ?? '', renewalRequest: prev?.renewalRequest, archived: prev?.archived, prn: prev?.prn, confirmed: prev?.confirmed, id, ecwId: String(p.ecwId), source: 'ecw', usedUnknown: Boolean(p.usedUnknown), usedAsOf: isIsoDate(p.usedAsOf) ? p.usedAsOf : '', visitCount: Number(p.visitCount) || 0, usedSince: Number(p.usedSince) || 0, nameFrom: p.nameFrom ?? '', asNeeded: Boolean(p.asNeeded), endFrom: p.endFrom ?? '', requested: Boolean(p.requested), requestedOn: isIsoDate(p.requestedOn) ? p.requestedOn : '', yearGuessed: Boolean(p.yearGuessed), startGuessed: Boolean(p.startGuessed), undated: Boolean(p.undated), alertText: String(p.alertText ?? '').slice(0, 300),
+      // The provider's latest note that still lists this IV, and the encounters eCW would not open that may hold its order.
+      listedOn: isIsoDate(p.listedOn) ? p.listedOn : '', unread: (Array.isArray(p.unread) ? p.unread : []).filter((u) => isIsoDate(u?.date)).slice(0, 10).map((u) => ({ date: u.date, type: String(u.type ?? '').slice(0, 20) })),
+      diagnoses: p.diagnoses?.length ? p.diagnoses.slice(0, 20) : prev?.diagnoses ?? [], notes: p.notes?.length ? p.notes : prev?.notes ?? [] });
     seenRx.add(id);
     result.rxUpserted++;
   }

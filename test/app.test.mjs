@@ -359,6 +359,17 @@ test('treatment log: the rest of the eCW note is kept under each row and checked
   assert.equal(new Set(keys(first)).size, keys(first).length); // no box twice in a row
   assert.deepEqual(keys(first), keys(second));
   assert.match(first, /<tr class="more no-print" id="more-n1" data-of="n1" hidden>/); // folded until asked for
+  // The folded part says whose it is and closes from its own corner; a list's "Other…" is typed in the cell, with no window on top.
+  assert.match(first, /<div class="panel-head"><strong>[^<]+<\/strong><span class="muted">Note details: [^<]+<\/span><button type="button" class="link small" data-close>Close<\/button><\/div>/);
+  assert.doesNotMatch((await req('GET', '/app.js')).body, /window\.prompt/);
+  // Add-ons are grouped as the nurses name them: what is pushed, then what is piggybacked. Oxygen has its own place.
+  const addOns = /<section class="g-nad"><h4>Add-Ons<\/h4><div class="parts">([^]*?)<\/section>/.exec(first)[1];
+  const part = (name) => [...new RegExp(`<h5>${name}</h5><div class="flds">([^]*?)</div></div>(?:<div class="part">|</div>$)`).exec(addOns)[1].matchAll(/<div class="fld"><span>([^<]+)<\/span>/g)].map((m) => m[1]);
+  assert.deepEqual([part('Pushes'), part('Piggy Backs')], [['Zofran 4 mg', 'Zofran 4 mg (second dose)', 'Toradol 30 mg'], ['Rocephin dose', 'Rocephin time', 'Benadryl 25 mg']]);
+  assert.ok(addOns.indexOf('<h5>Pushes</h5>') < addOns.indexOf('<h5>Piggy Backs</h5>'));
+  assert.match(first, /aria-label="Add-Ons, Piggy Backs: Benadryl 25 mg, [^"]+"/);
+  assert.match(first, /<section class="g-vit"><h4>Oxygen<\/h4><div class="flds"><div class="fld"><span>Started<\/span>[^]*?<span>Stopped<\/span>/);
+  assert.doesNotMatch(first, /Extra medicines/);
   assert.match(second, /<details class="g-glut" open>/); // a mast cell IV shows its medicines
 });
 
@@ -384,9 +395,16 @@ test('treatment log: "Send to eCW" checks the row, starts the robot once and sho
   // Only eCW's test patients can be sent for now: no button for anyone else, and the site refuses.
   const rowsOf = async () => Object.fromEntries((await req('GET', `/log?date=${date}`)).body.split('data-row="').slice(1).map((h) => [h.slice(0, h.indexOf('"')), h]));
   const { s1: sam, s2: rita } = await rowsOf();
-  assert.match(sam, /<button type="button" class="primary" data-send>Send to eCW<\/button>/);
+  // The button is at the end of the row itself, in sight: nothing has to be unfolded to find it.
+  assert.match(sam, /<td class="f-ecw ecw no-print" data-label="eCW note" data-ecw><div class="ecw-state" role="status">.*<\/div>\n<button type="button" class="primary send" data-send aria-label="Send to eCW: the note of Test, Sam">Send to eCW<\/button><ul class="ecw-problems reason red" hidden><\/ul><\/td><\/tr><tr class="more/);
+  assert.doesNotMatch(sam.slice(sam.indexOf('<tr class="more')), /data-send|data-ecw/);
   new Function((await req('GET', '/app.js')).body); // the page's script must at least parse, or no box saves
   assert.doesNotMatch(rita, /data-send/);
+  assert.match(rita, /<td class="f-ecw no-print"><\/td><\/tr>/); // her row keeps the column, empty
+  // A day on which no note can be sent has no such column at all.
+  await store.put('appt', { id: 'r9', date: '2031-07-09', column: 1, time: '08:00', patientName: 'Real, Rita', ivName: 'Mito Boost', status: 'scheduled' });
+  assert.doesNotMatch((await req('GET', '/log?date=2031-07-09')).body, /f-ecw|g-ecw/);
+  assert.match((await req('GET', `/log?date=${date}`)).body, /<th class="start g-ecw no-print">eCW<\/th><\/tr>[^]*<th class="start g-ecw no-print">Note<\/th><\/tr><\/thead>/);
   assert.equal((await send('s2')).status, 403);
   assert.equal((await send('nobody')).status, 404);
   // What is missing is said at once, and the robot is not started.
@@ -702,7 +720,7 @@ test('a run may be asked for a day as far back as a full read of a patient reach
 });
 
 test('prescriptions: PRN ones do not expire, ones no longer in use are "Not active", and past ones are told apart for the list to leave out', async () => {
-  const { addDays } = await import('../src/shared/logic.mjs');
+  const { addDays, fmtDate } = await import('../src/shared/logic.mjs');
   const store = await getStore();
   const day = (n) => addDays(today, n);
   const rx = (id, ivName, more) => store.put('rx', { id, patientName: 'Nell Needed', ivName, prescribedDate: day(-300), expDate: day(-160), quantity: 20, used: 3, prescriber: 'Sam Sample, MD', remarks: '', source: 'manual', ...more });
@@ -716,7 +734,7 @@ test('prescriptions: PRN ones do not expire, ones no longer in use are "Not acti
   const status = (r) => /data-status="([a-z]+)"/.exec(r)[1];
   assert.deepEqual([status(all['n-prn']), status(all['n-old']), status(all['n-used']), status(all['n-recent'])], ['prn', 'unused', 'expired', 'expired']);
   assert.match(all['n-prn'], /<span class="tag prn" title="Given as needed: it has no end date to renew\.">PRN<\/span>/);
-  assert.match(all['n-old'], /<span class="tag unused" title="It ended more than 60 days ago and no IV was given under it in the last 60 days: nothing to renew\.">Not active<\/span>/);
+  assert.match(all['n-old'], /<span class="tag unused" title="It ended more than 60 days ago, no IV was given under it in the last 60 days, and the provider's recent notes do not list it: nothing to renew\.">Not active<\/span>/);
   assert.match(all['n-old'], /<span class="name">Core Restore<\/span>/);   // the IV's name as the clinic writes it, whatever short form was used
   assert.doesNotMatch(all['n-old'], /data-renewal="1"/);                    // nothing to ask for
   assert.doesNotMatch(all['n-prn'], /data-renewal="1"/);
@@ -724,6 +742,20 @@ test('prescriptions: PRN ones do not expire, ones no longer in use are "Not acti
   const page = (await req('GET', '/')).body;
   assert.match(page, /<label class="check"[^>]*><input type="checkbox" id="f-past"> Show past ones<\/label>/);
   assert.match(page, /<option value="">All current<\/option>/);
+  // One that ended long ago with no visit since, but that the provider's recent note still lists ("Therapies prescribed"):
+  // a renewal is what is missing, so it stays on the list as Expired, says why, and can be asked for. An old note does not count.
+  await rx('n-listed', 'EBOO Boost', { source: 'ecw', listedOn: day(-44) });
+  await rx('n-listed-long-ago', 'Cell Boost', { source: 'ecw', listedOn: day(-120) });
+  // One whose order may be in an encounter that eCW does not open (assigned to someone who has left) says which, and the filter finds it.
+  await rx('n-blocked', 'Detox Prime', { source: 'ecw', expDate: day(40), notes: [{ key: 'notes/x/1.pdf', date: day(-9) }], unread: [{ date: '2026-09-03', type: 'TEL' }] });
+  all = await rows();
+  assert.deepEqual([status(all['n-listed']), status(all['n-listed-long-ago']), status(all['n-blocked'])], ['expired', 'unused', 'active']);
+  assert.match(all['n-listed'], new RegExp(`still listed in the provider's note of ${fmtDate(day(-44)).replaceAll('/', '\\/')}</span>`));
+  assert.match(all['n-listed'], /data-renewal="1"/);
+  assert.doesNotMatch(all['n-listed-long-ago'], /still listed/);
+  assert.match(all['n-blocked'], /<span class="unread" title="eCW answers &quot;… is inactive\. Please assign to another user&quot; and does not show what is in this encounter\. Once someone reassigns it in eCW, the next reading picks it up\.">eCW does not open the TEL of 9\/3\/2026: reassign it in eCW<\/span>/);
+  assert.match(all['n-blocked'], /^nell needed detox prime sam sample, md active not opened by ecw reassign inactive"/);
+  assert.doesNotMatch(all['n-listed'], /class="unread"|reassign/);
   // A PRN visit is in order, without a count.
   await store.put('appt', { id: 'nm', date: today, time: '10:00', column: 1, patientName: 'Nell Needed', ivName: 'Migraine', notes: '', status: 'scheduled', source: 'manual' });
   assert.match((await req('GET', `/day?date=${today}`)).body.split('<div class="appt').find((c) => c.includes('Nell Needed') && c.includes('Migraine')), /is-green[^]*Migraine · PRN/);
@@ -743,4 +775,54 @@ test('prescriptions: PRN ones do not expire, ones no longer in use are "Not acti
   await sync.patch('rx', 'ecw-p1', { prn: { at: 'x', by: 'y' } });
   await applySync(sync, { prescriptions: [{ ...p, used: 4 }], appointments: [] });
   assert.deepEqual((await sync.get('rx', 'ecw-p1')).prn, { at: 'x', by: 'y' });
+  // What the robot says beyond the order is saved as it read it this time: it is not staff's, so a reading without it clears it.
+  await applySync(sync, { prescriptions: [{ ...p, listedOn: '2026-10-20', unread: [{ date: '2026-09-03', type: 'TEL', ivs: ['Mito Boost'] }, { date: 'soon', type: 'WEB' }] }], appointments: [] });
+  assert.deepEqual([(await sync.get('rx', 'ecw-p1')).listedOn, (await sync.get('rx', 'ecw-p1')).unread], ['2026-10-20', [{ date: '2026-09-03', type: 'TEL' }]]);
+  await applySync(sync, { prescriptions: [p], appointments: [] });
+  assert.deepEqual([(await sync.get('rx', 'ecw-p1')).listedOn, (await sync.get('rx', 'ecw-p1')).unread], ['', []]);
+});
+
+test('visits without a valid Rx: the IV visits no prescription covered, with what is on file and the renewal request in the row', async () => {
+  const { addDays, fmtDate } = await import('../src/shared/logic.mjs');
+  const store = await getStore();
+  const day = (n) => addDays(today, n);
+  const rx = (id, ivName, more) => store.put('rx', { id, patientName: 'Gail Gap', ivName, prescribedDate: day(-150), expDate: day(-12), quantity: 60, used: 20, prescriber: 'Sam Sample, MD', remarks: '', source: 'ecw', ...more });
+  const visit = (id, n, ivName, more) => store.put('appt', { id, date: day(n), time: '09:00', column: 2, patientName: 'Gail Gap', ivName, notes: '', status: 'given', source: 'ecw', rxRead: true, ...more });
+  await rx('g-mito', 'Mito Boost', { remarks: 'Renewal asked at the front desk', unread: [{ date: '2026-09-03', type: 'TEL' }] });
+  await rx('g-eboo', 'EBOO Boost', { expDate: day(-40) });
+  await rx('g-eboo-ask', 'EBOO Boost', { prescribedDate: day(-10), expDate: day(130), requested: true, requestedOn: day(-9) });
+  await visit('g1', -20, 'Mito Boost');                         // covered that day
+  await visit('g2', -8, 'Mito Boost');                          // after it ended
+  await visit('g3', 0, 'Mito Boost', { status: 'scheduled' });  // today, and still not covered
+  await visit('g4', -5, 'EBOO Boost');                          // ended, and its renewal is asked for in eCW
+  await visit('g5', -3, 'Cell Boost');                          // nothing on file for it
+  await visit('g6', -35, 'EBOO Boost');                         // after it ended too, and more than 30 days ago
+
+  const rows = async (days = '') => Object.fromEntries((await req('GET', `/gaps${days}`)).body.split('<tr data-search="').slice(1).filter((r) => r.startsWith('gail gap')).map((r) => [/<span class="name">([^<]+)</.exec(r)[1], r]));
+  let all = await rows();
+  assert.deepEqual(Object.keys(all), ['Mito Boost', 'Cellular Boost', 'Eboo Boost']); // the latest uncovered visit first, each IV by the name the clinic writes
+  // Each row: the dates, each a link to its day; from when a renewal is needed; what is on file and why it did not cover them.
+  assert.match(all['Mito Boost'], new RegExp(`<strong>2</strong> <span class="muted">visits:</span> <a href="/day\\?date=${day(-8)}" title="Marked as given in eCW: open that day">${fmtDate(day(-8))}</a>, <a href="/day\\?date=${today}" class="today" title="Today\\. Not closed out in eCW: open that day">${fmtDate(today)}</a>`));
+  assert.match(all['Mito Boost'], new RegExp(`<td data-label="Renewal needed from" class="num">${fmtDate(day(-8))}</td>\\n<td data-label="Prescription on file" class="iv"><span class="tag expired">Expired ${fmtDate(day(-12))}</span><span class="sub muted small">${fmtDate(day(-150))} – ${fmtDate(day(-12))} · Sam Sample, MD</span><span class="sub small unread"[^>]*>eCW does not open the TEL of 9/3/2026</span>`));
+  assert.match(all['Mito Boost'], /data-id="g-mito"[^]*<button type="button" class="ask no-print" data-renewal="1">Request renewal<\/button>[^]*Renewal asked at the front desk/);
+  assert.match(all['Cellular Boost'], /<span class="tag none">None found in eCW<\/span><\/td>\n<td data-label="Renewal request" class="ask-cell"><span class="muted small">No prescription to renew: a new one is needed<\/span>/);
+  assert.doesNotMatch(all['Cellular Boost'], /data-id=|data-renewal/);
+  // Asked for in eCW already: said in the row, so nobody asks twice.
+  assert.match(all['Eboo Boost'], new RegExp(`<strong>2</strong> <span class="muted">visits:</span>[^]*<td data-label="Renewal needed from" class="num">${fmtDate(day(-35))}</td>[^]*<strong>Requested in eCW ${fmtDate(day(-9))}</strong> <span class="muted">from ${fmtDate(day(-10))}, not signed yet</span>`));
+  assert.doesNotMatch(all['Eboo Boost'], /data-renewal/);
+  // Fewer days back: only the visits of those days.
+  assert.match((await rows('?days=30'))['Eboo Boost'], new RegExp(`<strong>1</strong> <span class="muted">visit:</span>[^]*<td data-label="Renewal needed from" class="num">${fmtDate(day(-5))}</td>`));
+  assert.equal(Object.keys(await rows('?days=14')).length, 3);
+  const page = (await req('GET', '/gaps')).body;
+  assert.match(page, /<a href="\/gaps" class="on">Visits without Rx<\/a>/);
+  assert.match(page, /<a href="\/gaps\?days=60" class="on" aria-current="true">60 days<\/a>/);
+
+  // "Request renewal" in the row is the same record as on the Prescriptions list, and it shows in both.
+  const r = await req('POST', '/rx/quick/renewal', { id: 'g-mito', on: '1' });
+  assert.equal(r.statusCode, 200);
+  assert.match((await rows())['Mito Boost'], /<strong>Requested \d+\/\d+\/\d{4}<\/strong>[^]*data-renewal="0"/);
+  assert.ok((await req('GET', '/')).body.split('<tr data-search="').find((x) => x.includes('data-id="g-mito"')).includes('data-asked'));
+  // Once a prescription that covers the dates is read from eCW, the visits leave the list.
+  await rx('g-mito-new', 'Mito Boost', { prescribedDate: day(-9), expDate: day(131) });
+  assert.equal((await rows())['Mito Boost'], undefined);
 });
