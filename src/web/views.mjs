@@ -71,7 +71,7 @@ export function layout({ title, active, user, lastSync, body, version = '' }) {
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="stylesheet" href="/app.css?v=31"></head>
+<link rel="stylesheet" href="/app.css?v=33"></head>
 <body>
 <svg class="sprite" aria-hidden="true"><symbol id="pdf-file" viewBox="0 0 24 28"><path d="M4.5 1.5h10l6 6v18a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1v-23a1 1 0 0 1 1-1z" fill="#fff" stroke="#8d8570"/><path d="M14.5 1.5v6h6" fill="none" stroke="#8d8570"/><rect x="0" y="13" width="19" height="10" rx="2" fill="#b3261e"/><text x="9.5" y="20.6" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="700" fill="#fff">PDF</text></symbol><symbol id="open-new" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 9.5v3a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1h3"/><path d="M9.5 2.5h4v4"/><path d="M13.5 2.5 7.5 8.5"/></symbol></svg>
 <div class="masthead"><header class="top">
@@ -84,7 +84,7 @@ ${lastSync && !lastSync.ok ? `<div class="note warn no-print">${syncLine(lastSyn
 ${body}
 <footer>${!lastSync || lastSync.ok ? syncLine(lastSync) : ''}</footer>
 </main>
-<script src="/app.js?v=25"></script>
+<script src="/app.js?v=27"></script>
 </body></html>`;
 }
 
@@ -558,6 +558,7 @@ export function noteSection(log) {
   return { canSend: s.canSend, busy: s.kind === 'busy', html: `<span class="${['failed', 'check'].includes(s.kind) ? 'reason red' : s.kind === 'sent' ? 'ecw-sent' : 'muted'}">${esc(s.text)}</span>` };
 }
 
+const SEND_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V5M7.5 9.5 12 5l4.5 4.5M5 19h14"/></svg>';
 /**
  * The end of a row: where its eCW note stands, and the button that sends it. It is in the row itself, in sight,
  * and not folded under it. Empty for a row whose note cannot be sent from here.
@@ -565,8 +566,8 @@ export function noteSection(log) {
 function sendCell(row, sendable) {
   if (!sendable) return `<td class="f-ecw no-print" data-phase="${LOG_STEPS.length}"></td>`;
   const note = noteSection(row.log);
-  return `<td class="f-ecw ecw no-print" data-label="eCW note" data-phase="${LOG_STEPS.length}" data-ecw><div class="ecw-state" role="status">${note.html}</div>
-<button type="button" class="primary send" data-send${note.canSend ? '' : ' hidden'} aria-label="${esc(`Send to eCW: the note of ${row.patientName}`)}">Send to eCW</button><ul class="ecw-problems reason red" hidden></ul></td>`;
+  return `<td class="f-ecw ecw no-print" data-label="eCW note" data-phase="${LOG_STEPS.length}" data-ecw><span class="ecw-badge" aria-hidden="true">eCW</span><div class="ecw-state" role="status">${note.html}</div>
+<button type="button" class="ecw-go send" data-send${note.canSend ? '' : ' hidden'} aria-label="${esc(`Send to eCW: the note of ${row.patientName}`)}">${SEND_ICON}Send to eCW</button><ul class="ecw-problems reason red" hidden></ul></td>`;
 }
 
 /** Mast cell IVs, by the names the schedule and the staff use for them: their own medicines show without being asked for. */

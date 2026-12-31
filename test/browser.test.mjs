@@ -352,15 +352,99 @@ test('treatment log: from the sheet, a name opens that patient alone, and a no-s
 
     // "No-show or cancelled", from the patient's details: the visit goes to its own place at the end, and can be put back.
     await page.click('tr[data-row="t"] [data-more]');
-    await Promise.all([page.waitForNavigation(), page.click('#more-t [data-noshow]')]);
+    // It asks first, in a box over the page (not a window of the browser's): "Cancel" leaves the visit where it is.
+    await page.click('#more-t [data-noshow]');
+    assert.match(await page.innerText('dialog.askbox'), /Are you sure\?[^]*Sample Today will be marked as a no-show or cancelled visit/);
+    await page.locator('dialog.askbox button', { hasText: 'Cancel' }).click();
+    await page.waitForSelector('dialog.askbox', { state: 'detached' });
+    assert.equal(await page.locator('tr[data-row="t"]').count(), 1);
+    await page.click('#more-t [data-noshow]');
+    await Promise.all([page.waitForNavigation(), page.locator('dialog.askbox button', { hasText: 'Yes, mark it' }).click()]);
     assert.equal(await page.locator('tr[data-row="t"]').count(), 0);
     assert.match(await page.innerText('tbody.away'), /No-show or cancelled[^]*Sample Today[^]*Put back/);
     assert.equal((await store.get('log', 't')).vitals, '118/72'); // what was typed is kept
+    // A visit set aside stays out of another patient's step screens.
+    await page.locator('tr[data-row="u"] [data-open]').click();
+    assert.deepEqual([await page.isVisible('tr[data-gone="t"]'), await page.locator('tr[data-row]:visible').count()], [false, 1]);
+    await page.keyboard.press('Escape');
     await Promise.all([page.waitForNavigation(), page.click('tr[data-gone="t"] [data-noshow]')]);
     assert.equal(await page.locator('tr[data-row="t"]').count(), 1);
     assert.equal(await page.locator('tbody.away').count(), 0);
     assert.equal(await page.inputValue('tr[data-row="t"] [data-log="vitals"]'), '118/72');
   }); } finally { await store.remove('appt', 'u'); }
+});
+
+test('treatment log: a time is typed loosely and written out, with AM or PM one press away', { skip: !chromium }, async () => {
+  await store.remove('log', 't');
+  await withPage(async (page) => {
+    await page.goto(`${base}/log`);
+    // How what is typed is read. Three or four digits are a time; AM or PM is the half nearest the visit's own time
+    // (given here in minutes) or, without one, the clinic's hours; an "a" or a "p" settles it.
+    assert.deepEqual(await page.evaluate(() => [['805', 480], ['230', 480], ['1', 480], ['7', 960], ['11', 810], ['12', null], ['6', null], ['7', null], ['1415', null], ['8:05 pm', null], ['8a', 960], ['8:5', null], ['2530', null], ['', null]].map(([t, n]) => readTime(t, n))),
+      ['08:05', '14:30', '13:00', '19:00', '11:00', '12:00', '18:00', '07:00', '14:15', '20:05', '08:00', null, null, '']);
+    const cell = page.locator('tr[data-row="t"] td.f-ivStart');
+    const typed = cell.locator('.clock-in');
+    const saved = async () => (await store.get('log', 't'))?.ivStart;
+    // The browser's own time box is out of sight; the one that is typed in says how, and "Now" stays while it is empty.
+    assert.deepEqual([await cell.locator('[data-log=ivStart]').isVisible(), await typed.getAttribute('placeholder')], [false, 'e.g. 805']);
+    await typed.click();
+    assert.equal(await cell.locator('[data-now]').isVisible(), true);
+    await page.keyboard.type('805');
+    await until('it saves by itself', async () => (await saved()) === '08:05');
+    await page.keyboard.press('Tab');
+    assert.deepEqual([await typed.inputValue(), await cell.locator('.half').innerText(), await cell.locator('[data-now]').isVisible()], ['8:05', 'AM', false]);
+    // One press switches AM and PM; the arrow keys move it a minute.
+    await cell.locator('.half').click();
+    await until('PM', async () => (await saved()) === '20:05');
+    await typed.focus();
+    await page.keyboard.press('ArrowUp');
+    await until('a minute later', async () => (await saved()) === '20:06');
+    assert.deepEqual([await typed.inputValue(), await cell.locator('.half').innerText()], ['8:06', 'PM']);
+    // What is not a time is not kept: the box goes back to what it held, and the page says so.
+    await typed.fill('99x');
+    await page.keyboard.press('Tab');
+    assert.deepEqual([await typed.inputValue(), await saved()], ['8:06', '20:06']);
+    assert.match(await page.innerText('#log-status'), /not a time/);
+    // Emptied, nothing is recorded, and "Now" is back.
+    await typed.fill('');
+    await page.keyboard.press('Tab');
+    await until('emptied', async () => (await saved()) === '');
+    assert.equal(await cell.locator('[data-now]').isVisible(), true);
+    // "Now" writes the time out the same way.
+    await cell.locator('[data-now]').click();
+    await until('now', async () => /^\d\d:\d\d$/.test(await saved() ?? ''));
+    assert.match(await typed.inputValue(), /^\d{1,2}:\d\d$/);
+    // The form that adds an appointment takes its time the same way.
+    await page.locator('details.card summary').click();
+    await page.locator('#time').fill('230');
+    await page.keyboard.press('Tab');
+    assert.deepEqual([await page.locator('form input[name=time]').inputValue(), await page.inputValue('#time')], ['14:30', '2:30']);
+  });
+  await store.remove('log', 't');
+});
+
+test('treatment log: at the review, sending to eCW is the one blue button, and leaving says that it does not send', { skip: !chromium }, async () => {
+  await store.put('appt', { id: 's', date: today, time: '10:00', column: 2, patientName: 'Test, Sam', ivName: 'Mito Boost', notes: '', status: 'scheduled', source: 'manual' });
+  try { await withPage(async (page) => {
+    await page.goto(`${base}/log`);
+    await page.locator('[data-visit="s"]').click();
+    await page.locator('.stepper .pill').nth(5).click();
+    const send = page.locator('tr.on [data-send]'), next = page.locator('.step-foot .next');
+    assert.match(await send.innerText(), /^send to ecw$/i);
+    assert.equal(await send.evaluate((b) => getComputedStyle(b).backgroundColor), 'rgb(26, 111, 184)'); // eCW's blue, like no other button
+    assert.match(await page.locator('tr.on .ecw-state').evaluate((x) => getComputedStyle(x, '::after').content), /writes this visit’s note into the patient’s chart in eCW/);
+    assert.match(await next.innerText(), /^close without sending$/i);
+    assert.equal(await next.evaluate((b) => b.classList.contains('primary')), false);
+    // It asks first, in the page; the answer that sends is blue too.
+    await send.click();
+    assert.match(await page.innerText('tr.on .ecw-ask'), /Send this note to eCW now\?/);
+    assert.equal(await page.locator('tr.on .ecw-ask button', { hasText: 'Yes, send it' }).evaluate((b) => b.classList.contains('ecw-go')), true);
+    await page.locator('tr.on .ecw-ask button', { hasText: 'Not yet' }).click();
+    assert.equal(await send.isVisible(), true);
+    // On the other steps, going on is the site's usual button.
+    await page.locator('.stepper .pill').nth(0).click();
+    assert.equal(await next.evaluate((b) => b.classList.contains('primary')), true);
+  }, { view: 'steps' }); } finally { await store.remove('appt', 's'); await store.remove('log', 's'); }
 });
 
 test('treatment log: step by step, a patient is opened from the list and each step shows only its own boxes', { skip: !chromium }, async () => {
@@ -375,7 +459,8 @@ test('treatment log: step by step, a patient is opened from the list and each st
     assert.equal(await page.isVisible('table.log'), false);
     const card = page.locator('[data-visit="t"]');
     assert.equal(await card.locator('.vstate').innerText(), 'Not started');
-    const seen = (key) => page.locator(`tr[data-row="t"] [data-log="${key}"], #more-t [data-log="${key}"]`).first().isVisible();
+    // Whether a box is on screen: its cell is (the box itself may be kept out of sight behind the one that is typed in).
+    const seen = (key) => page.locator(`tr[data-row="t"] [data-log="${key}"], #more-t [data-log="${key}"]`).first().locator('xpath=..').isVisible();
     const pill = (n) => page.locator('.stepper .pill').nth(n - 1);
     const next = () => page.locator('.step-foot .next').click();
     const box = (key) => page.locator(`tr[data-row="t"] [data-log="${key}"]`);
@@ -441,6 +526,8 @@ test('treatment log: step by step, a patient is opened from the list and each st
     assert.match(review, /4 boxes are still empty/);
     assert.match(review, /Blood pressure\s+118\/72[^]*Started by\s+Not filled in[^]*Pushes given\s+Methylcobalamin, Pyridoxine, Leucovorin, Thiamine[^]*Piggybacks given\s+Magnesium Sulfate, Levocarnitine · as in the recipe[^]*Pull time\s+Not filled in/);
     assert.match(review, /nothing is sent from here/); // not a chart the robot may write in
+    assert.match(await page.locator('.step-foot .next').innerText(), /^done · all patients ›$/i); // so leaving is the marked button
+    assert.equal(await page.locator('.step-foot .next').evaluate((b) => b.classList.contains('primary')), true);
     assert.equal(await inOneWindow(), true);
     await page.locator('.review section', { hasText: 'Final pull' }).locator('button', { hasText: 'Change' }).click();
     assert.equal(await page.innerText('.step-head h3'), 'Final pull');

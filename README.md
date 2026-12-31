@@ -53,6 +53,17 @@ steps on one line; then the step's card, from its title, with where saving stand
 “No-show or cancelled”, “Continue to …”). Blood pressure is typed in two boxes (systolic / diastolic) and kept
 as one value; units are written inside the boxes; the pushes, piggybacks and add-ons are buttons to press.
 
+**Times.** Every time on the site (the sheet, the steps, the form that adds an appointment) is typed loosely in a
+plain box: “805” is 8:05, “230” is 2:30, “1415” is 2:15 PM. It is written out with AM or PM beside it, and one
+press switches it; AM or PM is the half of the day nearest the visit's own time (or, with none, the clinic's hours),
+and an “a” or a “p” typed after the digits settles it. “Now” stays while the box is empty; the arrow keys, and “−” and
+“+” where there is room, move it a minute. The browser's own time box keeps the value (`HH:MM`) out of sight and is
+what prints (`readTime` and `easyTime` in `src/web/assets.mjs`).
+
+**The review's two buttons.** “Send to eCW” has eCW's blue, like no other button of the site, and says beside it
+what it does (it writes the visit's note into the chart). While a note is still to send, the button that leaves the
+patient is a plain one that reads “Close without sending”; otherwise it is “Done · all patients”.
+
 What is asked only when it applies (a change of hydration, a port flush, oxygen, mast cell medicines, an end time
 that differs) is under the step it belongs to, as “Additional details · Optional”. The steps can be taken in any order from the row of pills at the
 top, which tick themselves off; nothing blocks going on. A visit is picked up again at its first step that is not
@@ -102,7 +113,8 @@ What the boxes ask, as the clinic set it on 2026-12-30:
 **From the sheet**, the patient's name opens the same step screens for that patient; “All patients” or Escape
 goes back. Tab goes from box to box; the buttons at the top go through the day's patients.
 
-**No-show or cancelled.** From the foot of a patient's step screens (or the Note details of a row of the sheet), the
+**No-show or cancelled.** From the foot of a patient's step screens (or the Note details of a row of the sheet), after
+an “Are you sure?” asked in a box of the page's own, the
 visit goes to a place of its own at the end of the day's list, where it can be put back. What was typed is kept, and no prescription is missed for it under “Visits without
 Rx”. It is staff's word (`noShow` on the `log` record); the visit itself still comes from eCW.
 

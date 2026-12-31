@@ -554,7 +554,7 @@ test('treatment log: "Send to eCW" checks the row, starts the robot once and sho
   const rowsOf = async () => Object.fromEntries((await req('GET', `/log?date=${date}`)).body.split('data-row="').slice(1).map((h) => [h.slice(0, h.indexOf('"')), h]));
   const { s1: sam, s2: rita } = await rowsOf();
   // The button is at the end of the row itself, in sight: nothing has to be unfolded to find it.
-  assert.match(sam, /<td class="f-ecw ecw no-print" data-label="eCW note"[^>]* data-ecw><div class="ecw-state" role="status">.*<\/div>\n<button type="button" class="primary send" data-send aria-label="Send to eCW: the note of Test, Sam">Send to eCW<\/button><ul class="ecw-problems reason red" hidden><\/ul><\/td><\/tr><tr class="more/);
+  assert.match(sam, /<td class="f-ecw ecw no-print" data-label="eCW note"[^>]* data-ecw><span class="ecw-badge" aria-hidden="true">eCW<\/span><div class="ecw-state" role="status">.*<\/div>\n<button type="button" class="ecw-go send" data-send aria-label="Send to eCW: the note of Test, Sam"><svg [^]*?<\/svg>Send to eCW<\/button><ul class="ecw-problems reason red" hidden><\/ul><\/td><\/tr><tr class="more/);
   assert.doesNotMatch(sam.slice(sam.indexOf('<tr class="more')), /data-send|data-ecw/);
   new Function((await req('GET', '/app.js')).body); // the page's script must at least parse, or no box saves
   assert.doesNotMatch(rita, /data-send/);
@@ -629,7 +629,7 @@ test('treatment log: "Send to eCW" checks the row, starts the robot once and sho
   assert.equal((await send('s2')).status, 403);
   await store.put('meta', { id: 'ecwNote', realPatients: true });
   try {
-    assert.match((await rowsOf()).s2, /<button type="button" class="primary send" data-send aria-label="Send to eCW: the note of Real, Rita">/);
+    assert.match((await rowsOf()).s2, /<button type="button" class="ecw-go send" data-send aria-label="Send to eCW: the note of Real, Rita">/);
     setRobotForTests(async (payload) => { started.push(payload); });
     assert.equal((await send('s2')).status, 200);
     assert.deepEqual(await robot(write), { ok: true });

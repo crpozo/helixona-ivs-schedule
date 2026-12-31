@@ -82,6 +82,37 @@ button.link.danger:hover{color:var(--bad)}
 form.inline{display:inline}
 input,select,textarea{font:inherit;padding:7px 10px;border:1px solid var(--edge);border-radius:6px;background:var(--field);color:var(--ink);max-width:100%}
 input:focus,select:focus,textarea:focus{border-color:var(--brand);outline:none}
+/* A time. It is typed loosely ("805", "2:30") in a box of the page's own and written out there; beside it, AM or PM (a
+   press switches it), a minute less or more where there is room, and "Now" while it is empty. The browser's own time
+   box keeps the value, out of sight; on paper it is the one that shows. */
+@media screen{input.kept{display:none!important}}
+@media print{.clock{display:none!important}}
+.clock{position:relative;display:block}.clock .clock-in{width:100%}
+.clock-acts{position:absolute;right:5px;top:50%;transform:translateY(-50%);display:flex;gap:4px;align-items:center}
+.clock-acts button,table.log .clock-acts .now{position:static;transform:none;min-height:0;padding:1px 7px;font-size:12px;font-weight:600;line-height:1.5;letter-spacing:0;text-transform:none;border-radius:5px;background:var(--card2);color:var(--brand-hi)}
+.clock-acts button:hover{background:var(--gold-hi)}
+.clock-acts .min,.clock:not(.has) .clock-acts .half,.clock.has .clock-acts [data-now]{display:none}
+.clock.has .clock-in{padding-right:44px}.clock:not(.has) .clock-in{padding-right:50px}
+:is(td,.fld):has(>input.kept.unsaved) .clock-in{border-color:var(--bad)!important;background-color:var(--badbg)!important}
+.grid .clock .clock-acts{right:8px;gap:6px}.grid .clock .clock-acts button{padding:5px 10px;font-size:13px}
+.grid .clock.has .clock-acts .min{display:inline-block}.grid .clock.has .clock-in{padding-right:132px}
+table.log.one .clock .clock-in{height:44px;min-height:44px;padding:7px 12px;font-size:16px;font-weight:400;width:100%;min-width:0;border:1px solid var(--edge);border-radius:6px;background-color:var(--field);field-sizing:fixed;display:block}
+table.log.one .clock.has .clock-in{padding-right:138px}table.log.one .clock:not(.has) .clock-in{padding-right:72px}
+table.log.one .clock-acts{right:7px;gap:6px}
+table.log.one .clock-acts button,table.log.one .clock-acts .now{height:30px;padding:0 11px;font-size:14px;line-height:28px;background:var(--card)}
+table.log.one .clock.has .clock-acts .min{display:inline-block;width:30px;padding:0;font-size:18px;font-weight:400;text-align:center}
+/* Sending to eCW has eCW's own blue, wherever it is: no other button of the site looks like it. */
+:root{--ecw:#1a6fb8;--ecw-hi:#17324f;--ecw-bg:#eef6fc;--ecw-line:#9cc7e8}
+button.ecw-go{display:inline-flex;gap:8px;align-items:center;background:var(--ecw);border-color:var(--ecw);color:#fff;font-size:12.5px;font-weight:600;letter-spacing:var(--tracking);text-transform:uppercase;padding:9px 16px;white-space:nowrap}
+button.ecw-go:hover{background:var(--ecw-hi);border-color:var(--ecw-hi);color:#fff}button.ecw-go:disabled{opacity:.55}
+button.ecw-go svg{width:16px;height:16px;flex:none}
+.ecw-badge{display:none}
+/* A question asked over the page ("Are you sure?"). */
+dialog.askbox{border:1px solid var(--line-gold);border-radius:8px;padding:20px 22px 18px;width:440px;max-width:calc(100% - 32px);background:var(--card);color:var(--ink);box-shadow:0 20px 50px rgba(40,30,10,.3)}
+dialog.askbox::backdrop{background:rgba(29,27,23,.45)}
+dialog.askbox h3{font-family:var(--heading);font-weight:400;font-size:23px;color:var(--brand-hi);margin:0 0 8px}
+dialog.askbox p{margin:0 0 18px}
+dialog.askbox .acts{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
 /* Dropdowns, everywhere on the site: one arrow, set in from the edge, and room for it. */
 select{appearance:none;-webkit-appearance:none;padding-right:34px;background-image:url("/img/chevron.svg");background-repeat:no-repeat;background-position:right 12px center;background-size:12px 12px;text-overflow:ellipsis;cursor:pointer}
 /* A newer version of the site was published while this page was open. */
@@ -307,6 +338,7 @@ table.log tbody.away td{background:var(--card2);color:var(--muted)}table.log tbo
  .logwrap.one>*{flex:0 0 auto;min-width:0;max-width:100%}
  .logwrap.one>table.log.one{flex:1 1 auto;min-height:0;width:100%;display:flex;flex-direction:column;overflow-y:auto;overscroll-behavior:contain}
  .logwrap.one>table.log.one>tbody{display:contents}
+ .logwrap.one>table.log.one>tbody.away{display:none}
  .logwrap.one>table.log.one tr.on{flex:0 0 auto}
  .logwrap.one>table.log.one tr.on+tr.more{flex:0 0 auto;margin-top:auto}
  .logwrap.one>.review:not([hidden]){flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
@@ -381,8 +413,12 @@ table.log.one tr.on>td:is(.f-ivLocation,.f-addOns,.f-pushNotes){grid-column:1/-1
 table.log.one tr.on>td:is(.f-pullTime,.f-pullInitials){grid-column:span 3}
 table.log.one tr.on>td.f-notes{grid-column:span 6}
 table.log.one tr.on>td:is(.f-pushCount,.f-piggyCount){grid-column:1/span 2}table.log.one tr.on>td:is(.f-pushes,.f-piggybacks){grid-column:span 10}
-table.log.one tr.on>td.f-ecw{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:10px 14px;border:1px solid var(--line-gold);border-radius:8px;background:var(--card2)!important}table.log.one tr.on>td.f-ecw:empty{display:none}
-table.log.one tr.on>td.f-ecw .send{width:auto}table.log.one .ecw-state{font-size:16px;margin:0}table.log.one tr.on>td.f-ecw .ecw-problems{flex:1 0 100%;margin:0}
+table.log.one tr.on>td.f-ecw{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:12px 16px;border:1px solid var(--ecw-line);border-radius:8px;background:var(--ecw-bg)!important}table.log.one tr.on>td.f-ecw:empty{display:none}
+table.log.one tr.on>td.f-ecw .ecw-badge{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;background:var(--ecw);color:#fff;font-size:14px;font-weight:600;flex:none}
+table.log.one tr.on>td.f-ecw .ecw-state{flex:1 1 200px}table.log.one tr.on>td.f-ecw .ecw-state .muted{color:var(--ecw-hi);font-weight:600}
+/* While the note is still to send, what sending does is said beside the button. */
+table.log.one tr.on>td.f-ecw:has(>.send:not([hidden])) .ecw-state:has(>.muted)::after{content:"“Send to eCW” writes this visit’s note into the patient’s chart in eCW.";display:block;font-size:14px;color:var(--muted)}
+table.log.one tr.on>td.f-ecw .send{width:auto;padding:13px 22px;font-size:13.5px}table.log.one tr.on>td.f-ecw .send svg{width:18px;height:18px}table.log.one .ecw-state{font-size:16px;margin:0}table.log.one tr.on>td.f-ecw .ecw-problems{flex:1 0 100%;margin:0}
 /* Choices are on the screen, each one a box to press: no list to unfold. Where the IV went in has a drawing for each place. */
 table.log.one .multi>summary{display:none}
 table.log.one .choices,table.log.one .sites{position:static;box-shadow:none;min-width:0;display:flex;flex-wrap:wrap;gap:7px 8px;align-items:center;padding:0;border:0;background:none}
@@ -395,7 +431,7 @@ table.log.one td .choices input{width:18px;min-width:18px;height:18px}
 table.log.one .sites{gap:12px 28px;align-items:stretch;flex-wrap:nowrap}
 table.log.one .site-hint{margin:-2px 0 6px}
 table.log.one tr.on>td.f-ivLocation{padding-bottom:var(--gap);border-bottom:1px solid var(--line)}
-table.log.one .sites .figure{flex:1 1 600px;max-width:min(720px,(100vh - 716px) * 4.05);min-width:300px}table.log.one .sites .figure svg{display:block;width:100%;height:auto}
+table.log.one .sites .figure{flex:1 1 600px;max-width:min(720px,(100vh - 728px) * 4.05);min-width:300px}table.log.one .sites .figure svg{display:block;width:100%;height:auto}
 table.log.one .sites .more{flex:0 0 auto;width:330px;display:flex;flex-direction:column;justify-content:center;gap:12px;padding-left:28px;border-left:1px solid var(--line)}
 table.log.one .sites .site-now{padding-bottom:12px;border-bottom:1px solid var(--line)}
 table.log.one .sites .picked{display:flex;gap:9px;align-items:center;margin-top:3px;font-size:21px;line-height:1.3;color:var(--strong)}table.log.one .sites .picked strong{font-weight:600}
@@ -405,10 +441,9 @@ table.log.one .sites .narrow{display:none}
 .sites .body{fill:var(--idle);stroke:#b9b3a4;stroke-width:1.3}
 .sites .zone{cursor:pointer;outline:none}.sites .zone .hit{fill:transparent;stroke:none}
 .sites .zone .shape{fill:#faf8f2;stroke:var(--edge);stroke-width:1.2;stroke-linejoin:round}
-.sites .zone .fo{fill:none;stroke:var(--edge);stroke-width:7.4;stroke-linecap:round}.sites .zone .fi{fill:none;stroke:#faf8f2;stroke-width:5;stroke-linecap:round}
-.sites .zone:hover .shape{fill:var(--gold-hi)}.sites .zone:hover .fi{stroke:var(--gold-hi)}
+.sites .zone:hover .shape{fill:var(--gold-hi)}
 .sites .zone:focus-visible .shape{stroke:var(--brand);stroke-width:2.6}
-.sites .zone.on .shape{fill:var(--brand);stroke:var(--brand-hi)}.sites .zone.on .fi{stroke:var(--brand)}.sites .zone.on .fo{stroke:var(--brand-hi)}
+.sites .zone.on .shape{fill:var(--brand);stroke:var(--brand-hi)}
 .sites .ok{fill:none;stroke:#fff;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;visibility:hidden}.sites .zone.on .ok{visibility:visible}
 .sites .tk{stroke:#8d8570;stroke-width:1.2}
 .sites .zl{fill:var(--ink)}.sites .zone:hover .zl,.sites .zone.on .zl{font-weight:700;fill:var(--brand-hi)}
@@ -422,13 +457,14 @@ table.log.one .with .fld{flex-direction:row;align-items:center;gap:8px;width:aut
 table.log.one .with .fld .ask{margin:0}table.log.one .with .fld :is(input,select){width:170px}
 /* What is asked only when it applies: under the step's own boxes. */
 table.log.one tr.on+tr.more{display:block}table.log.one tr.on+tr.more>td{display:block;border:0;padding:0;background:none}
-table.log.one tr.more .panel{position:static;width:auto;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--gap) 20px;align-items:start;margin:var(--gap) 16px 0;padding:var(--gap) 0 2px;border-top:1px solid var(--line);background:none}
+table.log.one tr.more .panel{position:static;width:auto;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--gap) 20px;align-items:start;margin:var(--gap) 16px 0;padding:calc(var(--gap) + 2px) 0 10px;border-top:1px solid var(--line);background:none}
 table.log.one tr.more .panel>*{border:0;background:none;border-radius:0;overflow:visible}
 table.log.one .opt-head{grid-column:1/-1;display:flex;gap:10px;align-items:center}.opt-head strong{font-size:17px;font-weight:600;color:var(--strong)}
 table.log.one tr.more .panel>section,table.log.one tr.more .panel>section>.flds{display:contents}
 table.log.one tr.more .panel h4{display:none}
 table.log.one tr.more .fld{grid-column:span 4;width:auto;position:relative;justify-content:flex-start}table.log.one tr.more .fld>span:not(.who){display:none}
-table.log.one tr.more .fld.tog{flex-direction:row;flex-wrap:wrap;gap:8px 16px;align-items:center;align-self:end;grid-column:span 6}table.log.one tr.more .fld.tog select{flex:1;min-width:220px;width:auto}
+/* A change of hydration is one more box under what it asks ("No change" until one is chosen): the tick is for the sheet. */
+table.log.one tr.more .fld.tog .tick{display:none}table.log.one tr.more .fld.tog select[hidden]{display:block!important}
 table.log.one .tick{font-size:14px;font-weight:600;color:var(--strong);min-height:44px;margin:0;gap:9px;white-space:nowrap}table.log.one .tick input{width:18px;min-width:18px;height:18px;min-height:0;padding:0}
 table.log.one tr.more .panel>details{grid-column:1/-1}
 table.log.one tr.more .panel>details>summary{display:inline-flex;gap:8px;align-items:center;padding:1px 0;background:none!important;color:var(--brand);font-size:16px;font-weight:400;text-decoration:underline;text-underline-offset:3px;cursor:pointer;list-style:none}
@@ -538,7 +574,7 @@ table.log .parts{display:flex;flex-wrap:wrap}table.log .part+.part{border-left:1
 table.log .part h5{margin:0;padding:9px 12px 0;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:var(--brand)}table.log .part .flds{padding-top:6px}
 table.log td.f-ecw{min-width:168px;max-width:260px;white-space:normal;vertical-align:middle;padding:8px 10px}table.log thead th.g-ecw{background:var(--pull);color:#1c1a15}
 table.log .ecw-state{font-size:13px;line-height:1.35;margin-bottom:6px}table.log .ecw-sent{color:var(--ok);font-weight:600}
-table.log td.f-ecw .send{display:block;width:100%;padding:9px 12px;font-size:14px;font-weight:600;white-space:nowrap}
+table.log td.f-ecw .send{display:flex;justify-content:center;width:100%;padding:9px 12px;font-size:13px;font-weight:600;white-space:nowrap}
 table.log .ecw-problems{margin:8px 0 0;padding-left:18px;font-size:13.5px;line-height:1.45}table.log .ecw [hidden]{display:none}
 table.log .unsaved{border-color:var(--bad)!important;background-color:var(--badbg)!important}
 #log-status.bad{color:var(--bad);font-weight:600}
@@ -827,7 +863,101 @@ document.addEventListener('change', function (e) {
 });
 // ---- treatment log: every box saves by itself; what others type shows up by itself ----
 // Started again for each day shown (see "changing day"): returns how to stop it, or null where there is no log.
+// ---- a time: typed loosely in a box of the page's own, and written out there with AM or PM beside it ----
+// "805" is 8:05, "230" is 2:30, "1415" is 2:15 PM, "8" is 8 o'clock; an "a" or a "p" says which half of the day.
+// Without one, it is the half that puts the time nearest to two hours after "near" (the visit's own time, in minutes:
+// what is recorded for a visit is seldom before it or long after it); with no such time, the clinic's hours (7 to 11
+// is the morning). Gives "HH:MM", "" for nothing typed, null for what is not a time.
+function readTime(text, near) {
+  var t = String(text || '').toLowerCase().replace(/[\\s.]/g, '');
+  if (!t) return '';
+  var half = /p/.test(t) ? 'p' : /a/.test(t) ? 'a' : '', m = /^(\\d{1,2})[:;,h]?(\\d{2})?$/.exec(t.replace(/[apm]/g, ''));
+  if (!m) return null;
+  var h = Number(m[1]), min = Number(m[2] || 0);
+  if (h > 23 || min > 59) return null;
+  if (h >= 1 && h <= 12) {
+    var am = h % 12, pm = am + 12;
+    if (half) h = half === 'a' ? am : pm;
+    else if (typeof near === 'number') h = Math.abs(am * 60 + min - near - 120) < Math.abs(pm * 60 + min - near - 120) ? am : pm;
+    else h = h >= 7 && h <= 11 ? am : pm;
+  }
+  return (h < 10 ? '0' : '') + h + ':' + (min < 10 ? '0' : '') + min;
+}
+function showTime(value) {
+  var m = /^(\\d\\d):(\\d\\d)$/.exec(value || '');
+  return m ? { text: (Number(m[1]) % 12 || 12) + ':' + m[2], half: Number(m[1]) < 12 ? 'AM' : 'PM' } : null;
+}
+// The browser's own time box ("real") keeps the value and is put out of sight; what is typed goes in a plain box, with
+// beside it: AM or PM (a press switches it), a minute less and a minute more, and "Now" while the box is empty.
+// o.near() is the visit's time in minutes, o.changed(sure) is told of a new value (sure: the box was left, or a
+// button pressed), o.bad() of something typed that is not a time, o.left() that the box was left.
+function easyTime(real, o) {
+  if (real.clock) return;
+  o = o || {};
+  var wrap = document.createElement('span'), text = document.createElement('input'), acts = document.createElement('span'), now = real.parentNode.querySelector('[data-now]'), fresh = false, written = '';
+  function act(cls, label, title, press) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = cls; b.textContent = label; b.title = title; b.tabIndex = -1;
+    b.setAttribute('aria-label', title);
+    b.addEventListener('mousedown', function (e) { e.preventDefault(); }); // the box keeps the focus
+    b.addEventListener('click', press);
+    acts.appendChild(b);
+    return b;
+  }
+  function fill(all) {
+    var shown = showTime(real.value);
+    if (all || document.activeElement !== text) written = text.value = shown ? shown.text : '';
+    half.textContent = shown ? shown.half : '';
+    wrap.classList.toggle('has', !!shown);
+    text.setAttribute('data-saved', real.value); // a box that holds something is drawn as the others that do
+  }
+  function take(sure) {
+    // What the box says was written by the page, not typed: it is not read again (it does not say AM or PM).
+    if (text.value === written) return;
+    var typed = text.value.trim(), value = readTime(typed, o.near ? o.near() : null);
+    if (value === null) { if (sure && o.bad) o.bad(); return; }
+    // While it is being typed, one or two digits are not yet a time.
+    if (!sure && value && !/[ap]/i.test(typed) && typed.replace(/\\D/g, '').length < 3) return;
+    written = text.value;
+    if (value === real.value) return;
+    real.value = value; fill(false);
+    if (o.changed) o.changed(sure);
+  }
+  function bump(by) {
+    take(true);
+    var m = /^(\\d\\d):(\\d\\d)$/.exec(real.value);
+    if (!m) return;
+    var all = (Number(m[1]) * 60 + Number(m[2]) + by + 1440) % 1440, h = Math.floor(all / 60), min = all % 60;
+    real.value = (h < 10 ? '0' : '') + h + ':' + (min < 10 ? '0' : '') + min;
+    fill(true);
+    if (o.changed) o.changed(Math.abs(by) > 1);
+  }
+  act('min', '−', 'One minute earlier', function () { bump(-1); });
+  act('min', '+', 'One minute later', function () { bump(1); });
+  var half = act('half', '', 'Switch between AM and PM', function () { bump(720); });
+  wrap.className = 'clock'; acts.className = 'clock-acts no-print';
+  text.type = 'text'; text.className = 'clock-in'; text.inputMode = 'numeric'; text.autocomplete = 'off'; text.maxLength = 9; text.placeholder = 'e.g. 805';
+  if (real.getAttribute('aria-label')) text.setAttribute('aria-label', real.getAttribute('aria-label'));
+  if (real.title) text.title = real.title;
+  if (real.id) { text.id = real.id; real.removeAttribute('id'); } // its label goes to the box that is seen
+  if (real.required) { text.required = true; real.required = false; }
+  text.addEventListener('input', function () { take(false); });
+  // Coming into the box, what it holds is selected: typing a time replaces it.
+  text.addEventListener('focus', function () { fresh = true; text.select(); });
+  text.addEventListener('mouseup', function (e) { if (fresh) { fresh = false; e.preventDefault(); } });
+  text.addEventListener('blur', function () { fresh = false; take(true); fill(true); if (o.left) o.left(); });
+  text.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { take(true); fill(true); text.select(); }
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); bump(e.key === 'ArrowUp' ? 1 : -1); }
+  });
+  real.parentNode.insertBefore(wrap, real); wrap.appendChild(text); wrap.appendChild(acts);
+  if (now) acts.appendChild(now);
+  real.classList.add('kept'); real.tabIndex = -1; real.clock = text; real.clockFill = fill;
+  fill(true);
+}
+function clocks() { document.querySelectorAll('form input[type=time]').forEach(function (t) { easyTime(t); }); }
 function startLog() {
+  clocks();
   var table = document.querySelector('table.log');
   if (!table) return null;
   var status = document.getElementById('log-status');
@@ -856,6 +986,7 @@ function startLog() {
   function paint(box) {
     if (box.bpFill && box.bp.indexOf(document.activeElement) < 0) box.bpFill();
     if (box.siteFill) box.siteFill();
+    if (box.clockFill) box.clockFill();
     var before = box.previousElementSibling;
     if (before && before.classList.contains('tick')) { before.querySelector('input').checked = !!box.value; box.hidden = !box.value; }
     if (box.type !== 'hidden') return;
@@ -975,6 +1106,24 @@ function startLog() {
     back.addEventListener('mousedown', function (e) { e.preventDefault(); finish(false); });
     back.addEventListener('click', function () { finish(false); });
   }
+  // Every time of the sheet is typed loosely; AM or PM is worked out from the visit's own time.
+  function apptAt(box) {
+    var tr = box.closest('tr');
+    if (tr.classList.contains('more')) tr = tr.previousElementSibling;
+    var cell = tr && tr.querySelector('td[data-label="Appt time"]'), t = cell && readTime(cell.textContent);
+    return t ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3)) : null;
+  }
+  table.querySelectorAll('input[type=time][data-log]').forEach(function (box) {
+    easyTime(box, {
+      near: function () { return apptAt(box); },
+      changed: function (sure) {
+        if (sure) return save(box);
+        clearTimeout(timers.get(box)); timers.set(box, setTimeout(function () { save(box); }, 900)); say('Saving…');
+      },
+      bad: function () { say('That is not a time. Type it like 805 or 2:30.', true); },
+      left: function () { if (box.value !== box.getAttribute('data-saved')) save(box); }, // what was waiting to be saved is saved now
+    });
+  });
   table.addEventListener('input', function (e) {
     var box = e.target.closest('[data-log]');
     if (!box) return;
@@ -1030,7 +1179,7 @@ function startLog() {
     var step = last.pop();
     undo.hidden = !last.length;
     if (!step) return;
-    reveal(step[0]); step[0].undoing = true; set(step[0], step[1]); step[0].focus(); save(step[0]);
+    reveal(step[0]); step[0].undoing = true; set(step[0], step[1]); (step[0].clock || step[0]).focus(); save(step[0]);
   });
   // "Send to eCW": the site says at once what is missing; otherwise the robot starts and its answer shows here by itself.
   function note(tr, n, problems) {
@@ -1048,8 +1197,8 @@ function startLog() {
     // Asked in the page itself, beside the button: "Yes, send it" sends.
     if (!button.sure) {
       var ask = el('div', 'ecw-ask');
-      ask.appendChild(el('p', '', 'Send this note to eCW? It is written into the chart. You then review it in eCW and lock it.'));
-      ask.appendChild(button2('Yes, send it', function () { ask.remove(); button.hidden = false; button.sure = true; send(button); }, 'primary'));
+      ask.appendChild(el('p', '', 'Send this note to eCW now? You then review it in eCW and lock it.'));
+      ask.appendChild(button2('Yes, send it', function () { ask.remove(); button.hidden = false; button.sure = true; send(button); }, 'ecw-go'));
       ask.appendChild(button2('Not yet', function () { ask.remove(); button.hidden = false; button.focus(); }));
       button.hidden = true; button.parentNode.insertBefore(ask, button.nextSibling);
       return quiet(ask.querySelector('button'));
@@ -1207,21 +1356,20 @@ function startLog() {
   // Where the IV went in: pressed on a drawing of the patient, seen from the front, with arms out. Each place of both
   // arms is marked off and named under it; the port is on the chest. Beside the drawing: which place is selected, and
   // the other kinds of access (Port, PICC, "Other…"). The value is kept in the sheet's own list.
-  var FINGERS = 'M57 82.5L31 76.5M56 86.3L27 85M56 90L28 92.5M58 93.6L33.5 99M74 81L65.5 66.5';
-  var PALM = 'M85 80L85 96C76 98.5 66 98.5 58 96.5C52 95 49.5 91.5 49.5 88C49.5 84.5 52 81.5 58 80.5C66 79 76 79 85 80Z';
-  var ARM = [ // the patient's right arm, as drawn (on our left): the place, its shapes, its middle, its name, how far it reaches
+  var HAND = 'M85 80L79 79.4L71.8 66Q70.2 62.6 67 63.8Q64.2 65.1 65.3 68L68.5 76.6L36 71.8Q32 71.2 31.5 74.2Q31.3 77 35 77.4L54 81.2L30.5 79.8Q26.2 79.6 26 82.8Q26 85.8 30 85.8L54 86.2L31.5 88.6Q27.6 89 27.8 91.8Q28.2 94.6 32 94.2L55 91.4L37.5 96Q33.9 96.8 34.5 99.4Q35.3 102 38.9 101.2L59 96.9Q72 98.6 85 96Z';
+  var ARM = [ // the patient's right arm, as drawn (on our left): the place, its shapes, where its name goes, its middle's height, its name, how far it reaches, where its tick goes
     ['upper arm', '<path class="shape" d="M300 72L238 74.3L238 98.8L300 100Z"/>', 269, 86.3, 'Upper arm', 238, 300],
     ['AC', '<path class="shape" d="M238 74.3L195 75.9L195 98L238 98.8Z"/>', 216.5, 86.8, 'AC', 195, 238],
     ['forearm', '<path class="shape" d="M195 75.9L131 78.3L131 96.9L195 98Z"/>', 163, 87.3, 'Forearm', 131, 195],
     ['wrist', '<path class="shape" d="M131 78.3L85 80L85 96L131 96.9Z"/>', 108, 87.8, 'Wrist', 85, 131],
-    ['hand', '<path class="fo" d="' + FINGERS + '"/><path class="shape" d="' + PALM + '"/><path class="fi" d="' + FINGERS + '"/>', 62, 88.2, 'Hand', 20, 85],
+    ['hand', '<path class="shape" d="' + HAND + '"/>', 55, 88.4, 'Hand', 20, 85, 70],
   ];
   function siteFigure() {
     function zone(value, z, mirror) {
-      var x = mirror ? 700 - z[2] : z[2];
+      var x = mirror ? 700 - z[2] : z[2], tick = z[7] ? (mirror ? 700 - z[7] : z[7]) : x;
       return '<g class="zone" data-site="' + value + '" tabindex="0" role="button" aria-label="' + value + '">'
         + (mirror ? '<g transform="translate(700 0) scale(-1 1)">' + z[1] + '</g>' : z[1])
-        + '<path class="ok" d="M' + (x - 6) + ' ' + (z[3] + 0.5) + 'l4.2 4.2 7.8-8.6"/>'
+        + '<path class="ok" d="M' + (tick - 6) + ' ' + (z[3] + 0.5) + 'l4.2 4.2 7.8-8.6"/>'
         + '<path class="tk" d="M' + x + ' 105v12"/><text class="zl" x="' + x + '" y="134" font-size="13.5" text-anchor="middle">' + z[4] + '</text>'
         + '<rect class="hit" x="' + (mirror ? 700 - z[6] : z[5]) + '" y="62" width="' + (z[6] - z[5]) + '" height="82"/></g>';
     }
@@ -1292,6 +1440,7 @@ function startLog() {
       r.querySelectorAll('.ask,.hint,.bp2,.sites,.opt-head').forEach(function (x) { x.remove(); });
       r.querySelectorAll('td.two,td.picked').forEach(function (td) { td.classList.remove('two', 'picked'); });
       r.querySelectorAll('[data-log]').forEach(function (b) { b.bp = null; b.bpFill = null; b.tiles = null; b.siteFill = null; });
+      r.querySelectorAll('.fld.tog select[data-log]').forEach(paint); // the sheet's tick says what was chosen here
     });
     ui.texts.forEach(function (t) { t[0][t[1]] = t[2]; });
     ui.all.forEach(function (x) { x.remove(); });
@@ -1317,6 +1466,10 @@ function startLog() {
       b.firstChild.textContent = st === 'done' && i !== oneAt ? '✓' : String(i + 1);
     });
     ui.iv.textContent = tr.querySelector('[data-log=visitType]').value;
+    // At the review, sending to eCW is the one marked action while the note is still to send; leaving says what it does.
+    var toSend = oneAt === REVIEW && !!tr.querySelector('[data-ecw]') && !sent;
+    if (oneAt === REVIEW) ui.next.textContent = toSend ? 'Close without sending' : 'Done · all patients ›';
+    ui.next.classList.toggle('primary', !toSend);
     // Left as it is, "how many" is the number chosen beside it: the list says so.
     [['pushCount', 'pushes'], ['piggyCount', 'piggybacks']].forEach(function (pair) {
       var many = tr.querySelector('[data-log=' + pair[0] + ']'), chosen = tr.querySelector('td.f-' + pair[1] + ' .choices');
@@ -1374,7 +1527,7 @@ function startLog() {
     ui.next.textContent = (i < REVIEW - 1 ? 'Continue to ' + STEPS[i + 1].go : i === REVIEW - 1 ? 'Continue to review' : 'Done · all patients') + ' ›';
     paintSteps();
     var first = !last && partsOf(tr, i).filter(function (b) { return b.hasAttribute('data-need') && !b.value; })[0];
-    if (first && !first.tiles) (first.bp ? first.bp[0] : first).focus(); else ui.title.focus();
+    if (first && !first.tiles) (first.bp ? first.bp[0] : first.clock || first).focus(); else ui.title.focus();
     if (ui.all[0].getBoundingClientRect().top < 0) window.scrollTo(0, 0);
   }
   // Where to pick a visit up again: its first step that is not done. A step that never needs anything is passed over
@@ -1432,7 +1585,6 @@ function startLog() {
     [tr, more].forEach(function (r) {
       r.querySelectorAll('[data-ask]').forEach(function (cell) {
         var b = cell.querySelector('[data-log]'), key = b ? b.getAttribute('data-log') : 'valid';
-        if (cell.classList.contains('tog')) return; // a tick says it itself
         var ask = el('div', 'ask');
         ask.appendChild(ic(ASK_ICON[key] || 'shield')); ask.appendChild(el('span', '', SHORT[key] || cell.getAttribute('data-ask')));
         cell.insertBefore(ask, cell.firstChild);
@@ -1442,9 +1594,10 @@ function startLog() {
       });
       r.querySelectorAll('select[data-log]').forEach(function (list2) {
         var none = list2.options[0];
-        if (none && none.value === '' && !none.textContent) { texts.push([none, 'textContent', '']); none.textContent = 'Select…'; }
+        if (none && none.value === '' && !none.textContent) { texts.push([none, 'textContent', '']); none.textContent = list2.closest('.tog') ? 'No change' : 'Select…'; }
       });
       r.querySelectorAll('textarea[data-log]').forEach(function (area) { texts.push([area, 'placeholder', area.placeholder]); area.placeholder = 'Add optional notes'; });
+      r.querySelectorAll('.clock-in').forEach(function (t) { texts.push([t, 'placeholder', t.placeholder]); t.placeholder = 'Type it, e.g. 805'; });
     });
     var panel = more.querySelector('.panel'), opt = el('div', 'opt-head');
     opt.appendChild(el('strong', '', 'Additional details')); opt.appendChild(el('span', 'tag pending', 'Optional'));
@@ -1453,9 +1606,27 @@ function startLog() {
     showStep(typeof at === 'number' ? at : firstOpen(tr));
     window.scrollTo(0, 0);
   }
-  // "No-show or cancelled", and "Put back": the visit leaves the day's list, or returns to it. The day is shown again as it now is.
-  function noShow(id, on, b) {
+  // A question asked in a box over the page (the page's own, not the browser's). "Cancel", Escape or a press outside
+  // leaves everything as it is.
+  function ask(title, text, yes, then) {
+    var box = el('dialog', 'askbox'), acts = el('div', 'acts');
+    var no = button2('Cancel', function () { box.close(); });
+    box.appendChild(el('h3', '', title)); box.appendChild(el('p', '', text));
+    acts.appendChild(no); acts.appendChild(button2(yes, function () { box.close(); then(); }, 'primary'));
+    box.appendChild(acts);
+    box.addEventListener('close', function () { box.remove(); });
+    box.addEventListener('click', function (e) { if (e.target === box) box.close(); });
+    document.body.appendChild(box);
+    if (box.showModal) box.showModal(); else box.setAttribute('open', '');
+    no.focus();
+  }
+  // "No-show or cancelled" (asked first), and "Put back": the visit leaves the day's list, or returns to it. The day is shown again as it now is.
+  function noShow(id, on, b, sure) {
     if (pending().length || busy) return say('Wait until everything is saved, then try again.', true);
+    if (on === '1' && !sure) {
+      var whose = rowById(id), who = whose ? whose.querySelector('[data-open]').textContent.trim() : 'This patient';
+      return ask('Are you sure?', who + ' will be marked as a no-show or cancelled visit and leave the day’s list. What was typed is kept, and the visit can be put back.', 'Yes, mark it', function () { noShow(id, on, b, true); });
+    }
     b.disabled = true;
     fetch('/log/noshow', { method: 'POST', body: new URLSearchParams({ id: id, on: on }) }).then(function (r) {
       if (!r.ok) throw new Error();
@@ -1472,6 +1643,7 @@ function startLog() {
   count();
   function keys(e) {
     if (e.key !== 'Escape') return;
+    if (document.querySelector('dialog[open]')) return; // a question is open: Escape answers it
     if (!oneRow && table.querySelector('details.multi[open]')) return shut();
     if (oneRow && !e.target.closest('.other')) closeOne();
   }
@@ -1492,8 +1664,9 @@ function startLog() {
     if (c) { var mine = c.closest('tr.more'); openMore(mine, false); return mine.previousElementSibling.querySelector('[data-more]').focus(); }
     var b = e.target.closest('[data-now]');
     if (!b) return;
-    var box = b.parentNode.querySelector('[data-log]');
+    var box = b.closest('td,.fld').querySelector('input[type=time][data-log]');
     box.value = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Los_Angeles', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
+    if (box.clockFill) box.clockFill(true);
     save(box);
   });
   function guard(e) { if (pending().length) { e.preventDefault(); e.returnValue = ''; } }
@@ -1511,7 +1684,7 @@ function startLog() {
       boxes().forEach(function (box) {
         var row = d.rows[rowOf(box)];
         // Never touch a box someone is typing in or that still has something to save.
-        if (!row || box === document.activeElement || (box.bp && box.bp.indexOf(document.activeElement) >= 0) || box.saving || box.value.trim() !== box.getAttribute('data-saved')) return;
+        if (!row || box === document.activeElement || box.clock === document.activeElement || (box.bp && box.bp.indexOf(document.activeElement) >= 0) || box.saving || box.value.trim() !== box.getAttribute('data-saved')) return;
         var v = row[box.getAttribute('data-log')];
         if (v !== box.getAttribute('data-saved')) { set(box, v); box.setAttribute('data-saved', v); }
       });
@@ -1525,7 +1698,7 @@ function startLog() {
   var people = document.getElementById('log-people'), day = table.getAttribute('data-date');
   var place = { row: '', field: '' }, lastSaved = null, marks = [], over = false;
   function whereIs(el) {
-    var typing = el && el.closest && el.closest('.other'), multi = el && el.closest && el.closest('[data-multi]'), two = el && el.closest && el.closest('.bp2,.sites');
+    var typing = el && el.closest && el.closest('.other'), multi = el && el.closest && el.closest('[data-multi]'), two = el && el.closest && el.closest('.bp2,.sites,.clock');
     var box = two ? two.parentNode.querySelector('[data-log]') : typing ? typing.previousElementSibling : multi ? multi.nextElementSibling : el && el.closest && el.closest('[data-log]');
     return box && table.contains(box) ? { row: rowOf(box), field: box.getAttribute('data-log') } : { row: '', field: '' };
   }
