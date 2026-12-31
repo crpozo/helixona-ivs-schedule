@@ -63,6 +63,15 @@ test('posts from another site are refused', async () => {
   assert.equal(r.statusCode, 403);
 });
 
+test('under its own address, the site takes forms sent from that address, and from no other', async () => {
+  process.env.SITE_DOMAIN = 'iv.clinic.example';
+  try {
+    assert.equal((await req('POST', '/rx', { patientName: '', ivName: 'X' }, { origin: 'https://iv.clinic.example' })).statusCode, 400);
+    assert.equal((await req('POST', '/rx', { patientName: '', ivName: 'X' })).statusCode, 400);
+    assert.equal((await req('POST', '/rx/delete', { id: 'x' }, { origin: 'https://evil.example' })).statusCode, 403);
+  } finally { delete process.env.SITE_DOMAIN; }
+});
+
 // A stand-in for the shared Helixona login: one staff member with an authenticator, one outsider.
 function fakeBackend() {
   const calls = [];

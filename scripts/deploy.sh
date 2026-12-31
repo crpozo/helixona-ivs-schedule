@@ -12,6 +12,10 @@ LOGIN_REGION="${LOGIN_REGION:-us-east-1}"
 LOGIN_POOL_NAME="${LOGIN_POOL_NAME:-helixona-prod-users}"
 ACCESS_GROUP="${ACCESS_GROUP:-iv-schedule}"
 ALLOWED_GROUPS="${ALLOWED_GROUPS:-admin,staff,$ACCESS_GROUP}"
+# The site's own address, for example SITE_DOMAIN=iv.example.com (optional; once given it is kept between deploys).
+# It needs two DNS records, which this script prints: one proves the address is yours, so AWS issues its
+# certificate, and one points the address at the site. Run the script again once the certificate is issued.
+SITE_DOMAIN="${SITE_DOMAIN:-}"
 ACCOUNT="$(aws sts get-caller-identity --query Account --output text)"
 BUCKET="${BUCKET:-$STACK-deploy-$ACCOUNT-$REGION}"
 cog() { aws cognito-idp --region "$LOGIN_REGION" "$@"; }
@@ -46,12 +50,28 @@ if ! aws s3api head-bucket --bucket "$BUCKET" 2>/dev/null; then
   aws s3api put-public-access-block --bucket "$BUCKET" \
     --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
 fi
+DOMAIN=()
+if [ -n "$SITE_DOMAIN" ]; then
+  acm() { aws acm --region us-east-1 "$@"; }   # CloudFront reads certificates from us-east-1 only
+  CERT="$(acm list-certificates --certificate-statuses ISSUED PENDING_VALIDATION --query "CertificateSummaryList[?DomainName=='$SITE_DOMAIN'].CertificateArn | [0]" --output text)"
+  [ "$CERT" != "None" ] || CERT="$(acm request-certificate --domain-name "$SITE_DOMAIN" --validation-method DNS --query CertificateArn --output text)"
+  ISSUED="$(acm describe-certificate --certificate-arn "$CERT" --query "Certificate.Status=='ISSUED'" --output text)"
+  DOMAIN=("SiteDomain=$SITE_DOMAIN" "SiteCertificateArn=$([ "$ISSUED" != "True" ] || echo "$CERT")")
+fi
 aws cloudformation package --region "$REGION" --template-file template.yaml \
   --s3-bucket "$BUCKET" --output-template-file packaged.yaml >/dev/null
 aws cloudformation deploy --region "$REGION" --stack-name "$STACK" --template-file packaged.yaml \
   --capabilities CAPABILITY_IAM CAPABILITY_AUTO_EXPAND --no-fail-on-empty-changeset \
-  --parameter-overrides "LoginPoolId=$POOL_ID" "LoginClientId=$CLIENT_ID" "LoginRegion=$LOGIN_REGION" "AllowedGroups=$ALLOWED_GROUPS"
+  --parameter-overrides "LoginPoolId=$POOL_ID" "LoginClientId=$CLIENT_ID" "LoginRegion=$LOGIN_REGION" "AllowedGroups=$ALLOWED_GROUPS" ${DOMAIN[@]+"${DOMAIN[@]}"}
 
 aws cloudformation describe-stacks --region "$REGION" --stack-name "$STACK" \
   --query 'Stacks[0].Outputs[].[OutputKey,OutputValue]' --output table
 echo "Sign-in: shared login $LOGIN_POOL_NAME; access for groups: $ALLOWED_GROUPS"
+if [ -n "$SITE_DOMAIN" ]; then
+  TARGET="$(aws cloudformation describe-stacks --region "$REGION" --stack-name "$STACK" --query "Stacks[0].Outputs[?OutputKey=='SiteAddressTarget'].OutputValue | [0]" --output text)"
+  if [ "$ISSUED" = "True" ]; then echo "The site answers at https://$SITE_DOMAIN once its DNS record is in place:"
+  else echo "Add these two DNS records for $SITE_DOMAIN, then run this script again:"
+    acm describe-certificate --certificate-arn "$CERT" --query 'Certificate.DomainValidationOptions[0].ResourceRecord.[Type,Name,Value]' --output text
+  fi
+  printf 'CNAME\t%s\t%s\n' "$SITE_DOMAIN" "$TARGET"
+fi

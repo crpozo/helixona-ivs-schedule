@@ -20,6 +20,18 @@ Parameters:
     Type: String
     Default: admin,staff,iv-schedule
     Description: Groups of the shared login that may open this site (comma separated).
+  SiteDomain:
+    Type: String
+    Default: ''
+    Description: The site's own address (for example iv.example.com). Blank for none - the site then has only the address AWS gives it.
+  SiteCertificateArn:
+    Type: String
+    Default: ''
+    Description: Certificate for SiteDomain, in us-east-1 (where CloudFront reads it). Blank until it is issued (scripts/deploy.sh finds it).
+
+Conditions:
+  WantsDomain: !Not [!Equals [!Ref SiteDomain, '']]
+  HasCertificate: !And [!Condition WantsDomain, !Not [!Equals [!Ref SiteCertificateArn, '']]]
 
 Globals:
   Function:
@@ -95,6 +107,7 @@ Resources:
           ALLOWED_GROUPS: !Ref AllowedGroups
           REMEMBER_DAYS: '365'   # authenticator code once per browser, as on the Helixona dashboard; 0 = every time
           SYNC_FUNCTION: !Ref SyncFunction   # "Send to eCW" starts it for one note
+          SITE_DOMAIN: !Ref SiteDomain   # forms sent from the site's own address are accepted
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref Table }
         - Statement:
@@ -114,6 +127,44 @@ Resources:
             - Effect: Allow
               Action: [cognito-idp:DescribeUserPoolClient, cognito-idp:AdminListGroupsForUser]
               Resource: !Sub 'arn:${AWS::Partition}:cognito-idp:${LoginRegion}:${AWS::AccountId}:userpool/${LoginPoolId}'
+
+  # The site's own address. A function URL cannot carry one, so CloudFront stands in front of it and passes every
+  # request on as it is, keeping no copy. Until the certificate is issued it has only CloudFront's own name, which
+  # is what the address's DNS record points to.
+  SiteDistribution:
+    Type: AWS::CloudFront::Distribution
+    Condition: WantsDomain
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: IV Schedule, under its own address
+        HttpVersion: http2
+        PriceClass: PriceClass_100
+        Aliases: !If [HasCertificate, [!Ref SiteDomain], !Ref 'AWS::NoValue']
+        ViewerCertificate: !If
+          - HasCertificate
+          - { AcmCertificateArn: !Ref SiteCertificateArn, SslSupportMethod: sni-only, MinimumProtocolVersion: TLSv1.2_2021 }
+          - { CloudFrontDefaultCertificate: true }
+        Origins:
+          - Id: site
+            DomainName: !Select [2, !Split ['/', !GetAtt WebFunctionUrl.FunctionUrl]]
+            CustomOriginConfig: { OriginProtocolPolicy: https-only, OriginSSLProtocols: [TLSv1.2] }
+        DefaultCacheBehavior:
+          TargetOriginId: site
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+          CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad          # AWS's "caching disabled": every page is a signed-in person's
+          OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # AWS's "all viewer except host header": cookies, forms and queries pass
+        # An error page is not kept either (CloudFront would otherwise repeat one for 10 seconds, to everyone).
+        CustomErrorResponses:
+          - { ErrorCode: 400, ErrorCachingMinTTL: 0 }
+          - { ErrorCode: 403, ErrorCachingMinTTL: 0 }
+          - { ErrorCode: 404, ErrorCachingMinTTL: 0 }
+          - { ErrorCode: 405, ErrorCachingMinTTL: 0 }
+          - { ErrorCode: 500, ErrorCachingMinTTL: 0 }
+          - { ErrorCode: 502, ErrorCachingMinTTL: 0 }
+          - { ErrorCode: 503, ErrorCachingMinTTL: 0 }
+          - { ErrorCode: 504, ErrorCachingMinTTL: 0 }
 
   # ---- eCW sync, every day at 6:00 AM California time ---------------------------
   SyncFunction:
@@ -169,5 +220,9 @@ Resources:
 Outputs:
   WebsiteUrl:
     Value: !GetAtt WebFunctionUrl.FunctionUrl
+  SiteAddressTarget:
+    Condition: WantsDomain
+    Description: What the DNS record (CNAME) of the site's own address points to.
+    Value: !GetAtt SiteDistribution.DomainName
   SyncFunctionName:
     Value: !Ref SyncFunction

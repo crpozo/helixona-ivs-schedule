@@ -95,7 +95,9 @@ export async function handle(event) {
   // ---- cross-site request protection for anything that changes data or signs in ----
   if (method !== 'GET' && method !== 'HEAD') {
     const origin = event.headers?.origin;
-    if (method !== 'POST' || !origin || origin !== baseUrl) {
+    // Under its own address the site is reached through CloudFront, which hands the request on under AWS's name for it.
+    const own = process.env.SITE_DOMAIN ? `https://${process.env.SITE_DOMAIN}` : '';
+    if (method !== 'POST' || !origin || (origin !== baseUrl && origin !== own)) {
       return html(views.simplePage('Not allowed', '<p>That request was not accepted.</p>'), 403);
     }
   }

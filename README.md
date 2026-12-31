@@ -386,6 +386,21 @@ This creates a DynamoDB table (encrypted, point-in-time recovery), two Lambda fu
 sync), two Secrets Manager secrets, and an EventBridge schedule (`cron(0 6 * * ? *)`, time zone
 `America/Los_Angeles`). The script prints the website URL.
 
+### The site's own address
+
+The address AWS gives the site is long and cannot be changed. To give it one of your own
+(`iv.example.com`):
+
+```bash
+SITE_DOMAIN=iv.example.com ./scripts/deploy.sh
+```
+
+The script asks AWS for the address's certificate, puts CloudFront in front of the site (it passes
+every request on as it is and keeps no copy of any page), and prints the two DNS records to add where
+the domain is managed: one proves the address is yours, one points it at the site. Once the first is
+in place AWS issues the certificate (minutes); run the script again and the site answers at its own
+address. The address AWS gave it keeps working. Later deploys keep the address without being told.
+
 ### Sign-in
 
 The site has no accounts of its own. It uses the shared Helixona login (the `helixona-prod-users`
