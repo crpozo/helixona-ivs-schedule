@@ -390,8 +390,17 @@ table.log.one .choices label:has(input:checked),table.log.one .sites button.on{b
 table.log.one .sites button:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 table.log.one :is(.choices,.sites) .grp{display:block;margin:0 2px 0 12px;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:var(--brand)}table.log.one :is(.choices,.sites) .grp:first-child{margin-left:0}
 table.log.one td .choices input{width:18px;min-width:18px;height:18px}
-table.log.one .sites .brk{flex:1 0 100%;height:0}table.log.one .sites .brk+.grp{margin-left:0}
-table.log.one .sites svg{flex:none;width:22px;height:36px;color:var(--muted)}table.log.one .sites .dot{fill:var(--bad);stroke:none}table.log.one .sites button.on svg{color:var(--brand-hi)}
+table.log.one .sites{gap:10px 28px;align-items:center}
+table.log.one .sites .figure{flex:0 1 720px;min-width:300px}table.log.one .sites .figure svg{display:block;width:100%;height:auto}
+table.log.one .sites .more{display:flex;flex-wrap:wrap;gap:8px;align-items:center;max-width:420px}table.log.one .sites .site-now{flex:1 0 100%;min-height:24px}
+table.log.one .sites .narrow{display:none}
+.sites .body{fill:var(--idle);stroke:#b9b3a4;stroke-width:1.5}
+.sites .zone{cursor:pointer;outline:none}.sites .zone .hit{fill:transparent;stroke:none}
+.sites .zone .shape{fill:#fff;stroke:var(--edge);stroke-width:1.5;stroke-linejoin:round}
+.sites .zone:hover .shape{fill:var(--gold-hi)}.sites .zone:focus-visible .shape{stroke:var(--brand);stroke-width:3}
+.sites .zone.on .shape{fill:var(--brand);stroke:var(--brand-hi)}
+.sites .zl{fill:var(--ink)}.sites .zone:hover .zl,.sites .zone.on .zl{font-weight:700;fill:var(--brand-hi)}
+.sites .zt{font-weight:600;letter-spacing:.9px;fill:var(--brand)}
 table.log.one td:has(>.multi.usual) .ask::after{content:"· as in this IV’s recipe";font-weight:400;color:var(--muted)}
 table.log.one td:has(>.multi.usual.noted) .ask::after{content:"· as written in the notes"}
 /* Rocephin's dose and time come beside the add-ons, on the same line. */
@@ -440,6 +449,21 @@ table.log.one .ecw-ask{align-items:center;gap:8px 12px}table.log.one .ecw-ask p{
  table.log.one tr.more .fld,table.log.one tr.more .fld.tog,table.log.one tr.more .panel>details .fld{grid-column:1/-1}
  table.log.one :is(.choices label,.sites button){white-space:normal}table.log.one .ask{white-space:normal}
  .step-foot .next{flex:1 0 100%;order:-1;text-align:center}.step-foot::before{order:-2}
+ .step-head p{flex:1 0 100%;order:5;min-width:0}
+}
+@media screen and (min-width:601px) and (max-width:900px){
+ /* An upright tablet: the short boxes go two by two. */
+ table.log.one tr.on>td:is(.f-hr,.f-rr,.f-temp,.f-o2,.f-ivStart,.f-ivInitials,.f-glutGrams,.f-glutStart,.f-pullTime,.f-pullInitials){grid-column:span 6}
+ table.log.one tr.more .fld,table.log.one tr.more .panel>details .fld{grid-column:span 6}
+}
+@media screen and (max-width:600px){
+ /* A phone: the way back and the arrows on one line, the patient under them; the steps as numbers (the card names the one on screen). */
+ .one-bar{gap:8px 10px;padding:10px 12px}.one-bar>button:first-child{margin-right:auto}.one-bar .avatar{display:none}
+ .one-bar .whom{flex:1 0 100%;order:5}.one-bar h2{font-size:26px}
+ .stepper{padding:10px 0}.stepper .pill.on .lbl{display:none}.stepper li:not(:last-child)::after{margin:0 4px;min-width:6px}
+ table.log.one .sites .figure{display:none}table.log.one .sites .more{max-width:none}
+ table.log.one .sites button.narrow{display:inline-flex}table.log.one .sites .grp.narrow{display:block;flex:1 0 100%;margin:6px 0 0}
+ .one-info{margin-bottom:6px}
 }
 /* The sheet is wider than the screen: its bar for moving sideways is easy to see and to grab. */
 .logwrap{scrollbar-width:auto;scrollbar-color:#b39a5f var(--head)}
@@ -510,7 +534,7 @@ table.log .unsaved{border-color:var(--bad)!important;background-color:var(--badb
  table.log{min-width:0}
  table.log,table.log tbody{display:block}
  table.log thead{display:none}
- table.log tr{display:grid;grid-template-columns:1fr 1fr;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin-bottom:12px}
+ table.log tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin-bottom:12px}
  table.log tr.sec{display:block;border:0;background:none;padding:6px 0;margin:0}
  table.log tr.sec th{display:block;border:0;background:none;padding:0;font-size:21px}
  table.log td{display:block;border:0;padding:0}
@@ -1165,49 +1189,68 @@ function startLog() {
     real.bp = boxes2; real.bpFill = fill;
     td.classList.add('two'); td.appendChild(wrap2);
   }
-  // Where the IV went in: a box to press for each place, with a drawing of it, in place of a list to unfold. The value
-  // is kept in the sheet's own list; "Other…" types one in, as in the sheet.
-  var ARM = '<path d="M7 2C6 9 7 14 8.5 18c1 4 1.300 8 1.500 12l-.600 3.500c-.400 3 .800 5 2.600 5s3-2 2.600-5L14 30c.200-4 .500-8 1.500-12C17 14 18 9 17 2"/><path d="M9.700 32.200c-1.500-.500-2.400.500-2 2"/>';
-  var SPOT = { 'upper arm': 9, ac: 18, forearm: 24.5, wrist: 30.5, hand: 35 };
-  function siteDrawing(value) {
-    var m = /^([RL]) (.+)$/.exec(value), y = m && SPOT[m[2].toLowerCase()], inner;
-    if (m) inner = '<g' + (m[1] === 'L' ? ' transform="translate(24 0) scale(-1 1)"' : '') + '>' + ARM + '</g>' + (y ? '<circle class="dot" cx="12" cy="' + y + '" r="2.800"/>' : '');
-    else if (/^port$/i.test(value)) inner = '<path d="M4 7c3-2 6-2.500 8-2.500S17 5 20 7M12 4.500V10"/><circle cx="12" cy="20" r="7"/><circle class="dot" cx="12" cy="20" r="2.800"/><path d="M12 13c0-2 1.500-3 3.500-3.500"/>';
-    else if (/^picc$/i.test(value)) inner = ARM + '<path d="M12 11C12 7 13 4 15.500 1"/><circle class="dot" cx="12" cy="11" r="2.800"/>';
-    else inner = '<path d="M6 33l.800-4L17 14a2 2 0 013 0 2 2 0 010 3L9.800 32z"/>';
-    return '<svg viewBox="0 0 24 40" fill="none" stroke="currentColor" stroke-width="1.500" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + inner + '</svg>';
+  // Where the IV went in: pressed on a drawing of the patient, seen from the front, where each place of both arms has
+  // its name; Port (on the chest too), PICC and "Other…" beside it. The value is kept in the sheet's own list.
+  var ARM = [ // the patient's right arm, as drawn (on our left): the place, its outline, where its name is written, how far it reaches
+    ['upper arm', 'M302 37L302 67L222 65L222 39Z', 262, 'Upper arm', 222, 302],
+    ['AC', 'M222 39L222 65L190 64L190 40Z', 206, 'AC', 190, 222],
+    ['forearm', 'M190 40L190 64L104 61L104 43Z', 147, 'Forearm', 104, 190],
+    ['wrist', 'M104 43L104 61L82 60L82 44Z', 93, 'Wrist', 82, 104],
+    ['hand', 'M82 44L82 60C70 63 52 63.5 40 58.5C33.5 55.5 33.5 48.5 40 45.5C46 43 52 42.5 58 42L61 35C63 32 67.5 33.5 66.5 37L65 42C72 42.5 78 43.5 82 44Z', 52, 'Hand', 32, 82],
+  ];
+  function siteFigure() {
+    function zone(value, inner, label, x) {
+      return '<g class="zone" data-site="' + value + '" tabindex="0" role="button" aria-label="' + value + '">' + inner + '<text class="zl" x="' + x + '" y="86" font-size="13" text-anchor="middle">' + label + '</text></g>';
+    }
+    var out = '<circle class="body" cx="340" cy="20" r="13"/><path class="body" d="M312 37h56a10 10 0 0110 10v74h-76V47a10 10 0 0110-10z"/>'
+      + '<text class="zt" x="170" y="20" font-size="11.5" text-anchor="middle">RIGHT ARM</text><text class="zt" x="510" y="20" font-size="11.5" text-anchor="middle">LEFT ARM</text>';
+    ARM.forEach(function (z) {
+      var shape = '<path class="shape" d="' + z[1] + '"/><rect class="hit" x="' + z[4] + '" y="28" width="' + (z[5] - z[4]) + '" height="66"/>';
+      out += zone('R ' + z[0], shape, z[3], z[2]) + zone('L ' + z[0], '<g transform="translate(680 0) scale(-1 1)">' + shape + '</g>', z[3], 680 - z[2]);
+    });
+    out += '<g class="zone port" data-site="Port" tabindex="0" role="button" aria-label="Port"><circle class="shape" cx="324" cy="60" r="8"/><circle class="hit" cx="324" cy="60" r="14"/><text class="zl" x="336" y="64.5" font-size="13">Port</text></g>';
+    return '<svg viewBox="24 0 632 124" role="group" aria-label="The patient, seen from the front">' + out + '</svg>';
   }
   function sitePicker(td, list2, who) {
-    var box2 = el('div', 'sites'), tiles = [];
+    var box2 = el('div', 'sites'), figure = el('div', 'figure'), more = el('div', 'more'), now = el('div', 'site-now'), tiles = [];
     box2.setAttribute('role', 'group'); box2.setAttribute('aria-label', 'IV location, ' + who);
+    figure.innerHTML = siteFigure();
+    function choose(value) {
+      if (value === '__other') return other(list2);
+      var next = list2.value === value ? '' : value; // pressed again, it is taken back
+      set(list2, next); list2.was = next; save(list2);
+    }
     function tile(value, text) {
-      var b = button2('', function () {
-        if (value === '__other') return other(list2);
-        var now = list2.value === value ? '' : value; // pressed again, it is taken back
-        set(list2, now); list2.was = now; save(list2);
-      });
-      b.innerHTML = siteDrawing(value === '__other' ? '' : value);
-      b.appendChild(el('span', '', text || value)); b.setAttribute('data-site', value);
-      box2.appendChild(b); tiles.push(b);
+      var b = button2(text || value, function () { choose(value); });
+      b.setAttribute('data-site', value);
+      more.appendChild(b); tiles.push(b);
       return b;
     }
-    var values = Array.prototype.map.call(list2.options, function (o) { return o.value; }).filter(function (v) { return v && v !== '__other'; });
-    var order = Object.keys(SPOT), rank = function (v) { var i = order.indexOf(v.slice(2).toLowerCase()); return i < 0 ? 99 : i; };
-    [['Right arm', /^R /], ['Left arm', /^L /]].forEach(function (g) {
-      var mine = values.filter(function (v) { return g[1].test(v); }).sort(function (a, b) { return rank(a) - rank(b); });
-      if (mine.length) { box2.appendChild(el('span', 'grp', g[0])); mine.forEach(function (v) { tile(v); }); }
+    var zones = Array.prototype.slice.call(figure.querySelectorAll('.zone')), drawn2 = zones.map(function (z) { return z.getAttribute('data-site'); });
+    figure.addEventListener('click', function (e) { var z = e.target.closest('.zone'); if (z) choose(z.getAttribute('data-site')); });
+    figure.addEventListener('keydown', function (e) { var z = e.target.closest('.zone'); if (z && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); choose(z.getAttribute('data-site')); } });
+    more.appendChild(now);
+    // On a narrow screen the drawing would be too small to press: there, each place is a box with its name.
+    [['Right arm', 'R '], ['Left arm', 'L ']].forEach(function (g) {
+      more.appendChild(el('span', 'grp narrow', g[0]));
+      ARM.forEach(function (z) { tile(g[1] + z[0]).classList.add('narrow'); });
     });
-    box2.appendChild(el('span', 'brk')); box2.appendChild(el('span', 'grp', 'Other access'));
-    values.filter(function (v) { return !/^[RL] /.test(v); }).forEach(function (v) { tile(v); });
+    more.appendChild(el('span', 'grp narrow', 'Other access'));
+    // Beside the drawing: what is not an arm, and whatever else the list holds.
+    Array.prototype.map.call(list2.options, function (o) { return o.value; }).filter(function (v) { return v && v !== '__other' && (v === 'Port' || drawn2.indexOf(v) < 0); }).forEach(function (v) { tile(v); });
     var typed = tile('__other', 'Other…');
     function fillSites() {
-      var known = false;
-      tiles.forEach(function (b) { var on = b !== typed && b.getAttribute('data-site') === list2.value; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); known = known || on; });
-      typed.classList.toggle('on', !!list2.value && !known);
-      typed.lastChild.textContent = list2.value && !known ? 'Other: ' + list2.value : 'Other…';
+      var value = list2.value, known = false;
+      zones.concat(tiles).forEach(function (x) { var on = x !== typed && x.getAttribute('data-site') === value; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); known = known || on; });
+      typed.classList.toggle('on', !!value && !known);
+      typed.textContent = value && !known ? 'Other: ' + value : 'Other…';
+      now.textContent = '';
+      now.appendChild(el('span', 'muted', value ? 'Selected: ' : 'Press the place on the drawing.'));
+      if (value) now.appendChild(el('strong', '', value));
     }
     fillSites();
-    list2.tiles = tiles; list2.siteFill = fillSites;
+    list2.tiles = zones.concat(tiles); list2.siteFill = fillSites;
+    box2.appendChild(figure); box2.appendChild(more);
     td.classList.add('picked'); td.appendChild(box2);
   }
   function leaveOne() {
@@ -1306,7 +1349,7 @@ function startLog() {
     ui.next.textContent = (i < REVIEW - 1 ? 'Continue to ' + STEPS[i + 1].go : i === REVIEW - 1 ? 'Continue to review' : 'Done · all patients') + ' ›';
     paintSteps();
     var first = !last && partsOf(tr, i).filter(function (b) { return b.hasAttribute('data-need') && !b.value; })[0];
-    if (first && first.tiles) quiet(first.tiles[0]); else if (first) (first.bp ? first.bp[0] : first).focus(); else ui.title.focus();
+    if (first && !first.tiles) (first.bp ? first.bp[0] : first).focus(); else ui.title.focus();
     if (ui.all[0].getBoundingClientRect().top < 0) window.scrollTo(0, 0);
   }
   // Where to pick a visit up again: its first step that is not done. A step that never needs anything is passed over
