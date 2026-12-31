@@ -1,7 +1,7 @@
 // The IV treatment log: what staff write down while giving each IV. Same columns as their sheet.
 // Patient and time come from eCW and cannot be changed here. The IV can be corrected, never blanked.
 // It is typed by people and kept only here; nothing is sent to eCW yet (docs/ecw-iv-note.md).
-import { norm, rxStatus, USABLE_STATUSES } from './logic.mjs';
+import { canonIv, norm, rxStatus, USABLE_STATUSES } from './logic.mjs';
 
 const time = (v) => !v || /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 const short = (n) => (v) => v.length <= n;
@@ -15,30 +15,91 @@ const between = (min, max) => ({ mode: 'decimal', hint: `Enter a number from ${m
 const only = (...options) => ({ options, strict: true, hint: 'Choose one from the list.', ok: (v) => !v || options.includes(v) });
 const at = { type: 'time', ok: time };
 
+// Several choices in one box: kept as their names in the list's order, joined by ", ". "None" says that none was
+// given; a blank box says nothing was changed (for pushes: the ones the IV's own recipe has).
+export const NONE = 'None';
+export const listOf = (value) => (value && value !== NONE ? String(value).split(', ').map((x) => x.trim()).filter(Boolean) : []);
+const many = (groups) => {
+  const all = groups.flatMap((g) => g.choices);
+  return { multi: groups, hint: 'Choose from the list.', ok: (v) => !v || v === NONE || (listOf(v).every((x) => all.includes(x)) && new Set(listOf(v)).size === listOf(v).length) };
+};
+
+// What an IV's own recipe adds to the bag, by the names the eCW form uses, as the nurses tell them apart: what is
+// pushed (the B vitamins) and what is piggybacked (magnesium, carnitine).
+export const PUSH_NAMES = ['Methylcobalamin', 'B Complex 100', 'Dexpanthenol', 'Pyridoxine', 'Leucovorin', 'Thiamine'];
+export const PIGGY_NAMES = ['Magnesium Sulfate', 'Magnesium Chloride', 'Levocarnitine'];
+// What each IV's recipe gives beside the bag, as the clinic's prescription texts list it ("Pushes of B12 5mg/mL,
+// Pyridoxine ..."). It is what a nurse gives unless she says otherwise, so it is what the boxes show until she changes them.
+const FIVE = ['Methylcobalamin', 'Pyridoxine', 'Leucovorin', 'Levocarnitine', 'Magnesium Sulfate'];
+const RECIPE_GIVEN = {
+  'Mito Boost': FIVE, 'Mini MB': FIVE, 'Mini Cust': FIVE, 'Cell Boost': FIVE, 'Core Restore': FIVE, 'EBOO Boost': FIVE,
+  'Detox Prime': ['Methylcobalamin', 'Dexpanthenol', 'Pyridoxine'], Flow: ['Methylcobalamin', 'B Complex 100', 'Dexpanthenol'],
+  MegaC: ['Methylcobalamin'], 'Cog Supp': ['Methylcobalamin', 'Pyridoxine'], 'Ess Amino': ['Methylcobalamin', 'Pyridoxine'],
+};
+const recipeGiven = (ivName) => {
+  const c = canonIv(ivName);
+  return RECIPE_GIVEN[c] ?? RECIPE_GIVEN[/^flow\b/i.test(c) ? 'Flow' : /^megac\b/i.test(c) ? 'MegaC' : ''] ?? [];
+};
+/** The pushes, and the piggybacks, of an IV's own recipe ([] for an IV whose recipe is not known here). */
+export const recipePushes = (ivName) => PUSH_NAMES.filter((n) => recipeGiven(ivName).includes(n));
+export const recipePiggybacks = (ivName) => PIGGY_NAMES.filter((n) => recipeGiven(ivName).includes(n));
+
+// How staff write these in a note ("Mag, Carni, B12, Leuco").
+const SAID = [
+  [/\b(?:vit(?:amin)?\.?\s*)?b-?\s?12\b|\bvit(?:amin)?\.?\s*12\b|methyl\s?cobalamin|\bmethyl\b|\bcobalamin\b/i, 'Methylcobalamin'], [/\bb-?\s?comp(?:lex)?\b(?:\s*100)?/i, 'B Complex 100'],
+  [/\bdex(?:panthenol)?\b|\bb-?\s?5\b/i, 'Dexpanthenol'], [/\bb-?\s?6\b|\bpyr[io]\w*/i, 'Pyridoxine'], [/\bb-?\s?9\b|\bleuco\w*|\bfolinic\b/i, 'Leucovorin'],
+  [/\bb-?\s?1\b|\bthiamine\b/i, 'Thiamine'], [/\bmag(?:nesium)?\s*(?:chloride|cl)\b/i, 'Magnesium Chloride'], [/\bmag(?:nesium)?(?:\s*sulfate)?\b/i, 'Magnesium Sulfate'],
+  [/\b(?:l-?|levo)?car(?:n\w*)?\b/i, 'Levocarnitine'],
+  [/\bzofran\b|\bondansetron\b/i, 'Zofran 4 mg'], [/\btoradol\b|\bketorolac\b/i, 'Toradol 30 mg'], [/\bbenadryl\b|\bdiphenhydramine\b/i, 'Benadryl 25 mg'], [/\brocephin\b|\bceftriaxone\b/i, 'Rocephin'],
+];
+/**
+ * What a row's push notes say was given, when they are a plain list of it. Until the boxes of ticks existed, staff
+ * wrote the number in "#" and the names in the notes ("3" and "B12, MAG, BComp"): those rows are read as they were
+ * written, so nobody types them twice. null when the notes are empty, say what was NOT given ("refused B complex"),
+ * or name anything that is not made out: then nothing is taken from them.
+ */
+export function givenInNotes(notes) {
+  let left = String(notes ?? '').trim();
+  if (!left || /\b(?:no|not|none|refus\w*|declin\w*|without|w\/o|except\w*|h[eo]ld|skip\w*|d\/c|instead)\b/i.test(left)) return null;
+  const named = [];
+  for (const [re, name] of SAID) {
+    if (!re.test(left)) continue;
+    named.push(name);
+    left = left.replace(new RegExp(re.source, 'gi'), ' ');
+  }
+  if (!named.length || /[a-z0-9]{2,}/i.test(left.replace(/\b(?:and|push(?:es)?|iv|\d+\s*(?:mg|g|gm|grams?))\b/gi, ' '))) return null;
+  const among = (names) => names.filter((n) => named.includes(n));
+  return { pushes: among(PUSH_NAMES), piggybacks: among(PIGGY_NAMES), addOns: among(ADD_ONS.flatMap((g) => g.choices)) };
+}
+/**
+ * What goes without saying for a row while its boxes of ticks are untouched: what its push notes list, if they are
+ * such a list; else what the IV's own recipe gives. `from` says which ('notes' or 'recipe').
+ */
+export function usualGiven(log = {}, ivName = '') {
+  const noted = givenInNotes(log.pushNotes);
+  return noted ? { ...noted, from: 'notes' } : { pushes: recipePushes(log.visitType || ivName), piggybacks: recipePiggybacks(log.visitType || ivName), addOns: [], from: 'recipe' };
+}
+
+// Add-ons, as the nurses name them: what is pushed and what is piggybacked on top of the IV's own recipe.
+export const ADD_ONS = [
+  { name: 'Pushes', choices: ['Zofran 4 mg', 'Zofran 4 mg (second dose)', 'Toradol 30 mg'] },
+  { name: 'Piggy Backs', choices: ['Rocephin', 'Benadryl 25 mg'] },
+];
+
 // The rest of what the eCW IV note asks for, by section. It opens under the row ("Note details").
-// For a push or medicine, the time it was given says that it was given; blank means it was not.
+// Times are asked only where they cannot be worked out: a push is given a minute after the one before it, starting a
+// minute after the IV (the clinic's rule), so only which ones were given is asked. Rocephin has a time of its own.
 // Who verified the note is not asked: in eCW it must be whoever gave the IV ("Initials").
-// The real times are entered: nothing here is worked out from the start time.
-const PUSHES = { MethylB12: 'Methylcobalamin', BComplex: 'B Complex 100', Dexpanthenol: 'Dexpanthenol', Pyridoxine: 'Pyridoxine', Leucovorin: 'Leucovorin', Levocarnitine: 'Levocarnitine', MagSulfate: 'Magnesium Sulfate', MagChloride: 'Magnesium Chloride', Thiamine: 'Thiamine' };
 const MAST = { Zofran: 'Zofran', Diphenhydramine: 'Diphenhydramine', Quzyttir: 'Quzyttir', Famotidine: 'Famotidine', Midazolam: 'Midazolam', Toradol: 'Toradol' };
+// Asked only when the bag differs from the IV's own: no hydration, or another bag. (Sterile water is never recorded.)
+export const BAG_CHOICES = ['No hydration', 'Normal Saline 250 mL', 'Normal Saline 500 mL', 'Normal Saline 1000 mL', 'Lactated Ringers 250 mL', 'Lactated Ringers 500 mL', 'Lactated Ringers 1000 mL'];
 const NOTE_FIELDS = [
-  { key: 'hr', panel: 'Vitals', label: 'Heart rate (/min)', ...between(20, 250) },
-  { key: 'rr', panel: 'Vitals', label: 'Respirations (/min)', ...between(4, 60) },
-  { key: 'temp', panel: 'Vitals', label: 'Temperature (F)', ...between(90, 110) },
-  { key: 'o2', panel: 'Vitals', label: 'Oxygen (%)', ...between(50, 100) },
-  // The bag the IV was mixed in. A recipe that names its bag (Mito Boost: sterile water 500 mL) does not need it.
-  { key: 'bag', panel: 'IV', label: 'IV bag', ...only('Sterile Water 250 mL', 'Sterile Water 500 mL', 'Sterile Water 1000 mL', 'Lactated Ringers 250 mL', 'Normal Saline 250 mL', 'Normal Saline 500 mL') },
+  { key: 'bag', panel: 'IV', label: 'Hydration change', toggle: true, ...only(...BAG_CHOICES) },
   { key: 'portFlushed', panel: 'IV', label: 'Port flushed?', ...only('Yes', 'No') },
-  { key: 'ivStop', panel: 'IV', label: 'Primary infusion ended', ...at },
-  { key: 'glutStop', panel: 'IV', label: 'Glut ended', ...at },
-  ...Object.entries(PUSHES).map(([k, label]) => ({ key: `push${k}`, panel: 'Pushes: time given', label, ...at })),
-  // Add-ons, as the nurses name them: what is pushed, and what is piggybacked (`sub`: the part of the panel).
-  { key: 'zofran1', panel: 'Add-Ons', sub: 'Pushes', label: 'Zofran 4 mg', ...at },
-  { key: 'zofran2', panel: 'Add-Ons', sub: 'Pushes', label: 'Zofran 4 mg (second dose)', ...at },
-  { key: 'toradol', panel: 'Add-Ons', sub: 'Pushes', label: 'Toradol 30 mg', ...at },
-  { key: 'rocephinDose', panel: 'Add-Ons', sub: 'Piggy Backs', label: 'Rocephin dose', ...only('1 gram', '2 grams') },
-  { key: 'rocephinTime', panel: 'Add-Ons', sub: 'Piggy Backs', label: 'Rocephin time', ...at },
-  { key: 'benadryl', panel: 'Add-Ons', sub: 'Piggy Backs', label: 'Benadryl 25 mg', ...at },
+  // Left blank, these follow from the other times: the primary infusion ends when glutathione starts, or at the
+  // final pull when there is none; glutathione ends at the final pull.
+  { key: 'ivStop', panel: 'IV', label: 'Primary infusion ended', note: 'blank: at the glut start, or the pull', ...at },
+  { key: 'glutStop', panel: 'IV', label: 'Glut ended', note: 'blank: at the pull time', ...at },
   { key: 'oxygenStart', panel: 'Oxygen', label: 'Started', ...at },
   { key: 'oxygenStop', panel: 'Oxygen', label: 'Stopped', ...at },
   ...Object.entries(MAST).flatMap(([k, label]) => [
@@ -49,14 +110,27 @@ const NOTE_FIELDS = [
 export const LOG_FIELDS = [
   // Which IV it really is, when it differs from the eCW visit type. Shown beside "Valid IV?".
   { key: 'visitType', group: '', label: 'Visit Type', iv: true, ok: (v) => v !== '' && v.length <= 60 },
-  { key: 'vitals', group: 'Vitals', label: 'Values', mode: 'numeric', bp: true, ok: short(200) },
+  // What the note cannot go without is in the row itself; the rest is under "Note details".
+  { key: 'vitals', group: 'Vitals', label: 'BP', mode: 'numeric', bp: true, ok: short(200) },
+  { key: 'hr', group: 'Vitals', label: 'HR', title: 'Heart rate (/min)', ...between(20, 250) },
+  { key: 'rr', group: 'Vitals', label: 'Resp', title: 'Respirations (/min)', ...between(4, 60) },
+  { key: 'temp', group: 'Vitals', label: 'Temp', title: 'Temperature (F)', ...between(90, 110) },
+  { key: 'o2', group: 'Vitals', label: 'O2', title: 'Oxygen (%)', ...between(50, 100) },
   { key: 'ivLocation', group: 'IV', label: 'Location', options: LOCATIONS, ok: short(100) },
   { key: 'ivStart', group: 'IV', label: 'Start Time', type: 'time', ok: time },
   { key: 'ivInitials', group: 'IV', label: 'Initials', options: 'staff', ok: short(60) },
-  { key: 'nadMg', group: 'NAD', label: 'mg', options: range(50, 250, 50), ok: short(20) },
-  { key: 'pushCount', group: 'Pushes/Piggybacks', label: '#', options: range(0, 10, 1), ok: short(20) },
-  { key: 'pushNotes', group: 'Pushes/Piggybacks', label: 'Exception Notes', ok: short(500) },
-  { key: 'glutGrams', group: 'Glut', label: 'Grams', options: ['No GSH', ...range(0.2, 2, 0.2, 1)], ok: short(20) },
+  { key: 'nadMg', group: 'NAD', label: 'mg', options: ['25', ...range(50, 250, 50), '500'], ok: short(20) },
+  // Which were given, in two boxes of ticks, each with its number. Untouched, they are what the IV's own recipe gives.
+  { key: 'pushCount', group: 'Pushes', label: '#', options: range(0, 10, 1), ok: short(20) },
+  { key: 'pushes', group: 'Pushes', label: 'Which', usual: 'pushes', ...many([{ name: '', choices: PUSH_NAMES }]) },
+  { key: 'piggyCount', group: 'Piggybacks', label: '#', options: range(0, 6, 1), ok: short(20) },
+  { key: 'piggybacks', group: 'Piggybacks', label: 'Which', usual: 'piggybacks', ...many([{ name: '', choices: PIGGY_NAMES }]) },
+  { key: 'pushNotes', group: 'Pushes & Piggybacks', label: 'Notes', title: 'Anything else about the pushes and piggybacks', ok: short(500) },
+  { key: 'addOns', group: 'Add-Ons', label: 'Pushes and piggy backs', usual: 'addOns', ...many(ADD_ONS) },
+  // Rocephin is the one add-on with a time of its own: its boxes show in the Add-Ons cell once it is chosen.
+  { key: 'rocephinDose', within: 'addOns', label: 'Rocephin dose', ...only('1 gram', '2 grams') },
+  { key: 'rocephinTime', within: 'addOns', label: 'Rocephin time', ...at },
+  { key: 'glutGrams', group: 'Glut', label: 'Grams', options: ['No GSH', ...range(0.2, 2, 0.2, 1), '3.0'], ok: short(20) },
   { key: 'glutStart', group: 'Glut', label: 'Start Time', type: 'time', ok: time },
   { key: 'pullTime', group: 'Final Pull', label: 'Pull Time', type: 'time', ok: time },
   { key: 'pullInitials', group: 'Final Pull', label: 'Initials', options: 'staff', ok: short(60) },
@@ -86,7 +160,9 @@ export function logRows(date, appointments, logs) {
   const rows = appointments.filter((a) => a.date === date).sort(order).map((a) => {
     const log = byId.get(a.id);
     byId.delete(a.id);
-    return { id: a.id, date, column: Number(a.column), time: a.time, patientName: a.patientName, ivName: a.ivName, appt: withChosenIv(a, log), log: { ...log, visitType: log?.visitType || a.ivName } };
+    return { id: a.id, date, column: Number(a.column), time: a.time, patientName: a.patientName, ivName: a.ivName, appt: withChosenIv(a, log), log: { ...log, visitType: log?.visitType || a.ivName },
+      // Staff said the visit did not take place ({ at, by }): it is listed apart, and no prescription is missed for it.
+      ...(log?.noShow?.at ? { noShow: log.noShow } : {}) };
   });
   const left = [...byId.values()].filter((l) => LOG_FIELDS.some((f) => l[f.key])).sort(order)
     .map((l) => ({ id: l.id, date, column: Number(l.column), time: l.time, patientName: l.patientName, ivName: l.ivName, log: { ...l, visitType: l.visitType || l.ivName }, offSchedule: true }));

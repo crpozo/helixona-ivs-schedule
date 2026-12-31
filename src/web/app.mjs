@@ -1,6 +1,6 @@
 // Request routing. Input/outputs use the Lambda Function URL (payload v2) shapes.
 import { freeze, getStore, keepLists, newId } from '../shared/store.mjs';
-import { addDays, givenCount, membersOf, mergeSameOrders, combineSyncs, describeAppt, isIsoDate, parseAppt, parseRx, todayPT, uncoveredVisits } from '../shared/logic.mjs';
+import { addDays, givenCount, isNonInfusion, membersOf, mergeSameOrders, combineSyncs, describeAppt, isIsoDate, parseAppt, parseRx, todayPT, uncoveredVisits } from '../shared/logic.mjs';
 import { LOG_FIELDS, logRows, parseLogValue, staffNames, withChosenIv } from '../shared/log.mjs';
 import { buildNote, mayWrite, noteState } from '../shared/ecw-note.mjs';
 import { placeHere } from '../shared/presence.mjs';
@@ -131,8 +131,10 @@ export async function handle(event) {
   };
   const logView = async (date, extra) => {
     const [appts, logs, staff, prescriptions, noteSettings] = await Promise.all([list('appt'), store.list('log'), store.get('meta', 'staff'), listRx(), store.get('meta', 'ecwNote'), lastSyncs()]);
+    // Every IV the schedule has had lately, by the names eCW uses: any of them can be chosen as the visit's type.
+    const allIvs = [...new Set(appts.map((a) => a.ivName).filter((n) => n && !isNonInfusion(n)))].sort((a, b) => a.localeCompare(b));
     return page('Treatment log', 'log', views.logPage({
-      date, today, noteSettings, rows: logRows(date, appts, logs), prescriptions, staff: staffNames(staff?.names ?? [], logs, addDays(today, -60)), ...extra,
+      date, today, noteSettings, rows: logRows(date, appts, logs), prescriptions, staff: staffNames(staff?.names ?? [], logs, addDays(today, -60)), allIvs, ...extra,
     }), extra ? 400 : 200);
   };
   const today = todayPT();
@@ -149,7 +151,8 @@ export async function handle(event) {
     const days = [14, 30, 60].includes(Number(query.days)) ? Number(query.days) : 60;
     const [prescriptions, appointments, logs] = await Promise.all([listRx(), list('appt'), store.list('log'), lastSyncs()]);
     const logOf = new Map(logs.map((l) => [l.id, l]));
-    const rows = uncoveredVisits(appointments.map((a) => withChosenIv(a, logOf.get(a.id))), prescriptions, { from: addDays(today, -days), to: today });
+    // A visit that staff marked as a no-show or cancelled did not take place: no prescription is missed for it.
+    const rows = uncoveredVisits(appointments.filter((a) => !logOf.get(a.id)?.noShow?.at).map((a) => withChosenIv(a, logOf.get(a.id))), prescriptions, { from: addDays(today, -days), to: today });
     return page('Visits without a valid Rx', 'gaps', views.gapsPage({ rows, today, days }));
   }
   // A row of the list can stand for several stored records (the same order read twice, the doses of one
@@ -301,15 +304,29 @@ export async function handle(event) {
     const row = id ? await store.get('appt', id) ?? await store.get('log', id) : null;
     if (!row) return json({ error: 'This visit is no longer on the schedule. Reload the page.' }, 404);
     const updatedAt = new Date().toISOString();
-    await store.patch('log', id, {
+    const log = await store.patch('log', id, {
       date: row.date, column: Number(row.column), time: row.time ?? '', patientName: row.patientName, ivName: row.ivName ?? '',
       [field]: value, updatedAt, updatedBy: user.email,
-    });
+    }) ?? await store.get('log', id);
     // The day's log has changed: the other pages open on it hear so at their next "where is everyone" and show it at once.
     await store.put('here', { id: `day|${row.date}`, v: `${updatedAt} ${id} ${field}` });
     audit(user, `log.${field}`, id);
     const appt = field === 'visitType' && await store.get('appt', id);
-    return json({ ok: true, value, ...(appt && { light: views.validIv({ appt: withChosenIv(appt, { visitType: value }) }, await listRx()) }) });
+    // With another IV, or other notes about them, the pushes and piggybacks that go without saying are others.
+    return json({ ok: true, value, ...(['visitType', 'pushNotes'].includes(field) && { usual: views.usualFor(log, row.ivName) }), ...(appt && { light: views.validIv({ appt: withChosenIv(appt, { visitType: value }) }, await listRx()) }) });
+  }
+
+  // The visit did not take place (a no-show, or cancelled after the schedule was read): it leaves the day's list, and can
+  // be put back. Staff's word, kept with what was typed for the row; the visit itself still comes from eCW.
+  if (method === 'POST' && path === '/log/noshow') {
+    const { id, on } = parseForm(event);
+    const row = id ? await store.get('appt', id) ?? await store.get('log', id) : null;
+    if (!row) return json({ error: 'This visit is no longer on the schedule. Reload the page.' }, 404);
+    await store.patch('log', id, { date: row.date, column: Number(row.column), time: row.time ?? '', patientName: row.patientName, ivName: row.ivName ?? '',
+      noShow: on === '1' ? { at: new Date().toISOString(), by: user.email } : null });
+    await store.put('here', { id: `day|${row.date}`, v: `${new Date().toISOString()} ${id} noShow` });
+    audit(user, `log.noshow.${on === '1' ? 'set' : 'undo'}`, id);
+    return json({ ok: true });
   }
 
   // Who is in which box of a day's log. Each open page says where it is every few seconds and hears where the others

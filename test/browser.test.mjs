@@ -182,7 +182,7 @@ test('treatment log: where someone else is shows in their colour, and what they 
   const myId = createHash('sha256').update('here local-dev').digest('hex').slice(0, 24);
   // Another person with today's log open, as her own page would keep saying every few seconds.
   let hers = { row: 't', field: 'ivLocation', gone: false };
-  const say = () => store.put('here', { id: 'kathy', by: 'kathy@example.org', date: today, color: 0, at: new Date().toISOString(), ...hers });
+  const say = () => store.put('here', { id: 'dana', by: 'dana@example.org', date: today, color: 0, at: new Date().toISOString(), ...hers });
   await say();
   const saying = setInterval(say, 1000);
   try {
@@ -191,12 +191,12 @@ test('treatment log: where someone else is shows in their colour, and what they 
       // Her name is at the top, and the box she is in has a frame in her colour with her name on it.
       const tag = page.locator('tr[data-row="t"] td.f-ivLocation .who');
       await tag.waitFor();
-      assert.equal(await tag.innerText(), 'kathy');
-      assert.equal(await page.innerText('#log-people .person'), 'kathy');
+      assert.equal(await tag.innerText(), 'dana');
+      assert.equal(await page.innerText('#log-people .person'), 'dana');
       assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('tr[data-row="t"] td.f-ivLocation .who')).backgroundColor), 'rgb(26, 115, 232)');
       assert.equal(await page.locator('table.log .held').count(), 1);
       // She moves to a box that is folded away on this screen: the mark goes to that row's name.
-      hers = { row: 't', field: 'hr', gone: false };
+      hers = { row: 't', field: 'oxygenStart', gone: false };
       await page.locator('tr[data-row="t"] td.patient .who').waitFor();
       assert.equal(await tag.count(), 0);
       // Unfolded, it is on the box itself at the next round.
@@ -219,7 +219,138 @@ test('treatment log: where someone else is shows in their colour, and what they 
       await page.waitForFunction(() => !document.querySelector('table.log .who') && !document.querySelector('#log-people .person'), null, { timeout: 8000 });
       assert.equal(await page.locator('table.log .held').count(), 0);
     });
-  } finally { clearInterval(saying); await store.remove('here', 'kathy'); }
+  } finally { clearInterval(saying); await store.remove('here', 'dana'); }
+});
+
+test('treatment log: pushes, piggybacks and add-ons are ticked in the cell, a change of hydration is asked only when there is one', { skip: !chromium }, async () => {
+  await store.put('appt', { id: 'm', date: today, time: '10:00', column: 2, patientName: 'Sample Mito', ivName: 'Mito Boost', notes: '', status: 'scheduled', source: 'manual' });
+  try {
+    await withPage(async (page) => {
+      let windows = 0;
+      page.on('dialog', (d) => { windows++; d.dismiss(); });
+      await page.goto(`${base}/log`);
+      const row = page.locator('tr[data-row="m"]');
+      const saved = async (field) => (await store.get('log', 'm'))?.[field];
+      // Untouched, the pushes are those of the IV's own recipe, and the box says so. Nothing is saved yet.
+      const pushes = row.locator('td.f-pushes');
+      const piggybacks = row.locator('td.f-piggybacks');
+      assert.deepEqual([await pushes.locator('.chosen').innerText(), await piggybacks.locator('.chosen').innerText()], ['Methylcobalamin, Pyridoxine, Leucovorin', 'Magnesium Sulfate, Levocarnitine']);
+      assert.deepEqual([await pushes.locator('details').getAttribute('class'), await piggybacks.locator('details').getAttribute('class')], ['multi usual', 'multi usual']);
+      assert.deepEqual([await saved('pushes'), await saved('piggybacks')], [undefined, undefined]);
+      // One that was not given is unticked: what is left is kept, and the number follows.
+      await pushes.locator('summary').click();
+      await pushes.locator('.choices label', { hasText: 'Leucovorin' }).click();
+      await until('saved', async () => (await saved('pushes')) === 'Methylcobalamin, Pyridoxine' && (await saved('pushCount')) === '2');
+      assert.deepEqual([await pushes.locator('.chosen').innerText(), await pushes.locator('details').getAttribute('class'), await row.locator('[data-log=pushCount]').inputValue()],
+        ['Methylcobalamin, Pyridoxine', 'multi', '2']);
+      await pushes.locator('[data-multi-done]').click();
+      assert.equal(await pushes.locator('.choices').isVisible(), false);
+      // Piggybacks have a box and a number of their own; the pushes' are not touched by them.
+      await piggybacks.locator('summary').click();
+      assert.deepEqual(await piggybacks.locator('.choices label').allInnerTexts(), ['Magnesium Sulfate', 'Magnesium Chloride', 'Levocarnitine']);
+      await piggybacks.locator('.choices label', { hasText: 'Levocarnitine' }).click();
+      await until('saved', async () => (await saved('piggybacks')) === 'Magnesium Sulfate' && (await saved('piggyCount')) === '1');
+      assert.deepEqual([await row.locator('[data-log=piggyCount]').inputValue(), await row.locator('[data-log=pushCount]').inputValue(), await saved('pushes')], ['1', '2', 'Methylcobalamin, Pyridoxine']);
+      await piggybacks.locator('[data-multi-done]').click();
+      // Add-ons, by group. Rocephin is the one with a time of its own: its boxes show once it is ticked.
+      const addOns = row.locator('td.f-addOns');
+      assert.equal(await addOns.locator('.with').isVisible(), false);
+      await addOns.locator('summary').click();
+      assert.deepEqual(await addOns.locator('.choices .grp').allInnerTexts(), ['PUSHES', 'PIGGY BACKS']);
+      await addOns.locator('.choices label', { hasText: 'Rocephin' }).click();
+      await addOns.locator('.choices label', { hasText: 'Toradol' }).click();
+      await until('saved', async () => (await saved('addOns')) === 'Toradol 30 mg, Rocephin');
+      assert.equal(await addOns.locator('.with').isVisible(), true);
+      await page.keyboard.press('Escape'); // closes the list, nothing else
+      assert.equal(await addOns.locator('.choices').isVisible(), false);
+      await addOns.locator('[data-log=rocephinDose]').selectOption('1 gram');
+      await addOns.locator('[data-now]').click();
+      await until('saved', async () => (await saved('rocephinDose')) === '1 gram' && /^\d\d:\d\d$/.test(await saved('rocephinTime') ?? ''));
+      // Everything unticked says that none was given, which is not the same as untouched.
+      await addOns.locator('summary').click();
+      await addOns.locator('.choices label', { hasText: 'Rocephin' }).click();
+      await addOns.locator('.choices label', { hasText: 'Toradol' }).click();
+      await until('saved', async () => (await saved('addOns')) === 'None');
+      assert.deepEqual([await addOns.locator('.chosen').innerText(), await addOns.locator('.with').isVisible()], ['None', false]);
+      await page.click('.bar h2'); // a click elsewhere closes the list
+      assert.equal(await addOns.locator('.choices').isVisible(), false);
+
+      // A change of hydration: the tick opens the list of bags, and taking the tick away clears what was chosen.
+      await row.locator('[data-more]').click();
+      const bag = page.locator('#more-m [data-log=bag]');
+      assert.equal(await bag.isVisible(), false);
+      await page.locator('#more-m [data-toggle]').check();
+      assert.equal(await bag.isVisible(), true);
+      await bag.selectOption('No hydration');
+      await until('saved', async () => (await saved('bag')) === 'No hydration');
+      await page.locator('#more-m [data-toggle]').uncheck();
+      await until('cleared', async () => (await saved('bag')) === '');
+      assert.equal(await bag.isVisible(), false);
+      // With another IV, the pushes that go without saying are that IV's, once untouched again. Notes that list what
+      // was given (as staff wrote them before these boxes) say it instead, as soon as they are typed.
+      await store.patch('log', 'm', { pushes: '', piggybacks: '' });
+      await page.waitForFunction(() => document.getElementById('log-status').textContent === 'All saved'); // or leaving the page asks first
+      await page.reload();
+      await page.locator('tr[data-row="m"] [data-log=visitType]').selectOption('__other');
+      await page.keyboard.type('Flow 10');
+      await page.keyboard.press('Enter');
+      await until('saved', async () => (await saved('visitType')) === 'Flow 10');
+      await page.waitForFunction(() => document.querySelector('tr[data-row="m"] td.f-pushes .chosen').textContent === 'Methylcobalamin, B Complex 100, Dexpanthenol');
+      assert.equal(await page.locator('tr[data-row="m"] td.f-piggybacks .chosen').innerText(), 'Choose…');
+      await page.locator('tr[data-row="m"] [data-log=pushNotes]').fill('Mag, B12, Bcomp');
+      await page.keyboard.press('Tab');
+      await page.waitForFunction(() => document.querySelector('tr[data-row="m"] td.f-piggybacks .chosen').textContent === 'Magnesium Sulfate');
+      assert.deepEqual([await page.locator('tr[data-row="m"] td.f-pushes .chosen').innerText(), await page.locator('tr[data-row="m"] td.f-pushes details').getAttribute('class'), await saved('pushes')],
+        ['Methylcobalamin, B Complex 100', 'multi usual noted', '']);
+      assert.equal(windows, 0);
+    });
+  } finally { await store.remove('appt', 'm'); await store.remove('log', 'm'); }
+});
+
+test('treatment log: a patient can be opened alone and filled in box by box, and a no-show leaves the list', { skip: !chromium }, async () => {
+  await store.put('appt', { id: 'u', date: today, time: '11:00', column: 3, patientName: 'Sample Later', ivName: 'Mito Boost', notes: '', status: 'scheduled', source: 'manual' });
+  try { await withPage(async (page) => {
+    await page.goto(`${base}/log`);
+    const names = await page.locator('tr[data-row] [data-open]').allInnerTexts();
+    assert.deepEqual(names, ['Sample Today', 'Sample Later']);
+    // The name opens that patient alone: the same boxes as a form, the rest of the day out of the way.
+    await page.locator('tr[data-row="t"] [data-open]').click();
+    assert.equal(await page.locator('.one-bar .whom strong').innerText(), 'Sample Today');
+    assert.equal(await page.locator('tr[data-row]:visible').count(), 1);
+    assert.equal(await page.isVisible('#more-t'), true);            // with what is usually folded under it
+    assert.equal(await page.isVisible('table.log thead'), false);
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute('data-log')), 'vitals'); // ready to type the first value
+    // Typed there, it is the same box as in the table: it saves by itself.
+    await page.locator('tr[data-row="t"] [data-log="vitals"]').fill('11872'); // (the box may hold an earlier value)
+    await page.keyboard.press('Tab');
+    await until('saved', async () => (await store.get('log', 't'))?.vitals === '118/72');
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute('data-log')), 'hr'); // Tab goes on to the next box
+    // Next and Previous go through the day's patients; Done, or Escape, goes back to the table at that patient.
+    const at = names.indexOf('Sample Today');
+    if (at < names.length - 1) {
+      await page.locator('.one-bar button', { hasText: 'Next' }).click();
+      assert.equal(await page.locator('.one-bar .whom strong').innerText(), names[at + 1]);
+      await page.locator('.one-bar button', { hasText: 'Previous' }).click();
+    }
+    assert.equal(await page.locator('.one-bar .whom strong').innerText(), 'Sample Today');
+    await page.keyboard.press('Escape');
+    assert.deepEqual([await page.locator('.one-bar').count(), await page.isVisible('table.log thead'), await page.isVisible('#more-t'), await page.locator('tr[data-row]:visible').count()], [0, true, false, names.length]);
+    assert.equal(await page.inputValue('tr[data-row="t"] [data-log="vitals"]'), '118/72');
+    await page.locator('tr[data-row="t"] [data-open]').click();
+    await page.locator('.one-bar button', { hasText: 'Done' }).click();
+    assert.equal(await page.locator('.one-bar').count(), 0);
+
+    // "No-show or cancelled", from the patient's details: the visit goes to its own place at the end, and can be put back.
+    await page.click('tr[data-row="t"] [data-more]');
+    await Promise.all([page.waitForNavigation(), page.click('#more-t [data-noshow]')]);
+    assert.equal(await page.locator('tr[data-row="t"]').count(), 0);
+    assert.match(await page.innerText('tbody.away'), /No-show or cancelled[^]*Sample Today[^]*Put back/);
+    assert.equal((await store.get('log', 't')).vitals, '118/72'); // what was typed is kept
+    await Promise.all([page.waitForNavigation(), page.click('tr[data-gone="t"] [data-noshow]')]);
+    assert.equal(await page.locator('tr[data-row="t"]').count(), 1);
+    assert.equal(await page.locator('tbody.away').count(), 0);
+    assert.equal(await page.inputValue('tr[data-row="t"] [data-log="vitals"]'), '118/72');
+  }); } finally { await store.remove('appt', 'u'); }
 });
 
 test('treatment log: a box that cannot be saved keeps its day on screen, and so does a lost connection', { skip: !chromium }, async () => {

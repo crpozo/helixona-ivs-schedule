@@ -318,6 +318,15 @@ test('treatment log: rows come from the schedule, each box saves by itself, noth
   assert.match(r.body, /<option selected>Flow 25<\/option><optgroup label="Valid prescriptions"><option>Chelation<\/option><\/optgroup>/);
   const changed = JSON.parse((await save('l1', 'visitType', 'Chelation')).body);
   assert.equal(changed.light.level, 'green');
+  // With another IV, the pushes and piggybacks that go without saying are that IV's (none known for this one).
+  assert.deepEqual(changed.usual, { from: 'recipe', pushes: '', piggybacks: '', addOns: '' });
+  assert.deepEqual(JSON.parse((await save('l2', 'visitType', 'Mito Boost')).body).usual, { from: 'recipe', pushes: 'Methylcobalamin, Pyridoxine, Leucovorin', piggybacks: 'Magnesium Sulfate, Levocarnitine', addOns: '' });
+  // Notes that list what was given say it instead (as staff wrote them before the boxes of ticks); other notes do not.
+  assert.deepEqual(JSON.parse((await save('l2', 'pushNotes', 'B12, Bcomp')).body).usual, { from: 'notes', pushes: 'Methylcobalamin, B Complex 100', piggybacks: 'None', addOns: '' });
+  assert.deepEqual(JSON.parse((await save('l2', 'pushNotes', 'Zofran, Mag, Carni, Vit12, Pyro')).body).usual, { from: 'notes', pushes: 'Methylcobalamin, Pyridoxine', piggybacks: 'Magnesium Sulfate, Levocarnitine', addOns: 'Zofran 4 mg' });
+  assert.deepEqual(JSON.parse((await save('l2', 'pushNotes', 'refused B complex')).body).usual.from, 'recipe');
+  assert.equal((await save('l2', 'pushNotes', '')).statusCode, 200);
+  assert.equal((await save('l2', 'visitType', 'Flow 25')).statusCode, 200);
   assert.match(changed.light.html, /Yes[\s\S]*eCW says Flow 25/);
   assert.match((await req('GET', `/day?date=${date}`)).body, /Chelation <span class="muted small">\(eCW: Flow 25\)/);
   await req('POST', '/appt/given', { id: 'l1' }); // counted against the IV that was really given
@@ -330,7 +339,19 @@ test('treatment log: rows come from the schedule, each box saves by itself, noth
   assert.match(bad.body, /<table class="log"[\s\S]*value="Mito Boost"/);
   const added = await req('POST', '/appt', add);
   assert.equal(added.headers.location, `/log?date=${date}`);
-  assert.match((await req('GET', `/log?date=${date}`)).body, /<td class="patient">Walk In</);
+  r = await req('GET', `/log?date=${date}`);
+  assert.match(r.body, /<td class="patient"><button type="button" class="pt" data-open title="[^"]+">Walk In<\/button>/); // the name opens that patient alone
+  // Every IV on the schedule can be chosen as the visit's type, not only those with a valid prescription.
+  assert.match(r.body.split('data-row="l3"')[1].split('</tr>')[0], /<optgroup label="All IVs">(?:<option>[^<]+<\/option>)*<option>Mito Boost<\/option>(?:<option>[^<]+<\/option>)*<\/optgroup><option value="__other">Other…<\/option>/);
+  // A no-show or cancelled visit leaves the list for a place of its own at the end, keeps what was typed, and can be put back.
+  assert.equal((await req('POST', '/log/noshow', { id: 'nobody', on: '1' })).statusCode, 404);
+  assert.equal((await req('POST', '/log/noshow', { id: 'l3', on: '1' })).statusCode, 200);
+  r = await req('GET', `/log?date=${date}`);
+  assert.doesNotMatch(r.body, /data-row="l3"/);
+  assert.match(r.body, /<tbody class="away no-print"><tr class="sec"><th colspan="\d+"><span>No-show or cancelled<\/span><\/th><\/tr><tr data-gone="l3">[^]*?Log l3[^]*?marked \d+\/\d+\/\d{4} by local-dev<\/span> <button type="button" class="link small" data-noshow="0">Put back<\/button>/);
+  assert.deepEqual([...r.body.matchAll(/<td class="n">(\d*)<\/td>/g)].map((m) => m[1]).filter(Boolean), ['1', '2', '3']); // the others are numbered without it
+  assert.equal((await req('POST', '/log/noshow', { id: 'l3', on: '0' })).statusCode, 200);
+  assert.match((await req('GET', `/log?date=${date}`)).body, /data-row="l3"/);
   await store.remove('appt', 'l1'); // e.g. moved in eCW after the entries were made
   r = await req('GET', `/log?date=${date}`);
   assert.match(r.body, /No longer on the schedule[\s\S]*data-row="l1"/);
@@ -349,11 +370,11 @@ test('treatment log: each open page says which box it is in and hears where the 
   assert.deepEqual([mine.date, mine.row, mine.field, mine.color, mine.gone, /^[0-9a-f]{24}$/.test(mine.id)], [date, 'h1', 'vitals', 0, false, true]);
   // Someone else on the same day shows with a name and a colour; someone on another day, or long gone, does not.
   const at = new Date().toISOString();
-  await store.put('here', { id: 'k', by: 'kathy@example.org', date, row: 'h1', field: 'ivStart', color: 0, at });
-  await store.put('here', { id: 'n', by: 'nick@example.org', date: '2031-06-01', row: 'x', field: 'notes', color: 1, at });
+  await store.put('here', { id: 'k', by: 'dana@example.org', date, row: 'h1', field: 'ivStart', color: 0, at });
+  await store.put('here', { id: 'n', by: 'pat@example.org', date: '2031-06-01', row: 'x', field: 'notes', color: 1, at });
   await store.put('here', { id: 'o', by: 'old@example.org', date, row: 'h1', field: 'notes', color: 2, at: new Date(Date.now() - 60_000).toISOString() });
   r = await here({ row: 'h1', field: 'vitals' });
-  assert.deepEqual(r.others, [{ name: 'kathy', color: '#1a73e8', row: 'h1', field: 'ivStart' }]);
+  assert.deepEqual(r.others, [{ name: 'dana', color: '#1a73e8', row: 'h1', field: 'ivStart' }]);
   assert.equal((await store.list('here')).find((x) => x.by === 'local-dev').color, 1); // hers was taken: another one
   // A box that does not exist is no place; a missing day is refused.
   await here({ row: 'h1', field: 'patientName<script>' });
@@ -379,13 +400,18 @@ test('treatment log: the rest of the eCW note is kept under each row and checked
   await store.put('appt', { id: 'n1', date, column: 1, time: '08:00', patientName: 'Note One', ivName: 'Mito Boost', status: 'scheduled' });
   await store.put('appt', { id: 'n2', date, column: 1, time: '09:00', patientName: 'Note Two', ivName: 'MastC', status: 'scheduled' });
   const save = (field, value) => req('POST', '/log/save', { id: 'n1', field, value });
-  const good = { hr: '75', rr: '18', temp: '98.9', o2: '99', portFlushed: 'Yes', ivStop: '10:00', glutStop: '10:20', pushMethylB12: '08:02', pushMagSulfate: '08:10', rocephinDose: '1 gram', zofran2: '09:00', oxygenStart: '08:30', mastToradolStop: '09:15' };
+  const good = { hr: '75', rr: '18', temp: '98.9', o2: '99', portFlushed: 'Yes', ivStop: '10:00', glutStop: '10:20', pushes: 'Methylcobalamin, Thiamine', piggybacks: 'Magnesium Sulfate', addOns: 'Zofran 4 mg, Rocephin', rocephinDose: '1 gram', rocephinTime: '07:50',
+    bag: 'Normal Saline 1000 mL', nadMg: '500', glutGrams: '3.0', oxygenStart: '08:30', mastToradolStop: '09:15' };
   for (const [k, v] of Object.entries(good)) assert.equal((await save(k, v)).statusCode, 200, k);
-  for (const [k, v] of [['hr', '750'], ['temp', '37'], ['o2', 'ok'], ['rr', '1/2'], ['portFlushed', 'maybe'], ['rocephinDose', '3 grams'], ['pushMethylB12', '8:2']]) {
+  // Out of range, not on the list, not in the list's wording, twice the same, or sterile water (which is never recorded).
+  for (const [k, v] of [['hr', '750'], ['temp', '37'], ['o2', 'ok'], ['rr', '1/2'], ['portFlushed', 'maybe'], ['rocephinDose', '3 grams'], ['rocephinTime', '8:2'], ['pushes', 'Zofran 4 mg'], ['pushes', 'Thiamine, Thiamine'], ['pushes', 'Magnesium Sulfate'], ['piggybacks', 'Methylcobalamin'],
+    ['addOns', 'Rocephin 1g'], ['bag', 'Sterile Water 500 mL'], ['pushMethylB12', '08:02']]) {
     const r = await save(k, v);
-    assert.equal(r.statusCode, 400, k);
+    assert.equal(r.statusCode, 400, `${k} ${v}`);
   }
-  assert.equal(JSON.parse((await save('hr', '750')).body).error, 'Heart rate (/min): Enter a number from 20 to 250.');
+  assert.equal(JSON.parse((await save('hr', '750')).body).error, 'HR: Enter a number from 20 to 250.');
+  assert.equal((await save('pushes', 'None')).statusCode, 200); // none was given
+  assert.equal((await save('pushes', good.pushes)).statusCode, 200);
   const { n1 } = JSON.parse((await req('GET', `/log/values?date=${date}`)).body).rows;
   for (const [k, v] of Object.entries(good)) assert.equal(n1[k], v);
   assert.equal((await save('hr', '')).statusCode, 200); // a mistake can be taken out
@@ -396,17 +422,50 @@ test('treatment log: the rest of the eCW note is kept under each row and checked
   assert.deepEqual(keys(first), keys(second));
   assert.match(first, /<tr class="more no-print" id="more-n1" data-of="n1" hidden>/); // folded until asked for
   // The folded part says whose it is and closes from its own corner; a list's "Other…" is typed in the cell, with no window on top.
-  assert.match(first, /<div class="panel-head"><strong>[^<]+<\/strong><span class="muted">Note details: [^<]+<\/span><button type="button" class="link small" data-close>Close<\/button><\/div>/);
+  assert.match(first, /<div class="panel-head"><strong>[^<]+<\/strong><span class="muted">Note details: [^<]+<\/span>\n<button type="button" class="link small" data-noshow="1" title="[^"]+">No-show or cancelled<\/button><button type="button" class="link small" data-close>Close<\/button><\/div>/);
   assert.doesNotMatch((await req('GET', '/app.js')).body, /window\.prompt/);
-  // Add-ons are grouped as the nurses name them: what is pushed, then what is piggybacked. Oxygen has its own place.
-  const addOns = /<section class="g-nad"><h4>Add-Ons<\/h4><div class="parts">([^]*?)<\/section>/.exec(first)[1];
-  const part = (name) => [...new RegExp(`<h5>${name}</h5><div class="flds">([^]*?)</div></div>(?:<div class="part">|</div>$)`).exec(addOns)[1].matchAll(/<div class="fld"><span>([^<]+)<\/span>/g)].map((m) => m[1]);
-  assert.deepEqual([part('Pushes'), part('Piggy Backs')], [['Zofran 4 mg', 'Zofran 4 mg (second dose)', 'Toradol 30 mg'], ['Rocephin dose', 'Rocephin time', 'Benadryl 25 mg']]);
-  assert.ok(addOns.indexOf('<h5>Pushes</h5>') < addOns.indexOf('<h5>Piggy Backs</h5>'));
-  assert.match(first, /aria-label="Add-Ons, Piggy Backs: Benadryl 25 mg, [^"]+"/);
+  // What the note cannot go without is in the row itself, in this order; the five vital signs are side by side.
+  const row = first.slice(0, first.indexOf('<tr class="more'));
+  assert.deepEqual(keys(row), ['visitType', 'vitals', 'hr', 'rr', 'temp', 'o2', 'ivLocation', 'ivStart', 'ivInitials', 'nadMg', 'pushCount', 'pushes', 'piggyCount', 'piggybacks', 'pushNotes', 'addOns', 'rocephinDose', 'rocephinTime', 'glutGrams', 'glutStart', 'pullTime', 'pullInitials', 'notes']);
+  assert.match(body, /<th colspan="5" class="start g-vit">Vitals<\/th><th colspan="3" class="start g-iv">IV<\/th><th colspan="1" class="start g-nad">NAD<\/th><th colspan="2" class="start g-push">Pushes<\/th><th colspan="2" class="start g-pig">Piggybacks<\/th><th colspan="1" class="start g-pig">Pushes &amp; Piggybacks<\/th><th colspan="1" class="start g-add">Add-Ons<\/th>/);
+  assert.match(body, /<th class="g-vit start">BP<\/th><th class="g-vit" title="Heart rate \(\/min\)">HR<\/th><th class="g-vit" title="Respirations \(\/min\)">Resp<\/th><th class="g-vit" title="Temperature \(F\)">Temp<\/th><th class="g-vit" title="Oxygen \(%\)">O2<\/th>/);
+  // Pushes and piggybacks: which ones, as a list of ticks in the cell, each with its number. No time is asked for any.
+  const ticks = (cell) => [...row.split(`f-${cell}"`)[1].split('</details>')[0].matchAll(/<label><input type="checkbox" value="([^"]+)"( checked)?>/g)].map((m) => `${m[1]}${m[2] ? '*' : ''}`);
+  assert.match(row, /<td class="g-push f-pushes" data-label="Pushes: Which"><details class="multi" data-multi><summary aria-label="Pushes: Which, Note One"><span class="chosen">Methylcobalamin, Thiamine<\/span><\/summary>/);
+  assert.deepEqual(ticks('pushes'), ['Methylcobalamin*', 'B Complex 100', 'Dexpanthenol', 'Pyridoxine', 'Leucovorin', 'Thiamine*']);
+  assert.match(row, /<td class="g-pig f-piggybacks" data-label="Piggybacks: Which"><details class="multi" data-multi><summary aria-label="Piggybacks: Which, Note One"><span class="chosen">Magnesium Sulfate<\/span><\/summary>/);
+  assert.deepEqual(ticks('piggybacks'), ['Magnesium Sulfate*', 'Magnesium Chloride', 'Levocarnitine']);
+  assert.match(row, /<td class="g-pig start f-piggyCount" data-label="Piggybacks: #"><select data-log="piggyCount"/);
+  assert.doesNotMatch(body, /Pushes: time given|pushMethylB12/);
+  // Left untouched, they are those of the IV's own recipe, and the box says so (the second row is a mast cell IV: none known).
+  assert.match(second, /<details class="multi" data-multi><summary aria-label="Pushes: Which, Note Two"><span class="chosen"><span class="muted">Choose…<\/span><\/span>/);
+  await store.put('appt', { id: 'n3', date, column: 2, time: '10:00', patientName: 'Note Three', ivName: 'Mito Boost', status: 'scheduled' });
+  let third = (await req('GET', `/log?date=${date}`)).body.split('data-row="n3"')[1].split('</tr>')[0];
+  assert.match(third, /<details class="multi usual" data-multi><summary[^>]*><span class="chosen">Methylcobalamin, Pyridoxine, Leucovorin<\/span>[^]*?<input type="hidden" data-log="pushes" data-saved="" value="" data-usual="Methylcobalamin, Pyridoxine, Leucovorin" data-from="recipe"/);
+  assert.match(third, /<details class="multi usual" data-multi><summary[^>]*><span class="chosen">Magnesium Sulfate, Levocarnitine<\/span>[^]*?<input type="hidden" data-log="piggybacks" data-saved="" value="" data-usual="Magnesium Sulfate, Levocarnitine" data-from="recipe"/);
+  // A row from before the boxes of ticks, with the names in its notes: the boxes show what the notes say, and say so.
+  await store.patch('log', 'n3', { date, pushCount: '2', pushNotes: 'B12, Bcomp' });
+  third = (await req('GET', `/log?date=${date}`)).body.split('data-row="n3"')[1].split('</tr>')[0];
+  assert.match(third, /<details class="multi usual noted" data-multi><summary[^>]*><span class="chosen">Methylcobalamin, B Complex 100<\/span>[^]*?data-log="pushes" data-saved="" value="" data-usual="Methylcobalamin, B Complex 100" data-from="notes"/);
+  assert.match(third, /<details class="multi usual noted" data-multi><summary aria-label="Piggybacks: Which, Note Three"><span class="chosen">None<\/span>[^]*?data-log="piggybacks" data-saved="" value="" data-usual="None" data-from="notes"/);
+  await store.remove('log', 'n3');
+  // Add-ons are grouped as the nurses name them: what is pushed, then what is piggybacked. Rocephin alone has a time: its
+  // boxes are in the same cell, shown once it is chosen.
+  const addOns = row.split('f-addOns')[1];
+  assert.deepEqual([...addOns.split('</details>')[0].matchAll(/<span class="grp">([^<]+)<\/span>|<label><input type="checkbox" value="([^"]+)"( checked)?>/g)].map((m) => m[1] ?? `${m[2]}${m[3] ? '*' : ''}`),
+    ['Pushes', 'Zofran 4 mg*', 'Zofran 4 mg (second dose)', 'Toradol 30 mg', 'Piggy Backs', 'Rocephin*', 'Benadryl 25 mg']);
+  assert.match(addOns, /<div class="with" data-with="Rocephin"><div class="fld"><span>Rocephin dose<\/span><select data-log="rocephinDose"[^]*?<span>Rocephin time<\/span><input type="time" value="07:50" data-log="rocephinTime"/);
+  assert.match(second.split('f-addOns')[1], /<div class="with" data-with="Rocephin" hidden>/);
+  // The lists have what was asked for: NAD 25 and 500, glutathione 3.0, and no sterile water anywhere.
+  assert.match(row, /data-log="nadMg"[^>]*><option value=""><\/option><option>25<\/option><option>50<\/option>[^]*?<option>250<\/option><option selected>500<\/option><option value="__other">/);
+  assert.match(row, /data-log="glutGrams"[^>]*>[^]*?<option>2\.0<\/option><option selected>3\.0<\/option><option value="__other">/);
+  assert.doesNotMatch(body, /Sterile Water/);
+  // A change of hydration is asked only when there is one: a tick opens the list of bags.
+  assert.match(first, /<div class="fld tog"><label class="tick"><input type="checkbox" data-toggle checked> Hydration change<\/label><select data-log="bag"[^>]*><option value=""><\/option><option>No hydration<\/option><option>Normal Saline 250 mL<\/option><option>Normal Saline 500 mL<\/option><option selected>Normal Saline 1000 mL<\/option><option>Lactated Ringers 250 mL<\/option><option>Lactated Ringers 500 mL<\/option><option>Lactated Ringers 1000 mL<\/option><\/select>/);
+  assert.match(second, /<label class="tick"><input type="checkbox" data-toggle> Hydration change<\/label><select data-log="bag"[^>]* hidden>/);
   assert.match(first, /<section class="g-vit"><h4>Oxygen<\/h4><div class="flds"><div class="fld"><span>Started<\/span>[^]*?<span>Stopped<\/span>/);
   assert.doesNotMatch(first, /Extra medicines/);
-  assert.match(second, /<details class="g-glut" open>/); // a mast cell IV shows its medicines
+  assert.match(second, /<details class="g-glut" data-mast open>/); // a mast cell IV shows its medicines
 });
 
 test('treatment log: "Send to eCW" checks the row, starts the robot once and shows how it went', async () => {
@@ -414,7 +473,7 @@ test('treatment log: "Send to eCW" checks the row, starts the robot once and sho
   const { runWrite } = await import('../src/sync/index.mjs');
   const store = await getStore();
   const date = '2031-07-08';
-  const filled = { vitals: '124/75', hr: '75', rr: '18', temp: '98.9', o2: '99', ivLocation: 'L forearm', ivStart: '08:00', ivStop: '10:00', ivInitials: 'Lee Demo RN', nadMg: '250', pushMethylB12: '08:02' };
+  const filled = { vitals: '124/75', hr: '75', rr: '18', temp: '98.9', o2: '99', ivLocation: 'L forearm', ivStart: '08:00', pullTime: '10:00', ivInitials: 'Lee Demo RN', nadMg: '250' };
   const visit = async (id, patientName, fill = true) => {
     await store.put('appt', { id, date, column: 1, time: '08:00', patientName, ivName: 'Mito Boost', status: 'scheduled' });
     await store.put('rx', { id: `rx-${id}`, patientName, ivName: 'Mito Boost', prescribedDate: '2031-05-01', expDate: '2031-10-01', quantity: 20, used: 2, prescriber: 'Sample, Sam', diagnoses: [{ code: 'E88.40', name: 'Mito' }] });

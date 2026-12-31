@@ -17,7 +17,7 @@ const today = todayPT();
 const usDay = `${today.slice(5, 7)}/${today.slice(8)}/${today.slice(0, 4)}`;
 
 const log = { vitals: '124/75', hr: '75', rr: '18', temp: '98.9', o2: '99', ivLocation: 'L forearm', ivStart: '08:00', ivStop: '10:00', ivInitials: 'Lee Demo RN', nadMg: '250',
-  pushMethylB12: '08:02', pushMagSulfate: '08:10', glutGrams: '1.0', glutStart: '10:00', glutStop: '10:20', zofran2: '09:30', zofran1: '09:00', benadryl: '09:20', oxygenStart: '09:00', oxygenStop: '09:40',
+  pushes: 'Methylcobalamin', piggybacks: 'Magnesium Sulfate', glutGrams: '1.0', glutStart: '10:00', glutStop: '10:20', addOns: 'Zofran 4 mg, Zofran 4 mg (second dose), Rocephin, Benadryl 25 mg', oxygenStart: '09:00', oxygenStop: '09:40',
   rocephinDose: '1 gram', rocephinTime: '07:50', portFlushed: 'Yes' };
 const planFor = (patientName, time, changes = {}, more = {}) => {
   const appt = { id: 'a', date: today, time, column: 2, patientName, ivName: 'Mito Boost', status: 'scheduled', ...more };
@@ -58,9 +58,9 @@ test('note writer: fills the form, assessments and vitals of the right visit, an
       'IV Push of less than 16 minutes | Rocephin : In a sterile fashion, Rocephin was reconstituted.', 'Dosage: 1 Gram', `Push Time: ${usDay} 07:50 AM`,
       'Primary Infusion - Mito Boost', 'Concurrent Infusion: In a sterile fashion, 250mg of NAD was drawn into a separate sterile syringe',
       `Start Date/Time: ${usDay} 08:00 AM`, `Stop Date/Time: ${usDay} 10:00 AM`, 'Total Infusion Time: 1.5 to 2.5 Hours',
-      'IV Push of less than 16 minutes | Methylcobalamin : In a sterile fashion it was drawn in a separate sterile syringe.', `Push Time: ${usDay} 08:02 AM`,
-      'IV Push of less than 16 minutes | Magnesium Sulfate : In a sterile fashion it was drawn in a separate sterile syringe.', `Push Time: ${usDay} 08:10 AM`,
-      `Zofran: 4mg ${usDay} 09:00 AM`, `Zofran: 4mg ${usDay} 09:30 AM`, `Benadryl: 25mg ${usDay} 09:20 AM`,
+      'IV Push of less than 16 minutes | Methylcobalamin : In a sterile fashion it was drawn in a separate sterile syringe.', `Push Time: ${usDay} 08:01 AM`,
+      'IV Push of less than 16 minutes | Magnesium Sulfate : In a sterile fashion it was drawn in a separate sterile syringe.', `Push Time: ${usDay} 08:04 AM`, // piggybacked: after every push
+      `Zofran: 4mg ${usDay} 08:02 AM`, `Zofran: 4mg ${usDay} 08:03 AM`, `Benadryl: 25mg ${usDay} 08:05 AM`,
       `Oxygen Start: ${usDay} 09:00 AM`, `Oxygen Stop: ${usDay} 09:40 AM`,
       'Sequential IV Infusion | Glutathione:', `Start Time: ${usDay} 10:00 AM`, `Stop Time: ${usDay} 10:20 AM`, 'In a sterile fashion, 1,000mg of Glutathione (200 mg/mL) was drawn',
       ...['Sterile Water 500mL', 'Ascorbic Acid 500mg/mL', 'Plenamine 15% Amino Acid', 'Calcium Gluconate 100mg/mL', 'Taurine 50mg/mL Injectable', 'Dexpanthenol 250mg/mL Injectable', 'B-Complex',
@@ -93,12 +93,12 @@ test('note writer: Medicare and Anthem get their own form, and an older visit is
   await withEcw(async (page, write) => {
     const appt = { id: 'a', date: today, time: '08:00', column: 2, patientName: 'Test, Pat,(Patty Demo...)', ivName: 'Cell Boost', status: 'scheduled' };
     const rx = { id: 'r', patientName: appt.patientName, ivName: 'Cell Boost', prescribedDate: addDays(today, -30), expDate: addDays(today, 90), quantity: 60, used: 1, prescriber: 'Sample, Sam', diagnoses: [{ code: 'E88.40', name: '' }] };
-    const { problems, plan } = buildNote({ appt, log: { ...log, nadMg: '', bag: 'Sterile Water 250 mL' }, prescriptions: [rx] });
+    const { problems, plan } = buildNote({ appt, log: { ...log, nadMg: '', bag: 'Normal Saline 500 mL' }, prescriptions: [rx] });
     assert.deepEqual(problems, []);
     await write(plan);
     const text = (await state(page)).charts.pat.form;
     assert.match(text, /Primary Infusion - Cellular Boost\n/);
-    assert.match(text, /\nSterile Water 250mL \| NDC/);
+    assert.match(text, /\n0\.9% Sodium Chloride 500mL \| NDC/);
     assert.doesNotMatch(text, /Concurrent Infusion|BR\+\/NAD|Sterile Water 500mL/);
   });
   // A trial fills and checks everything and saves nothing.

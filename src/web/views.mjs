@@ -3,7 +3,7 @@ import {
   IV_COLUMNS, STATUS_LABEL, addDays, trafficLight, fmtDate, fmtLongDate, fmtTime, norm, rxStatus, todayPT,
 } from '../shared/logic.mjs';
 
-import { LOG_FIELDS, validIvs } from '../shared/log.mjs';
+import { LOG_FIELDS, NONE, listOf, usualGiven, validIvs } from '../shared/log.mjs';
 import { mayWrite, noteState } from '../shared/ecw-note.mjs';
 
 export const esc = (s) =>
@@ -71,7 +71,7 @@ export function layout({ title, active, user, lastSync, body, version = '' }) {
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="stylesheet" href="/app.css?v=20"></head>
+<link rel="stylesheet" href="/app.css?v=21"></head>
 <body>
 <svg class="sprite" aria-hidden="true"><symbol id="pdf-file" viewBox="0 0 24 28"><path d="M4.5 1.5h10l6 6v18a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1v-23a1 1 0 0 1 1-1z" fill="#fff" stroke="#8d8570"/><path d="M14.5 1.5v6h6" fill="none" stroke="#8d8570"/><rect x="0" y="13" width="19" height="10" rx="2" fill="#b3261e"/><text x="9.5" y="20.6" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="700" fill="#fff">PDF</text></symbol><symbol id="open-new" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 9.5v3a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1h3"/><path d="M9.5 2.5h4v4"/><path d="M13.5 2.5 7.5 8.5"/></symbol></svg>
 <div class="masthead"><header class="top">
@@ -84,7 +84,7 @@ ${lastSync && !lastSync.ok ? `<div class="note warn no-print">${syncLine(lastSyn
 ${body}
 <footer>${!lastSync || lastSync.ok ? syncLine(lastSync) : ''}</footer>
 </main>
-<script src="/app.js?v=15"></script>
+<script src="/app.js?v=16"></script>
 </body></html>`;
 }
 
@@ -472,7 +472,7 @@ ${addAppointment({ date, prescriptions, errors, draft })}`;
 
 // ---- Treatment log -----------------------------------------------------------
 
-const GROUP_CLASS = { Vitals: 'g-vit', IV: 'g-iv', NAD: 'g-nad', 'Pushes/Piggybacks': 'g-push', Glut: 'g-glut', 'Final Pull': 'g-pull' };
+const GROUP_CLASS = { Vitals: 'g-vit', IV: 'g-iv', NAD: 'g-nad', Pushes: 'g-push', Piggybacks: 'g-pig', 'Pushes & Piggybacks': 'g-pig', 'Add-Ons': 'g-add', Glut: 'g-glut', 'Final Pull': 'g-pull' };
 
 /** The "Valid IV?" answer for a row, as { level, html }. Recalculated when the IV is changed. */
 export function validIv(row, prescriptions) {
@@ -485,21 +485,50 @@ export function validIv(row, prescriptions) {
   return { level: d.level, html: `${answer} ${lightReason(d)} ${from}` };
 }
 
-function visitTypeCell(row, date, prescriptions) {
+function visitTypeCell(row, date, prescriptions, allIvs = []) {
   const value = row.log.visitType;
   const own = validIvs(row.patientName, date, prescriptions).filter((n) => n !== value);
   const option = (o) => `<option>${esc(o)}</option>`;
+  // Every IV the schedule knows can be chosen: the ones this patient has a valid prescription for come first.
+  const others = allIvs.filter((n) => n !== value && n !== row.ivName && !own.includes(n));
   return `<td class="f-visitType" data-label="Visit type"><select data-log="visitType" data-saved="${esc(value)}" aria-label="${esc(`Visit type, ${row.patientName}`)}" autocomplete="off">
-<option selected>${esc(value)}</option>${row.ivName && row.ivName !== value && !own.includes(row.ivName) ? option(row.ivName) : ''}${own.length ? `<optgroup label="Valid prescriptions">${own.map(option).join('')}</optgroup>` : ''}<option value="__other">Other…</option></select></td>`;
+<option selected>${esc(value)}</option>${row.ivName && row.ivName !== value && !own.includes(row.ivName) ? option(row.ivName) : ''}${own.length ? `<optgroup label="Valid prescriptions">${own.map(option).join('')}</optgroup>` : ''}${others.length ? `<optgroup label="All IVs">${others.map(option).join('')}</optgroup>` : ''}<option value="__other">Other…</option></select></td>`;
 }
 
-/** The box for one value: a dropdown, a time with "Now", or a text box. */
-function logInput(row, f, label, staff) {
+/**
+ * Several choices in one box (which pushes, which add-ons): a list of tick boxes that opens in the cell itself. What
+ * is chosen is kept in the hidden box beside it. Left untouched, pushes and piggybacks are what the row's notes list
+ * or, with none, the ones of the IV's own recipe (`data-usual`, `data-from`), shown as such.
+ */
+export const usualFor = (log, ivName) => {
+  const u = usualGiven(log, ivName);
+  const none = u.from === 'notes' ? NONE : ''; // notes that list what was given leave out what was not
+  return { from: u.from, pushes: u.pushes.join(', ') || none, piggybacks: u.piggybacks.join(', ') || none, addOns: u.addOns.join(', ') };
+};
+function multiInput(row, f, label) {
   const value = row.log[f.key] ?? '';
-  const attrs = `data-log="${f.key}" data-saved="${esc(value)}" aria-label="${esc(`${label}, ${row.patientName}`)}" autocomplete="off"`;
+  const all = f.usual ? usualFor(row.log, row.ivName) : null;
+  const usual = all?.[f.usual] ?? '';
+  const shown = value || usual;
+  const picked = listOf(shown);
+  const text = shown === NONE ? 'None' : picked.join(', ');
+  const named = esc(`${label}, ${row.patientName}`);
+  const choices = f.multi.map((g) => `${g.name ? `<span class="grp">${esc(g.name)}</span>` : ''}${g.choices.map((c) => `<label><input type="checkbox" value="${esc(c)}"${picked.includes(c) ? ' checked' : ''}> ${esc(c)}</label>`).join('')}`).join('');
+  return `<details class="multi${!value && usual ? ` usual${all.from === 'notes' ? ' noted' : ''}` : ''}" data-multi><summary aria-label="${named}"><span class="chosen">${text ? esc(text) : '<span class="muted">Choose…</span>'}</span></summary>
+<div class="choices">${choices}<button type="button" class="link small" data-multi-done>Done</button></div></details><input type="hidden" data-log="${f.key}" data-saved="${esc(value)}" value="${esc(value)}"${f.usual ? ` data-usual="${esc(usual)}" data-from="${all.from}"` : ''} aria-label="${named}">`;
+}
+
+/** The box for one value: a dropdown, a time with "Now", several choices, or a text box. */
+function logInput(row, f, label, staff) {
+  if (f.multi) return multiInput(row, f, label);
+  const value = row.log[f.key] ?? '';
+  const attrs = `data-log="${f.key}" data-saved="${esc(value)}" aria-label="${esc(`${label}, ${row.patientName}`)}"${f.title ? ` title="${esc(f.title)}"` : ''} autocomplete="off"`;
   const list = f.options === 'staff' ? staff : f.options;
+  // Asked only when it applies: a tick opens the list, and taking the tick away clears it.
+  const select = (more = '') => `<select ${attrs}${more}><option value=""></option>${[...new Set([...list, value].filter(Boolean))].map((o) => `<option${o === value ? ' selected' : ''}>${esc(o)}</option>`).join('')}${f.strict ? '' : '<option value="__other">Other…</option>'}</select>`;
+  if (f.toggle) return `<label class="tick"><input type="checkbox" data-toggle${value ? ' checked' : ''}> ${esc(f.label)}</label>${select(value ? '' : ' hidden')}`;
   return list
-    ? `<select ${attrs}><option value=""></option>${[...new Set([...list, value].filter(Boolean))].map((o) => `<option${o === value ? ' selected' : ''}>${esc(o)}</option>`).join('')}${f.strict ? '' : '<option value="__other">Other…</option>'}</select>`
+    ? select()
     : f.type === 'time'
     ? `<input type="time" value="${esc(value)}" ${attrs}><button type="button" class="now no-print" data-now tabindex="-1">Now</button>`
     : ['pushNotes', 'notes'].includes(f.key)
@@ -510,10 +539,13 @@ function logInput(row, f, label, staff) {
 function logCell(row, f, first, staff) {
   const label = f.group ? `${f.group}: ${f.label}` : f.label;
   const input = logInput(row, f, label, staff);
-  return `<td class="${GROUP_CLASS[f.group] ?? ''}${first ? ' start' : ''} f-${f.key}" data-label="${esc(label)}">${input}</td>`;
+  // What belongs to a choice of this box shows in the same cell once that choice is made (Rocephin: its dose and time).
+  const within = LOG_FIELDS.filter((x) => x.within === f.key);
+  const more = within.length ? `<div class="with" data-with="Rocephin"${listOf(row.log[f.key]).includes('Rocephin') ? '' : ' hidden'}>${within.map((x) => `<div class="fld"><span>${esc(x.label)}</span>${logInput(row, x, x.label, staff)}</div>`).join('')}</div>` : '';
+  return `<td class="${GROUP_CLASS[f.group] ?? ''}${first ? ' start' : ''} f-${f.key}" data-label="${esc(label)}">${input}${more}</td>`;
 }
 
-const PANEL_CLASS = { Vitals: 'g-vit', IV: 'g-iv', 'Pushes: time given': 'g-push', 'Add-Ons': 'g-nad', Oxygen: 'g-vit', 'Mast cell IV': 'g-glut' };
+const PANEL_CLASS = { IV: 'g-iv', Oxygen: 'g-vit', 'Mast cell IV': 'g-glut' };
 
 /** Where sending a row's note to eCW stands: its wording, and whether it can be sent (again). */
 export function noteSection(log) {
@@ -532,46 +564,50 @@ function sendCell(row, sendable) {
 <button type="button" class="primary send" data-send${note.canSend ? '' : ' hidden'} aria-label="${esc(`Send to eCW: the note of ${row.patientName}`)}">Send to eCW</button><ul class="ecw-problems reason red" hidden></ul></td>`;
 }
 
+/** Mast cell IVs, by the names the schedule and the staff use for them: their own medicines show without being asked for. */
+const isMastCell = (name) => /\bmast|\bmcas\b/i.test(String(name ?? ''));
+
 /** What the eCW note asks for beyond the sheet's columns, folded under the patient's row. */
 function noteDetails(row, columns, staff) {
   const panels = Map.groupBy(LOG_FIELDS.filter((f) => f.panel), (f) => f.panel);
   const html = [...panels].map(([name, fields]) => {
-    const box = (f) => `<div class="fld"><span>${esc(f.label)}</span>${logInput(row, f, `${name}${f.sub ? `, ${f.sub}` : ''}: ${f.label}`, staff)}</div>`;
-    // A panel can have parts, each with its own heading ("Add-Ons": pushes, piggy backs).
-    const parts = Map.groupBy(fields, (f) => f.sub ?? '');
-    const boxes = parts.size > 1 || !parts.has('')
-      ? `<div class="parts">${[...parts].map(([part, list]) => `<div class="part"><h5>${esc(part)}</h5><div class="flds">${list.map(box).join('')}</div></div>`).join('')}</div>`
-      : `<div class="flds">${fields.map(box).join('')}</div>`;
+    const boxes = `<div class="flds">${fields.map((f) => `<div class="fld${f.toggle ? ' tog' : ''}">${f.toggle ? '' : `<span>${esc(f.label)}${f.note ? ` <i>${esc(f.note)}</i>` : ''}</span>`}${logInput(row, f, `${name}: ${f.label}`, staff)}</div>`).join('')}</div>`;
     if (name !== 'Mast cell IV') return `<section class="${PANEL_CLASS[name]}"><h4>${esc(name)}</h4>${boxes}</section>`;
-    const open = /\bmast/i.test(row.log.visitType) || fields.some((f) => row.log[f.key]);
-    return `<details class="${PANEL_CLASS[name]}"${open ? ' open' : ''}><summary>${esc(name)} medicines</summary>${boxes}</details>`;
+    const open = isMastCell(row.log.visitType) || fields.some((f) => row.log[f.key]);
+    return `<details class="${PANEL_CLASS[name]}" data-mast${open ? ' open' : ''}><summary>${esc(name)} medicines</summary>${boxes}</details>`;
   }).join('');
-  const head = `<div class="panel-head"><strong>${displayName(row.patientName)}</strong><span class="muted">Note details: the rest of what the eCW note asks for. Each box saves by itself.</span><button type="button" class="link small" data-close>Close</button></div>`;
+  const head = `<div class="panel-head"><strong>${displayName(row.patientName)}</strong><span class="muted">Note details: asked only when it applies. Each box saves by itself.</span>
+<button type="button" class="link small" data-noshow="1" title="The visit did not take place: it leaves the list, and can be put back.">No-show or cancelled</button><button type="button" class="link small" data-close>Close</button></div>`;
   return `<tr class="more no-print" id="more-${esc(row.id)}" data-of="${esc(row.id)}" hidden><td colspan="${columns}"><div class="panel">${head}${html}</div></td></tr>`;
 }
 
-export function logPage({ date, today, rows, prescriptions = [], staff = [], noteSettings, errors, draft }) {
-  const rest = LOG_FIELDS.filter((f) => !f.iv && !f.panel);
+export function logPage({ date, today, rows, prescriptions = [], staff = [], allIvs = [], noteSettings, errors, draft }) {
+  const rest = LOG_FIELDS.filter((f) => !f.iv && !f.panel && !f.within);
   const groups = [];
   for (const f of rest) {
     if (f.group && groups.at(-1)?.name === f.group) groups.at(-1).span++;
     else groups.push({ name: f.group, span: 1 });
   }
   const starts = new Set(rest.filter((f, i) => i === 0 || !f.group || f.group !== rest[i - 1].group).map((f) => f.key));
-  const lights = rows.map((r) => validIv(r, prescriptions));
+  // A visit marked as a no-show or cancelled is out of the way, at the end, where it can be put back.
+  const here = rows.filter((r) => !r.noShow);
+  const away = rows.filter((r) => r.noShow);
+  const lights = here.map((r) => validIv(r, prescriptions));
   // Whose note can be sent to eCW from here. The column for it is there only when some row can.
-  const sendable = rows.map((r) => !r.offSchedule && mayWrite(r.patientName, noteSettings ?? {}));
+  const sendable = here.map((r) => !r.offSchedule && mayWrite(r.patientName, noteSettings ?? {}));
   const sends = sendable.some(Boolean);
   const width = 5 + rest.length + (sends ? 1 : 0);
   let column = null;
-  const body = rows.map((r, i) => {
+  const body = here.map((r, i) => {
     const section = r.offSchedule ? 'No longer on the schedule' : `IV ${r.column}`;
     const head = section === column ? '' : `${column === null ? '' : '</tbody>'}<tbody${r.offSchedule ? '' : ' class="iv"'}><tr class="sec"><th colspan="${width}"><span>${section}</span></th></tr>`;
     column = section;
     return `${head}<tr data-row="${esc(r.id)}"${lights[i].level ? ` class="is-${lights[i].level}"` : ''}>
-<td class="n">${i + 1}</td><td class="patient">${displayName(r.patientName)}<button type="button" class="more-btn no-print" data-more aria-expanded="false" aria-controls="more-${esc(r.id)}">Note details<span></span></button></td><td class="num" data-label="Appt time">${fmtTime(r.time)}</td>
-${visitTypeCell(r, date, prescriptions)}<td class="valid" data-label="Valid IV?">${lights[i].html}</td>${rest.map((f) => logCell(r, f, starts.has(f.key), staff)).join('')}${sends ? sendCell(r, sendable[i]) : ''}</tr>${noteDetails(r, width, staff)}`;
+<td class="n">${i + 1}</td><td class="patient"><button type="button" class="pt" data-open title="Open this patient alone, to fill in box by box">${displayName(r.patientName)}</button><button type="button" class="more-btn no-print" data-more aria-expanded="false" aria-controls="more-${esc(r.id)}">Note details<span></span></button></td><td class="num" data-label="Appt time">${fmtTime(r.time)}</td>
+${visitTypeCell(r, date, prescriptions, allIvs)}<td class="valid" data-label="Valid IV?">${lights[i].html}</td>${rest.map((f) => logCell(r, f, starts.has(f.key), staff)).join('')}${sends ? sendCell(r, sendable[i]) : ''}</tr>${noteDetails(r, width, staff)}`;
   }).join('\n');
+  const gone = away.length ? `${column === null ? '' : '</tbody>'}<tbody class="away no-print"><tr class="sec"><th colspan="${width}"><span>No-show or cancelled</span></th></tr>${away.map((r) => `<tr data-gone="${esc(r.id)}">
+<td class="n"></td><td class="patient">${displayName(r.patientName)}</td><td class="num">${fmtTime(r.time)}</td><td colspan="${width - 3}"><span class="muted">${esc(r.log.visitType || r.ivName)} · marked ${fmtDate(todayPT(new Date(r.noShow.at)))} by ${esc(String(r.noShow.by ?? '').split('@')[0])}</span> <button type="button" class="link small" data-noshow="0">Put back</button></td></tr>`).join('\n')}` : '';
   return `<div class="bar no-print">
   <h2>${esc(fmtLongDate(date))}${date === today ? ' <span class="muted small">Today</span>' : ''}</h2>
   <span class="grow"></span>
@@ -583,9 +619,9 @@ ${visitTypeCell(r, date, prescriptions)}<td class="valid" data-label="Valid IV?"
 ${rows.length ? `<div class="card scroll logwrap"><table class="log" data-date="${esc(date)}">
 <colgroup><col class="c-n"><col class="c-patient"><col class="c-time"><col class="c-visitType"><col class="c-valid">${rest.map((f) => `<col class="c-${f.key}">`).join('')}</colgroup>
 <thead><tr><th colspan="5"><span class="log-date">${esc(fmtLongDate(date))}</span></th>${groups.map((g) => `<th colspan="${g.span}" class="start ${GROUP_CLASS[g.name] ?? ''}">${esc(g.name).replace('/', '/<wbr>')}</th>`).join('')}${sends ? '<th class="start g-ecw no-print">eCW</th>' : ''}</tr>
-<tr><th></th><th>Patient Name</th><th>Appt Time</th><th>Visit Type</th><th>Valid IV?</th>${rest.map((f) => `<th class="${GROUP_CLASS[f.group] ?? ''}${starts.has(f.key) ? ' start' : ''}">${esc(f.label)}</th>`).join('')}${sends ? '<th class="start g-ecw no-print">Note</th>' : ''}</tr></thead>
-${body}</tbody></table></div>` : '<div class="card empty">No appointments on this day.</div>'}
-<p class="small muted no-print">Patients come from the eCW schedule. What you type here is saved in IV Schedule only; it is not sent to eCW.</p>
+<tr><th></th><th>Patient Name</th><th>Appt Time</th><th>Visit Type</th><th>Valid IV?</th>${rest.map((f) => `<th class="${GROUP_CLASS[f.group] ?? ''}${starts.has(f.key) ? ' start' : ''}"${f.title ? ` title="${esc(f.title)}"` : ''}>${esc(f.label)}</th>`).join('')}${sends ? '<th class="start g-ecw no-print">Note</th>' : ''}</tr></thead>
+${body}${gone}</tbody></table></div>` : '<div class="card empty">No appointments on this day.</div>'}
+<p class="small muted no-print">Patients come from the eCW schedule. What you type here is saved in IV Schedule; it goes to eCW only when someone presses “Send to eCW” on a row.</p>
 ${addAppointment({ date, prescriptions, errors, draft, from: 'log' })}`;
 }
 

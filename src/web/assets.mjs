@@ -213,12 +213,12 @@ th[aria-sort=descending] button.sort::after{content:"▼";opacity:1}
 }
 main:has(table.log){max-width:none}
 @media screen{table.log{font-size:15px}}
-table.log{min-width:1500px;--vit:#fff2cc;--iv:#d9ead3;--nad:#fce5cd;--push:#d0e0e3;--glut:#ead1dc;--pull:#dd7e6b}
+table.log{min-width:1500px;--vit:#fff2cc;--iv:#d9ead3;--nad:#fce5cd;--push:#d0e0e3;--pig:#d9d2e9;--add:#f9dcc4;--glut:#ead1dc;--pull:#dd7e6b}
 table.log th,table.log td{border:1px solid var(--line);padding:4px 6px;vertical-align:middle}
 table.log thead th{text-align:center}
 table.log thead th.g-vit,table.log thead th.g-iv,table.log thead th.g-nad,table.log thead th.g-push,table.log thead th.g-glut,table.log thead th.g-pull{color:#1c1a15}
 table.log th.g-vit{background:var(--vit)}table.log th.g-iv{background:var(--iv)}table.log th.g-nad{background:var(--nad)}
-table.log th.g-push{background:var(--push)}table.log th.g-glut{background:var(--glut)}table.log th.g-pull{background:var(--pull)}
+table.log th.g-push{background:var(--push)}table.log th.g-pig{background:var(--pig)}table.log th.g-add{background:var(--add)}table.log thead th:is(.g-add,.g-pig){color:#1c1a15}table.log th.g-glut{background:var(--glut)}table.log th.g-pull{background:var(--pull)}
 table.log .start{border-left:2px solid var(--brand)}
 table.log tr.sec th{text-align:left;font-family:var(--heading);font-size:16px;letter-spacing:0;text-transform:none;padding:7px 12px}
 table.log td.n{color:var(--muted);text-align:right}
@@ -233,6 +233,48 @@ table.log td input:focus,table.log td textarea:focus,table.log td select:focus{b
 table.log td :is(input,textarea,select):not([data-saved=""]){border-color:#b9ab86;font-weight:500}
 table.log .other{display:block}table.log .other input{border-color:var(--brand);background:var(--field)}table.log .other button{display:block;margin:3px 0 0;font-size:12px}
 table.log select[hidden]{display:none}
+/* The patient's name opens that patient alone. */
+table.log button.pt{all:unset;display:block;cursor:pointer;font-weight:600;border-radius:3px}table.log button.pt:hover{color:var(--brand);text-decoration:underline}table.log button.pt:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+/* The five vital signs sit side by side: narrow boxes. */
+table.log td:is(.f-hr,.f-rr,.f-temp,.f-o2) input{min-width:52px;width:58px}table.log td.f-vitals input{min-width:86px}
+/* A box of several choices: what is chosen shows in the cell, and its list of ticks opens under it. */
+table.log td:is(.f-pushes,.f-piggybacks,.f-addOns){min-width:190px;max-width:260px;white-space:normal;position:relative}
+table.log .multi>summary{list-style:none;cursor:pointer;min-height:38px;padding:7px 24px 7px 8px;border:1px solid #d5cdbb;border-radius:5px;background:var(--field);font-size:13.5px;line-height:1.35;position:relative}
+table.log .multi>summary::-webkit-details-marker{display:none}table.log .multi>summary::after{content:"▾";position:absolute;right:7px;top:8px;color:var(--muted);font-size:12px}
+table.log .multi>summary:hover{border-color:var(--edge)}table.log .multi[open]>summary,table.log .multi>summary:focus-visible{border-color:var(--brand);outline:2px solid rgba(128,96,28,.25)}
+table.log .multi:not(.usual)>summary{border-color:#b9ab86;font-weight:500}
+table.log .multi.usual>summary{color:var(--muted)}table.log .multi.usual .chosen::after{content:" · as in the recipe";font-size:11.5px;white-space:nowrap}table.log .multi.usual.noted .chosen::after{content:" · as in the notes"}
+table.log .choices{position:absolute;z-index:20;left:6px;top:calc(100% - 2px);min-width:250px;padding:8px 10px 10px;background:var(--card);border:1px solid var(--line-gold);border-radius:8px;box-shadow:0 10px 26px rgba(40,30,10,.2)}
+table.log .choices label,table.log .tick{text-transform:none;letter-spacing:0;font-weight:400;color:var(--ink)}
+table.log .choices label{display:flex;gap:9px;align-items:center;padding:6px 4px;font-size:14px;white-space:nowrap;cursor:pointer;border-radius:4px}table.log .choices label:hover{background:var(--card2)}
+table.log td .choices input,table.log .tick input{display:inline-block;width:18px;min-width:18px;height:18px;min-height:0;padding:0;margin:0;accent-color:var(--brand)}
+table.log .choices .grp{display:block;margin:6px 4px 2px;font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:var(--brand)}
+table.log .choices button{display:block;margin:6px 4px 0 auto}
+table.log .with{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px;align-items:end}table.log .with[hidden]{display:none}table.log .with .fld{width:auto}table.log .with .fld>span{font-size:11.5px}
+table.log .with .fld :is(input,select){min-width:0;min-height:36px}table.log .with .fld>span{white-space:nowrap}
+table.log .tick{display:flex;gap:8px;align-items:center;font-size:13.5px;min-height:24px;margin-bottom:4px;cursor:pointer}table.log .fld.tog{justify-content:flex-start}
+table.log .fld>span i{display:block;font-style:normal;font-size:11px;opacity:.85}
+table.log tbody.away td{background:var(--card2);color:var(--muted)}table.log tbody.away td.patient{position:static;font-weight:400}
+/* One patient at a time: the row and what is folded under it become a form; everything else on the day is put away. */
+.one-bar{display:flex;gap:12px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--head);border-radius:8px 8px 0 0}
+.one-bar .whom{flex:1;display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;font-size:14px}.one-bar .whom strong{font-family:var(--heading);font-size:22px;font-weight:400}
+.logwrap.one{max-height:none;overflow:visible}
+table.log.one{min-width:0;display:block}table.log.one tbody{display:block}
+table.log.one thead,table.log.one tr.sec,table.log.one tr[data-row]:not(.on),table.log.one tr.more,table.log.one tbody.away,table.log.one td.n,table.log.one td.patient,table.log.one [data-close]{display:none}
+table.log.one tr.on{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:16px 14px;padding:18px 18px 6px}
+table.log.one tr.on>td{display:block;grid-column:span 2;border:0;padding:0;position:relative;left:auto;right:auto;box-shadow:none;background:none;min-width:0;max-width:none}
+table.log.one tr.on>td.n,table.log.one tr.on>td.patient{display:none}table.log.one tr.on>td>.now{top:auto;bottom:6px;transform:none}
+table.log.one tr.on>td[data-label]::before{content:attr(data-label);display:block;font-size:12.5px;color:var(--muted);margin-bottom:3px}
+table.log.one tr.on>td:is(.valid,.f-pushes,.f-piggybacks,.f-addOns,.f-pushNotes){grid-column:span 4}
+table.log.one tr.on>td:is(.f-hr,.f-rr,.f-temp,.f-o2,.f-nadMg){grid-column:span 1}table.log.one tr.on>td:is(.f-hr,.f-rr,.f-temp,.f-o2) input{width:100%}
+table.log.one tr.on>td:is(.f-vitals,.f-ivLocation,.f-glutGrams){grid-column:1/span 2}table.log.one tr.on>td:is(.f-pushCount,.f-piggyCount){grid-column:1/span 1}table.log.one tr.on>td.f-addOns{grid-column:1/span 5}table.log.one tr.on>td.f-notes{grid-column:1/span 8}
+table.log.one tr.on>td.f-ecw{grid-column:1/-1;max-width:420px}
+table.log.one tr.on+tr.more{display:block}table.log.one tr.on+tr.more>td{display:block;border:0}table.log.one tr.on+tr.more .panel{position:static;width:auto}
+table.log.one tr.open>td{border-top:0}
+/* The sheet is wider than the screen: its bar for moving sideways is easy to see and to grab. */
+.logwrap{scrollbar-width:auto;scrollbar-color:#b39a5f var(--head)}
+.logwrap::-webkit-scrollbar{height:16px;width:14px}.logwrap::-webkit-scrollbar-track{background:var(--head)}
+.logwrap::-webkit-scrollbar-thumb{background:#b39a5f;border-radius:8px;border:3px solid var(--head)}.logwrap::-webkit-scrollbar-thumb:hover{background:var(--brand)}
 /* Where someone else is: a frame in that person's colour and their name on its corner. */
 table.log :is(td,.fld).held{box-shadow:inset 0 0 0 2px var(--who)}table.log td.held:not(.patient),table.log .fld.held{position:relative}
 table.log td.patient.held{box-shadow:inset 0 0 0 2px var(--who),1px 0 0 var(--line-gold)}
@@ -335,7 +377,8 @@ table.log .unsaved{border-color:var(--bad)!important;background:var(--badbg)!imp
  body:has(table.log){font-size:8pt;-webkit-print-color-adjust:exact;print-color-adjust:exact}
  /* The log prints one landscape page per IV column, with room to write by hand. */
  table.log{min-width:0;table-layout:fixed;border-collapse:collapse}
- .c-n{width:2%}.c-patient{width:11.5%}.c-time{width:5.6%}.c-visitType{width:6.6%}.c-valid{width:11.5%}.c-vitals{width:5.2%}.c-ivLocation{width:5.2%}.c-ivStart{width:5.6%}.c-ivInitials{width:5.8%}.c-nadMg{width:3.2%}.c-pushCount{width:2.2%}.c-pushNotes{width:6.6%}.c-glutGrams{width:4.2%}.c-glutStart{width:5.6%}.c-pullTime{width:5.6%}.c-pullInitials{width:5.8%}
+ .c-n{width:1.6%}.c-patient{width:9%}.c-time{width:4.4%}.c-visitType{width:5.4%}.c-valid{width:7%}.c-vitals{width:4.4%}.c-hr{width:2.5%}.c-rr{width:2.5%}.c-temp{width:2.8%}.c-o2{width:2.5%}.c-ivLocation{width:4.4%}.c-ivStart{width:4.4%}.c-ivInitials{width:4.6%}.c-nadMg{width:2.6%}.c-pushCount{width:1.6%}.c-pushes{width:6.4%}.c-piggyCount{width:1.6%}.c-piggybacks{width:5%}.c-pushNotes{width:3.4%}.c-addOns{width:5.6%}.c-glutGrams{width:3.2%}.c-glutStart{width:4.4%}.c-pullTime{width:4.4%}.c-pullInitials{width:4.6%}
+ table.log .multi>summary{border:0;padding:0;min-height:0}table.log .multi>summary::after,table.log .multi.usual .chosen::after{content:none}table.log .choices,table.log .with{display:none}
  main:has(table.log) .logwrap{border:0;margin:0;padding:0 2px 2px 0}
  table.log th,table.log td{border:1px solid #000;padding:.5mm 1mm;line-height:1.2;letter-spacing:0;overflow-wrap:anywhere}
  table.log thead th{white-space:normal;overflow-wrap:normal;font-size:6.5pt;line-height:1.15;padding:1mm .5mm}
@@ -590,6 +633,36 @@ function startLog() {
   function set(box, v) {
     if (box.tagName === 'SELECT' && !Array.prototype.some.call(box.options, function (o) { return o.value === v; })) box.add(new Option(v, v), box.options[box.options.length - 1]);
     box.value = v;
+    paint(box);
+  }
+  // What goes with a box's value on screen. A list behind a tick shows only while it has something. A box of several
+  // choices: its ticks and what it says follow the value kept beside it; left blank, it shows the IV's own pushes.
+  function paint(box) {
+    var before = box.previousElementSibling;
+    if (before && before.classList.contains('tick')) { before.querySelector('input').checked = !!box.value; box.hidden = !box.value; }
+    if (box.type !== 'hidden') return;
+    var value = box.value, usual = box.getAttribute('data-usual') || '', shown = value || usual;
+    var picked = shown === 'None' ? [] : shown.split(', ').filter(Boolean);
+    before.querySelectorAll('input[type=checkbox]').forEach(function (c) { c.checked = picked.indexOf(c.value) >= 0; });
+    var chosen = before.querySelector('.chosen');
+    chosen.textContent = shown === 'None' ? 'None' : picked.join(', ');
+    if (!chosen.textContent) chosen.innerHTML = '<span class="muted">Choose…</span>';
+    before.classList.toggle('usual', !value && !!usual);
+    before.classList.toggle('noted', !value && !!usual && box.getAttribute('data-from') === 'notes');
+    var also = box.parentNode.querySelector('.with');
+    if (also) also.hidden = picked.indexOf(also.getAttribute('data-with')) < 0;
+  }
+  // The visit is another IV now, or its notes say otherwise: the pushes and piggybacks that go without saying are
+  // others. A mast cell IV shows its own medicines.
+  function otherIv(box, usual) {
+    var tr = box.closest('[data-row]');
+    ['pushes', 'piggybacks', 'addOns'].forEach(function (key) {
+      var list = tr && tr.querySelector('[data-log=' + key + ']');
+      if (list) { list.setAttribute('data-usual', usual[key] || ''); list.setAttribute('data-from', usual.from || ''); paint(list); }
+    });
+    if (box.getAttribute('data-log') !== 'visitType') return;
+    var more = tr && tr.nextElementSibling, mast = more && more.querySelector('[data-mast]');
+    if (mast && /\\bmast|\\bmcas\\b/i.test(box.value)) { mast.open = true; openMore(more, true); }
   }
   function light(row, l) {
     if (!l) return;
@@ -626,7 +699,7 @@ function startLog() {
     fetch('/log/save', { method: 'POST', body: new URLSearchParams({ id: rowOf(box), field: box.getAttribute('data-log'), value: value }) })
       .then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (d) {
-          if (r.ok) { if (d.light) light(box.closest('[data-row]'), d.light); return null; }
+          if (r.ok) { if (d.light) light(box.closest('[data-row]'), d.light); if (d.usual) otherIv(box, d.usual); return null; }
           return r.status === 401 ? 'NOT saved: you were signed out. Sign in again in another tab, then come back here.' : 'NOT saved: ' + (d.error || 'please try again.');
         });
       }, function () { return 'NOT saved: no connection. Trying again…'; })
@@ -687,6 +760,31 @@ function startLog() {
     var list = e.target.closest('select[data-log]');
     if (list && list.value !== '__other') list.was = list.value;
   });
+  // A tick that opens a list (a change of hydration): without the tick, nothing is recorded. And the tick boxes of a
+  // box of several choices: what is ticked is kept, in the list's order; with none ticked, "None".
+  table.addEventListener('change', function (e) {
+    var t = e.target;
+    if (t.hasAttribute('data-toggle')) {
+      var list = t.parentNode.nextElementSibling;
+      list.hidden = !t.checked;
+      if (t.checked) list.focus(); else if (list.value) { list.value = ''; save(list); }
+      return;
+    }
+    var multi = t.type === 'checkbox' && t.closest('[data-multi]');
+    if (!multi) return;
+    var box = multi.nextElementSibling, names = [];
+    multi.querySelectorAll('input[type=checkbox]').forEach(function (c) { if (c.checked) names.push(c.value); });
+    box.value = names.length ? names.join(', ') : 'None';
+    paint(box); save(box);
+    // The number of pushes, or of piggybacks, follows what is chosen.
+    var number = { pushes: 'pushCount', piggybacks: 'piggyCount' }[box.getAttribute('data-log')];
+    var n = number && box.closest('tr').querySelector('[data-log=' + number + ']');
+    if (n && n.value !== String(names.length)) { set(n, String(names.length)); save(n); }
+  });
+  function shut(e) {
+    table.querySelectorAll('details.multi[open]').forEach(function (d) { if (!e || !d.contains(e.target)) d.open = false; });
+  }
+  document.addEventListener('click', shut);
   table.addEventListener('focusout', function (e) {
     var box = e.target.closest('[data-log]');
     if (!box) return;
@@ -725,9 +823,69 @@ function startLog() {
         if (!r.ok && !r.d.note) state.innerHTML = '<span class="reason red"></span>', state.firstChild.textContent = r.signedOut ? 'NOT sent: you were signed out. Sign in again in another tab, then come back here.' : (r.d.error || 'NOT sent. Please try again.');
       });
   }
+  // ---- one patient at a time: the same boxes laid out as a form, with the rest of the day out of the way ----
+  var wrap = table.closest('.logwrap'), oneRow = null, oneBar = null;
+  function leaveOne() {
+    if (!oneRow) return null;
+    var was = oneRow;
+    table.classList.remove('one'); wrap.classList.remove('one'); was.classList.remove('on'); openMore(was.nextElementSibling, false);
+    oneBar.remove(); oneRow = null; oneBar = null;
+    return was;
+  }
+  function closeOne() {
+    var was = leaveOne();
+    if (was) { was.scrollIntoView({ block: 'center' }); was.querySelector('[data-open]').focus(); }
+  }
+  function openOne(tr) {
+    leaveOne(); shut();
+    var all = Array.prototype.slice.call(table.querySelectorAll('tr[data-row]')), at = all.indexOf(tr);
+    oneRow = tr; table.classList.add('one'); wrap.classList.add('one'); tr.classList.add('on'); openMore(tr.nextElementSibling, true);
+    oneBar = document.createElement('div'); oneBar.className = 'one-bar no-print';
+    function button(text, act, cls) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.textContent = text; b.className = cls || ''; b.disabled = !act;
+      if (act) b.addEventListener('click', act);
+      return b;
+    }
+    var who = document.createElement('div'), name = document.createElement('strong'), what = document.createElement('span');
+    who.className = 'whom'; what.className = 'muted';
+    name.textContent = tr.querySelector('[data-open]').textContent;
+    what.textContent = (at + 1) + ' of ' + all.length + ' · ' + tr.children[2].textContent.trim() + ' · ' + tr.querySelector('[data-log=visitType]').value;
+    who.appendChild(name); who.appendChild(what);
+    oneBar.appendChild(button('‹ Previous', at > 0 && function () { openOne(all[at - 1]); }));
+    oneBar.appendChild(who);
+    oneBar.appendChild(button('Next ›', at < all.length - 1 && function () { openOne(all[at + 1]); }));
+    oneBar.appendChild(button('Done', closeOne, 'primary'));
+    wrap.insertBefore(oneBar, table);
+    window.scrollTo(0, 0);
+    tr.querySelector('[data-log=vitals]').focus();
+  }
+  function keys(e) {
+    if (e.key !== 'Escape') return;
+    if (table.querySelector('details.multi[open]')) return shut();
+    if (oneRow && !e.target.closest('.other')) closeOne();
+  }
+  document.addEventListener('keydown', keys);
   table.addEventListener('click', function (e) {
     var s = e.target.closest('[data-send]');
     if (s) return send(s);
+    var one = e.target.closest('[data-open]');
+    if (one) return openOne(one.closest('tr'));
+    var listed = e.target.closest('[data-multi-done]');
+    if (listed) { var d = listed.closest('details'); d.open = false; return d.querySelector('summary').focus(); }
+    // "No-show or cancelled": the visit leaves the day's list, where it can be put back. The day is shown again as it now is.
+    var ns = e.target.closest('[data-noshow]');
+    if (ns) {
+      if (pending().length || busy) return say('Wait until everything is saved, then try again.', true);
+      var of = ns.closest('tr');
+      ns.disabled = true;
+      fetch('/log/noshow', { method: 'POST', body: new URLSearchParams({ id: of.getAttribute('data-of') || of.getAttribute('data-gone'), on: ns.getAttribute('data-noshow') }) }).then(function (r) {
+        if (!r.ok) throw new Error();
+        if (days) days.forget();
+        window.location.reload();
+      }).catch(function () { ns.disabled = false; say('NOT changed. Please try again.', true); });
+      return;
+    }
     var m = e.target.closest('[data-more]');
     if (m) { var under = m.closest('tr').nextElementSibling; return openMore(under, under.hidden); }
     var c = e.target.closest('[data-close]');
@@ -767,8 +925,8 @@ function startLog() {
   var people = document.getElementById('log-people'), day = table.getAttribute('data-date');
   var place = { row: '', field: '' }, lastSaved = null, marks = [], over = false;
   function whereIs(el) {
-    var typing = el && el.closest && el.closest('.other');
-    var box = typing ? typing.previousElementSibling : el && el.closest && el.closest('[data-log]');
+    var typing = el && el.closest && el.closest('.other'), multi = el && el.closest && el.closest('[data-multi]');
+    var box = typing ? typing.previousElementSibling : multi ? multi.nextElementSibling : el && el.closest && el.closest('[data-log]');
     return box && table.contains(box) ? { row: rowOf(box), field: box.getAttribute('data-log') } : { row: '', field: '' };
   }
   function showPeople(others) {
@@ -816,6 +974,7 @@ function startLog() {
     stop: function () {
       over = true; tell(true);
       clearInterval(poll); clearInterval(beat); document.removeEventListener('visibilitychange', seen);
+      document.removeEventListener('click', shut); document.removeEventListener('keydown', keys);
       timers.forEach(function (t) { clearTimeout(t); }); window.removeEventListener('beforeunload', guard);
     },
     // Before leaving this day: saves what is not saved yet, and answers whether everything is saved now.

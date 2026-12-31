@@ -324,7 +324,8 @@ export function checkNote(noteText, plan, form) {
   const stamp = (t) => `${day} ${clock12(t)}`;
   const v = plan.vitals;
   const must = [
-    ['vitals', `BP: ${v.bp} mm Hg, HR: ${v.hr} /min, RR: ${v.rr} /min, Temp: ${v.temp} F, Oxygen sat %: ${v.o2} %`],
+    // Each one that was taken (temperature and oxygen may not have been).
+    ...[`BP: ${v.bp} mm Hg`, `HR: ${v.hr} /min`, `RR: ${v.rr} /min`, v.temp && `Temp: ${v.temp} F`, v.o2 && `Oxygen sat %: ${v.o2} %`].filter(Boolean).map((want) => ['vitals', want]),
     ...plan.diagnoses.map((d) => ['assessment', `- ${d.code}`]),
     ['form', form], ['treatment', `Treatment: ${plan.treatment}`], ['site', `the ${plan.site} was cleaned`],
     ['start', `Start Date/Time: ${stamp(plan.start)}`], ['stop', `Stop Date/Time: ${stamp(plan.stop)}`], ['total', `Total Infusion Time: ${plan.total}`],

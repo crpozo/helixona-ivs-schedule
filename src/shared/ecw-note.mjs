@@ -5,6 +5,7 @@
 // The rule throughout: only what was recorded goes in. When something the note needs is missing,
 // or does not fit the eCW form, no note is written and `problems` says why, in words for the nurse.
 import { canonIv, norm, trafficLight } from './logic.mjs';
+import { listOf, NONE, PIGGY_NAMES, PUSH_NAMES, usualGiven } from './log.mjs';
 
 // One entry per IV that may be sent. The rest wait for the recipe book.
 // `bag` is always in the bag; a push, NAD or glutathione adds its own material only when it was given.
@@ -17,26 +18,28 @@ export const RECIPES = {
   // Mito Boost, and no NAD. They do not say how much water.
   'Cell Boost': { treatment: 'IV Infusion of Ascorbic Acid', ascorbic: true, option: 'Cellular Boost', nad: false, solution: '', bag: MITO_BAG },
 };
-// The log's bag -> the material's name in the eCW form.
-const BAGS = { 'Sterile Water 250 mL': 'Sterile Water 250mL', 'Sterile Water 500 mL': 'Sterile Water 500mL', 'Sterile Water 1000 mL': 'Sterile Water 1000mL',
-  'Lactated Ringers 250 mL': 'Lactated Ringers 250mL', 'Normal Saline 250 mL': '0.9% Sodium Chloride 250mL', 'Normal Saline 500 mL': '0.9% Sodium Chloride 500mL' };
+// The bag chosen under "Hydration change" -> the material's name in the eCW form. (The 250 and 500 mL names were read
+// from the form; the larger ones follow the same wording and have not been seen there yet.)
+const BAGS = { 'Lactated Ringers 250 mL': 'Lactated Ringers 250mL', 'Lactated Ringers 500 mL': 'Lactated Ringers 500mL', 'Lactated Ringers 1000 mL': 'Lactated Ringers 1000mL',
+  'Normal Saline 250 mL': '0.9% Sodium Chloride 250mL', 'Normal Saline 500 mL': '0.9% Sodium Chloride 500mL', 'Normal Saline 1000 mL': '0.9% Sodium Chloride 1000mL' };
 
-// Log field -> the push's name in the eCW form and the material it uses.
+// A push's name in the eCW form -> the material it uses.
 export const PUSHES = {
-  pushMethylB12: ['Methylcobalamin', 'Methylcobalamin (B-12) 5mg/mL Injectable'],
-  pushBComplex: ['B Complex 100', 'B-Complex'],
-  pushDexpanthenol: ['Dexpanthenol', 'Dexpanthenol 250mg/mL Injectable'],
-  pushPyridoxine: ['Pyridoxine', 'Pyridoxine 100mg/mL'],
-  pushLeucovorin: ['Leucovorin', 'Leucovorin Calcium 200mg/vial'],
-  pushLevocarnitine: ['Levocarnitine', 'Levocarnitine 200mg/mL'],
-  pushMagSulfate: ['Magnesium Sulfate', 'Magnesium Sulfate Injection, USP 500mg/mL'],
-  pushMagChloride: ['Magnesium Chloride', ''], // the form lists no material for it
-  pushThiamine: ['Thiamine', 'Thiamine HCl'],
+  Methylcobalamin: 'Methylcobalamin (B-12) 5mg/mL Injectable',
+  'B Complex 100': 'B-Complex',
+  Dexpanthenol: 'Dexpanthenol 250mg/mL Injectable',
+  Pyridoxine: 'Pyridoxine 100mg/mL',
+  Leucovorin: 'Leucovorin Calcium 200mg/vial',
+  Levocarnitine: 'Levocarnitine 200mg/mL',
+  'Magnesium Sulfate': 'Magnesium Sulfate Injection, USP 500mg/mL',
+  'Magnesium Chloride': '', // the form lists no material for it
+  Thiamine: 'Thiamine HCl',
 };
-// Standing-order medicines: [log field, the dose the form shows, which one with that dose, material].
+// Add-ons (standing-order medicines), in the order they are given: [name in the log, the dose the form shows, which one
+// with that dose, material, piggybacked?]. Rocephin is apart: it has a time of its own.
 const EXTRAS = [
-  ['zofran1', '4mg', 0, 'Ondansetron Injection, USP 2mg/mL'], ['zofran2', '4mg', 1, 'Ondansetron Injection, USP 2mg/mL'],
-  ['toradol', '30mg', 0, 'Ketorolac Tromethamine Injection, USP 30mg/mL'], ['benadryl', '25mg', 0, 'Dihenhydramine HCl, USP 50mg/mL'], // spelled as in the form
+  ['Zofran 4 mg', '4mg', 0, 'Ondansetron Injection, USP 2mg/mL'], ['Zofran 4 mg (second dose)', '4mg', 1, 'Ondansetron Injection, USP 2mg/mL'],
+  ['Toradol 30 mg', '30mg', 0, 'Ketorolac Tromethamine Injection, USP 30mg/mL'], ['Benadryl 25 mg', '25mg', 0, 'Dihenhydramine HCl, USP 50mg/mL', true], // spelled as in the form
 ];
 const SITES = { 'r ac': 'R AC', 'l ac': 'L AC', 'r forearm': 'RFA', 'l forearm': 'LFA', 'r wrist': 'R Wrist', 'l wrist': 'L Wrist', 'r hand': 'R Hand', 'l hand': 'L Hand' };
 const NAD_MG = [25, 50, 100, 150, 200, 250, 500];
@@ -44,6 +47,8 @@ const GLUT_MG = [200, 400, 600, 800, 1000];
 const TOTALS = [[90, 'Less than 90 min'], [150, '1.5 to 2.5 Hours'], [210, '2.5 to 3.5 Hours'], [270, '3.5 to 4.5 Hours'], [330, '4.5 to 5.5 Hours'], [390, '5.5 to 6.5 Hours']];
 
 const minutes = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
+/** A time some minutes later, on the same day ('' past midnight: nobody is given a push then). */
+const later = (hhmm, n) => { const m = minutes(hhmm) + n; return m < 24 * 60 ? `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}` : ''; };
 /** "13:05" -> "01:05 PM", as the eCW time boxes show it. */
 export const clock12 = (hhmm) => {
   const h = Number(hhmm.slice(0, 2));
@@ -96,12 +101,18 @@ export function buildNote({ appt, log = {}, prescriptions = [] }) {
 
   const bp = need('vitals', 'Blood pressure');
   if (bp && !/^\d{2,3}\/\d{2,3}$/.test(bp)) problems.push('Blood pressure must look like 120/80.');
-  const vitals = { bp, hr: need('hr', 'Heart rate'), rr: need('rr', 'Respirations'), temp: need('temp', 'Temperature'), o2: need('o2', 'Oxygen') };
+  // Temperature and oxygen go in the note when they were taken. They are not asked for: a value nobody measured must
+  // not be typed to get a note through (the clinic has yet to say whether they become required).
+  const vitals = { bp, hr: need('hr', 'Heart rate'), rr: need('rr', 'Respirations'), temp: v('temp'), o2: v('o2') };
 
   const site = SITES[norm(need('ivLocation', 'IV location'))] ?? '';
   if (v('ivLocation') && !site) problems.push(`The eCW form has no "${v('ivLocation')}" as IV site.`);
   const start = need('ivStart', 'IV start time');
-  const stop = need('ivStop', 'The time the primary infusion ended');
+  // The primary infusion ends when glutathione starts or, with none, at the final pull: its own time is asked only
+  // when it was otherwise (the clinic's rule).
+  const grams = v('glutGrams');
+  const withGlut = Boolean(grams) && grams !== 'No GSH';
+  const stop = v('ivStop') || (withGlut ? need('glutStart', 'Glutathione start time') : need('pullTime', 'Pull time'));
   after(start, stop, 'The end of the primary infusion');
   const total = start && stop && minutes(stop) > minutes(start) ? totalTime(start, stop) : '';
   if (start && stop && minutes(stop) > minutes(start) && !total) problems.push('The infusion is longer than 6.5 hours: the eCW form has no box for it.');
@@ -113,25 +124,45 @@ export function buildNote({ appt, log = {}, prescriptions = [] }) {
     else if (mg) nad = `${mg}mg`;
   } else if (v('nadMg')) problems.push('NAD is recorded, but this IV has none in eCW.');
 
-  const pushes = Object.entries(PUSHES).filter(([k]) => v(k)).map(([k, [name, material]]) => ({ name, time: v(k), material }));
-  if (!pushes.length && v('pushCount') !== '0') problems.push('No push has a time. Enter each push under Note details, or 0 in "#" if none was given.');
+  // Pushes and piggybacks: which ones were given is all that is asked. Left alone, they are what the row's notes list
+  // or, with none, what the IV's own recipe gives. Their times are not typed: one a minute, the first a minute after
+  // the IV starts; every push first (the recipe's, then the add-ons'), then what is piggybacked (the clinic's rule).
+  const usual = usualGiven(log, appt.ivName);
+  const given = (key, names) => (v(key) ? listOf(v(key)).filter((name) => names.includes(name)) : usual[key]);
+  const [pushed, piggybacked] = [given('pushes', PUSH_NAMES), given('piggybacks', PIGGY_NAMES)];
+  // "#" must agree with what is chosen. A row from before piggybacks had a number of their own counted both in one.
+  const [count, piggyCount] = [v('pushCount'), v('piggyCount')];
+  const says = (n, list, one, many) => `"#" says ${n} ${n === '1' ? one : many}, but ${list.length} ${list.length === 1 ? 'is' : 'are'} chosen.`;
+  const addOns = v('addOns') ? listOf(v('addOns')) : usual.addOns;
+  const inOne = pushed.length + piggybacked.length;
+  const both = piggyCount === '' && [inOne, ...(v('addOns') ? [] : [inOne + usual.addOns.length])].includes(Number(count)); // (add-ons named in the notes were counted too)
+  if (count !== '' && Number(count) !== pushed.length && !both) problems.push(says(count, pushed, 'push', 'pushes'));
+  if (piggyCount !== '' && Number(piggyCount) !== piggybacked.length) problems.push(says(piggyCount, piggybacked, 'piggyback', 'piggybacks'));
+  if (!pushed.length && !piggybacked.length && v('pushes') !== NONE && count !== '0') problems.push('No push is chosen. Choose the pushes that were given, or 0 in "#" if none was.');
+  const extra = (piggy) => EXTRAS.filter(([name, , , , p]) => addOns.includes(name) && Boolean(p) === piggy);
+  let minute = 0;
+  const next = () => (start ? later(start, ++minute) : '');
+  const timed = { pushes: pushed.map((name) => [name, next()]), extras: extra(false).map((e) => [e, next()]) };
+  timed.pushes.push(...piggybacked.map((name) => [name, next()]));
+  timed.extras.push(...extra(true).map((e) => [e, next()]));
+  const pushes = timed.pushes.map(([name, time]) => ({ name, time, material: PUSHES[name] }));
 
-  const grams = v('glutGrams');
   let glutathione = null;
-  if (grams && grams !== 'No GSH') {
+  if (withGlut) {
     const mg = Math.round(Number(grams) * 1000);
     if (!GLUT_MG.includes(mg)) problems.push(`The eCW form has no ${grams} g of glutathione.`);
-    const [s, e] = [need('glutStart', 'Glutathione start time'), need('glutStop', 'The time glutathione ended')];
+    // It ends at the final pull, unless its own end is given.
+    const [s, e] = [need('glutStart', 'Glutathione start time'), v('glutStop') || need('pullTime', 'Pull time')];
     after(s, e, 'The end of glutathione');
     glutathione = { amount: `${mg.toLocaleString('en-US')}mg`, start: s, stop: e };
   } else if (v('glutStart') || v('glutStop')) problems.push('Glutathione has a time but no grams.');
 
   let rocephin = null;
-  if (v('rocephinDose') || v('rocephinTime')) {
+  if (addOns.includes('Rocephin')) {
     rocephin = { dose: { '1 gram': '1 Gram', '2 grams': '2 Grams' }[need('rocephinDose', 'Rocephin dose')] ?? '', time: need('rocephinTime', 'Rocephin time') };
   }
-  if (v('zofran2') && !v('zofran1')) problems.push('The second Zofran has a time but the first has none.');
-  const extras = EXTRAS.filter(([k]) => v(k)).map(([k, dose, nth, material]) => ({ dose, nth, time: v(k), material }));
+  if (addOns.includes('Zofran 4 mg (second dose)') && !addOns.includes('Zofran 4 mg')) problems.push('The second dose of Zofran is chosen, but not the first.');
+  const extras = timed.extras.map(([[, dose, nth, material], time]) => ({ dose, nth, time, material }));
   let oxygen = null;
   if (v('oxygenStart') || v('oxygenStop')) {
     oxygen = { start: need('oxygenStart', 'The time oxygen started'), stop: need('oxygenStop', 'The time oxygen stopped') };
@@ -140,15 +171,15 @@ export function buildNote({ appt, log = {}, prescriptions = [] }) {
   if (Object.keys(log).some((k) => /^mast/.test(k) && v(k))) problems.push('Mast cell medicines cannot be sent yet. Write this note in eCW by hand.');
 
   const nurse = need('ivInitials', 'Who started the IV (Initials)');
-  // The bag the nurse chose, else the one the recipe names.
-  const solution = BAGS[v('bag')] ?? recipe?.solution ?? '';
-  if (recipe && !solution) problems.push('The IV bag is missing (Note details).');
+  // The IV's own bag, unless a change of hydration was recorded: another bag, or none.
+  const solution = v('bag') === 'No hydration' ? '' : BAGS[v('bag')] ?? recipe?.solution ?? '';
+  if (recipe && !solution && v('bag') !== 'No hydration') problems.push('This IV\'s bag is not known here. Say which one was used under "Hydration change" (Note details).');
 
   const materials = recipe ? [...new Set([solution, ...recipe.bag, ...pushes.map((p) => p.material), ...extras.map((e) => e.material),
     ...(nad ? ['BR+/NAD 50mg/mL'] : []), ...(glutathione ? ['Glutathione 200mg/mL Injectable'] : [])].filter(Boolean))] : [];
 
   return {
-    problems,
+    problems: [...new Set(problems)], // a time that two things depend on is asked for once
     plan: {
       date: appt.date, time: appt.time, column: Number(appt.column), patientName: appt.patientName, visitType: appt.ecwIvName ?? appt.ivName,
       treatment: recipe?.treatment ?? '', ascorbic: Boolean(recipe?.ascorbic), primary: recipe?.option ?? '', nad,

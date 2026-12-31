@@ -43,12 +43,16 @@ Total infusion time: exactly 90 minutes counts as "Less than 90 minutes".
 | Primary infusion, site, start, NAD, glutathione amount and start | Treatment Log |
 | Administered by | Treatment Log (the name must exist in the eCW form) |
 | Ascorbic or not, the form's choice, what is always in the bag | `RECIPES` (Mito Boost from the videos; Cell Boost from the clinic's own prescriptions). Other IVs: recipe book **needed** |
-| The bag itself (sterile water, saline, ...) | The recipe when it names it (Mito Boost: sterile water 500 mL); else Treatment Log, "IV bag" |
-| Which pushes, and each one's material | Treatment Log: a push with a time was given |
-| Time of each push, primary stop when glutathione follows | Treatment Log, "Note details" |
-| HR, RR, temperature, oxygen | Treatment Log, "Note details" (blood pressure is in the row) |
-| Port flush, Rocephin, Zofran, Toradol, Benadryl, mast cell medicines | Treatment Log, "Note details": a time means it was given |
-| Verified by | Treatment Log, "Note details" |
+| The bag itself | The recipe when it names it; a "Hydration change" in the Treatment Log (another bag, or none) overrides it. Sterile water is never chosen in the log |
+| Which pushes and piggybacks, and each one's material | Treatment Log, "Pushes: Which" and "Piggybacks: Which" (left untouched: what the row's notes list, else the IV's own, `usualGiven`). The eCW form words them all as pushes |
+| Time of each push, piggyback and add-on | Worked out, never typed: one a minute, the first a minute after the IV starts; the recipe's pushes, the add-on pushes, the recipe's piggybacks, the add-on piggy backs (the clinic's rule, 2026-12-30; one minute apart is still to be confirmed) |
+| Primary stop, glutathione stop | Treatment Log if typed; else the glutathione start (or the final pull when there is none), and the final pull |
+| BP, HR, RR | Treatment Log, in the row. Required |
+| Temperature, oxygen | Treatment Log, in the row. Written when they were taken; left blank in eCW when they were not |
+| Zofran, Toradol, Benadryl | Treatment Log, "Add-Ons": ticked means given |
+| Rocephin | Treatment Log, "Add-Ons": ticked, with its dose and its own time |
+| Port flush, oxygen, mast cell medicines | Treatment Log, "Note details" |
+| Verified by | Whoever gave the IV ("Initials") |
 
 Never fill in a value nobody recorded: the note says what was actually given, and when.
 The async Lambda retry must be off for writing, or a failed run would write twice.

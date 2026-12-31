@@ -16,11 +16,48 @@ A small website for tracking IV prescriptions and printing each day's IV appoint
 
 ## Treatment log
 
-`/log` has the columns of the staff's paper/sheet log (vitals, IV start, NAD, pushes, glutathione, final pull,
-notes). Rows come from the day's eCW schedule; each box saves by itself (`log` records, keyed by the visit).
-“Note details” under a row holds the rest of what the eCW IV note asks for. What is typed stays here unless
-someone presses “Send to eCW” (below): that button, with where the note stands, is at the end of the row itself,
-in sight without unfolding anything. The column is there only on a day with a row whose note can be sent.
+`/log` has the columns of the staff's paper/sheet log (vitals, IV start, NAD, pushes, piggybacks, add-ons,
+glutathione, final pull, notes). Rows come from the day's eCW schedule; each box saves by itself (`log` records, keyed by the visit).
+What the eCW note cannot go without is in the row; “Note details” under a row holds what is asked only when it
+applies. What is typed stays here unless someone presses “Send to eCW” (below): that button, with where the note
+stands, is at the end of the row itself, in sight without unfolding anything. The column is there only on a day
+with a row whose note can be sent.
+
+What the boxes ask, as the clinic set it on 2026-12-30:
+
+- **Vitals**: blood pressure, heart rate, respirations, temperature and oxygen, side by side in the row. A note
+  cannot be sent without the first three. Temperature and oxygen go in the note when they were taken and are not
+  asked for when they were not: nobody should type a value that was not measured to get a note through. (Whether
+  they become required is the clinic's call, still open.)
+- **Visit type**: any IV the schedule has had lately can be chosen, the ones the patient has a valid prescription
+  for first.
+- **Pushes** and **Piggybacks**, each with its own two boxes: which ones were given, as ticks in the cell
+  (“Which”), and how many (“#”, which follows the ticks). Pushes are the B vitamins; magnesium and carnitine are
+  piggybacked. Left untouched, they are what the IV's own recipe gives (`recipePushes`, `recipePiggybacks`, from the
+  clinic's prescription texts) and the box says “as in the recipe”: only what differs is recorded.
+  **No time is asked for any of them**: one a minute, the first a minute after the IV starts, every push first and
+  then what is piggybacked.
+- **Notes** beside them is for anything else. Before the boxes of ticks existed staff wrote the names there (“Mag,
+  Carni, B12, Leuco”) with the number in “#”: such a list is read as written (`givenInNotes`) and shows in the boxes
+  as “as in the notes”, so nobody types those rows twice. Notes that say what was *not* given, or name anything not
+  made out, are left alone and the recipe stands.
+- **Add-Ons**: ticks in two groups, Pushes (Zofran 4 mg, its second dose, Toradol 30 mg) and Piggy Backs (Rocephin,
+  Benadryl 25 mg). Their times follow in the same way, with the pushes and with the piggybacks. Rocephin is the one
+  with a time of its own: its dose and time show in the cell once it is ticked.
+- **Hydration change** (Note details): a tick, and then the bag (none, normal saline or lactated Ringer's, 250 to
+  1000 mL). Asked only when the bag is not the IV's own. Sterile water is not a choice and is never recorded.
+- **Primary infusion ended, Glut ended** (Note details): left blank, the primary infusion ends when glutathione
+  starts or, with none, at the final pull, and glutathione ends at the final pull.
+- **NAD** 25 to 500 mg, **Glut** up to 3.0 g; anything else through “Other…”.
+- A **mast cell IV** (its visit type says Mast or MCAS) shows its own medicines without being asked.
+
+**One patient at a time.** The patient's name opens that patient alone: the same boxes laid out as a form, with what
+is usually folded under the row, and the rest of the day out of the way. Tab goes from box to box; Previous and
+Next go through the day's patients; Done or Escape goes back to the table.
+
+**No-show or cancelled.** From a patient's Note details, the visit goes to a place of its own at the end of the day's
+list, where it can be put back. What was typed is kept, and no prescription is missed for it under “Visits without
+Rx”. It is staff's word (`noShow` on the `log` record); the visit itself still comes from eCW.
 
 On a wide screen the sheet behaves like a spreadsheet with frozen panes: it scrolls inside its own frame, and the
 headings, the patient's name and the end of the row (the eCW note) stay in sight. Every box has its border, so an
