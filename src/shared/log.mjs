@@ -154,10 +154,10 @@ const MAST_KEYS = NOTE_FIELDS.filter((f) => f.panel === 'Mast cell IV').map((f) 
 export const LOG_STEPS = [
   { name: 'Vitals', short: 'Vitals', icon: 'pulse', title: 'Vital signs', lead: 'Confirm the IV treatment and record the patient’s vital signs.',
     fields: ['visitType', 'vitals', 'hr', 'rr', 'temp', 'o2'], need: ['vitals', 'hr', 'rr'] },
-  { name: 'IV start', short: 'IV start', icon: 'needle', go: 'IV start', title: 'IV start', lead: 'Record where the IV was placed, when it started and who started it.',
-    fields: ['ivLocation', 'ivStart', 'ivInitials', 'bag', 'portFlushed'], need: ['ivLocation', 'ivStart', 'ivInitials'] },
+  { name: 'IV start', short: 'IV start', icon: 'needle', go: 'IV start', title: 'IV start', lead: 'Record where the IV was placed, when it started and who started it; and the NAD, when there is some.',
+    fields: ['ivLocation', 'ivStart', 'ivInitials', 'nadMg', 'bag', 'portFlushed'], need: ['ivLocation', 'ivStart', 'ivInitials'] },
   { name: 'Given', short: 'Given', icon: 'ticks', go: 'what was given', title: 'What was given', lead: 'The choices start as this IV’s own recipe. Change only what was different today.',
-    fields: ['nadMg', 'pushCount', 'pushes', 'piggyCount', 'piggybacks', 'addOns', 'rocephinDose', 'rocephinTime', 'pushNotes'], need: [] },
+    fields: ['pushCount', 'pushes', 'piggyCount', 'piggybacks', 'addOns', 'rocephinDose', 'rocephinTime', 'pushNotes'], need: [] },
   { name: 'Glutathione', short: 'Glut', icon: 'drop', go: 'glutathione', title: 'Glutathione', lead: 'Record the grams and when it started. Choose “No GSH” when none was given.',
     fields: ['glutGrams', 'glutStart', 'glutStop'], need: ['glutGrams'] },
   { name: 'Final pull', short: 'Pull', icon: 'bag', go: 'final pull', title: 'Final pull', lead: 'Record when the IV was removed and who removed it.',

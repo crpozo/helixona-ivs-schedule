@@ -8,7 +8,11 @@ export const CSS = `
 --ok:#1c6b3c;--warn:#7a5300;--bad:#b3261e;--okbg:#e3f3e8;--warnbg:#fff1cf;--badbg:#fdecea;--idle:#efece4;
 --heading:"Playfair Display",Georgia,"Times New Roman",serif;--text:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,system-ui,sans-serif;--tracking:.12em}
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;font:16px/1.5 var(--text);color:var(--ink);background:var(--bg);text-rendering:optimizeLegibility}
+/* On a computer screen everything is drawn smaller than its nominal size: at full size the clinic found it too large.
+   Phones keep full-size text (smaller, they would zoom in on every box touched), and paper its own sizes. */
+:root{--z:1}
+@media screen and (min-width:861px){:root{zoom:.875;--z:.875}}
+body{margin:0;min-height:calc(100vh / var(--z));font:16px/1.5 var(--text);color:var(--ink);background:var(--bg);text-rendering:optimizeLegibility}
 /* Headings keep the brand serif, with numerals that stand on the line; times, dates and counts line up in columns. */
 h2,h3,.logo span,.log-date,table.log tr.sec th{font-variant-numeric:lining-nums}
 td.num,td.exp,.time,.lights,table.log td.n{font-variant-numeric:tabular-nums}
@@ -29,7 +33,7 @@ header.top nav a{color:var(--muted);text-decoration:none;font-size:12.5px;font-w
 header.top nav a:hover{color:var(--brand-hi)}
 header.top nav a.on{color:var(--brand);border-color:var(--brand)}
 header.top .who{font-size:13.5px;color:var(--muted)}
-main{max-width:1280px;margin:0 auto;padding:28px 28px 60px}
+main{max-width:1440px;margin:0 auto;padding:28px 28px 60px}
 h2{font-family:var(--heading);font-weight:400;font-size:32px;line-height:1.2;letter-spacing:-.005em;color:var(--strong);margin:0}
 .bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:20px}
 .bar .grow{flex:1}
@@ -283,155 +287,172 @@ table.log tbody.away td{background:var(--card2);color:var(--muted)}table.log tbo
 .visit .vgo{grid-area:3/3;align-self:end;color:var(--brand);font-size:13.5px;font-weight:600;white-space:nowrap}
 .visit .vwho{grid-area:4/1/5/-1;justify-self:start;margin-top:4px;padding:0 8px;border-radius:3px;color:#fff;font-size:11.5px;font-weight:600;line-height:18px}
 .vaway{margin-top:6px;padding-top:14px;border-top:1px solid var(--line)}.vaway .gone{padding:5px 0;font-size:14.5px}
-/* One patient alone, one step on screen. The boxes are the sheet's own row, laid out as a form that takes the whole width. */
+/* One patient alone, one step on screen. The boxes are the sheet's own row, laid out as a form that takes the whole window:
+   everything of a step is in sight at once, with nothing to scroll (if a small window cannot hold it, only the boxes scroll). */
 .off-step{display:none!important}
 /* Where the page itself moves the focus (a step's title, the card gone back to), no frame is drawn: a frame is for where a person put it. */
 .step-head h3:focus,.quiet:focus,.quiet:focus-visible{outline:none!important}
-@media screen{main.v-one{padding-top:16px;padding-bottom:26px}main.v-one>:not(.logwrap){display:none}}
-.logwrap.one{max-height:none;overflow:visible;border:0;background:none;border-radius:0}
+@media screen{body.v-one .masthead{display:none}main.v-one{padding:10px 18px 12px}main.v-one>:not(.logwrap){display:none}}
+.logwrap.one{max-height:none;overflow:visible;border:0;background:none;border-radius:0;--fh:48px;--gap:14px;--pad:14px}
+@media (max-height:700px){.logwrap.one{--fh:44px;--gap:10px;--pad:11px}}
+@media (max-height:600px){.logwrap.one{--fh:40px;--gap:8px;--pad:9px}}
+@media screen and (min-width:901px) and (min-height:520px){
+ main.v-one{height:calc(100vh / var(--z));height:calc(100dvh / var(--z));display:flex;flex-direction:column;overflow:hidden}
+ main.v-one>.logwrap.one{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+ .logwrap.one>*{flex:0 0 auto}
+ .logwrap.one>table.log.one{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+ .logwrap.one>.review:not([hidden]){flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+ .logwrap.one>.review:not([hidden])+table.log.one{flex:0 0 auto;overflow:visible}
+}
 .ic{display:inline-flex;flex:none;width:22px;height:22px;color:var(--brand)}.ic svg{display:block;width:100%;height:100%}
 /* Who it is. */
-.one-bar{display:flex;gap:10px 16px;align-items:center;flex-wrap:wrap;padding:11px 20px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.one-bar{display:flex;gap:6px 16px;align-items:center;flex-wrap:wrap;padding:7px 18px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
 .one-bar button,.one-bar button:hover{all:unset;box-sizing:border-box;cursor:pointer}
-.one-bar .all,.one-bar .all:hover{display:inline-flex;align-items:center;gap:6px;font-size:15.5px;font-weight:600;color:var(--strong);padding:9px 14px 9px 6px;border-radius:8px}
+.one-bar .all,.one-bar .all:hover{display:inline-flex;align-items:center;gap:6px;font-size:15px;font-weight:600;color:var(--strong);padding:8px 12px 8px 4px;border-radius:8px}
 .one-bar .all:hover{background:var(--card2)}.one-bar .all .ic{width:18px;height:18px;color:inherit}
-.one-bar .sep{width:1px;height:40px;background:var(--line)}
-.one-bar .avatar{flex:none;width:50px;height:50px;border-radius:50%;border:1.5px solid var(--brand);display:grid;place-items:center;font-size:17.5px;font-weight:700;letter-spacing:.02em;color:var(--brand);background:#fff}
+.one-bar .sep{width:1px;height:34px;background:var(--line)}
+.one-bar .avatar{flex:none;width:42px;height:42px;border-radius:50%;border:1.5px solid var(--brand);display:grid;place-items:center;font-size:15.5px;font-weight:700;letter-spacing:.02em;color:var(--brand);background:#fff}
 .one-bar .whom{flex:1;min-width:230px}
-.one-bar .l1{display:flex;gap:4px 12px;align-items:center;flex-wrap:wrap}.one-bar .l1 strong{font-size:22px;font-weight:700;line-height:1.2;letter-spacing:-.01em;color:var(--strong)}
-.one-bar .rx{display:inline-flex;align-items:center;gap:6px;padding:2px 10px 2px 7px;border-radius:6px;font-size:14px;font-weight:600;line-height:1.5;background:var(--okbg);color:var(--ok)}
-.one-bar .rx .ic{width:17px;height:17px;color:inherit}.one-bar .rx:empty{display:none}
+.one-bar .l1{display:flex;gap:2px 12px;align-items:center;flex-wrap:wrap}.one-bar .l1 strong{font-size:20px;font-weight:700;line-height:1.2;letter-spacing:-.01em;color:var(--strong)}
+.one-bar .rx{display:inline-flex;align-items:center;gap:6px;padding:1px 10px 1px 7px;border-radius:6px;font-size:13.5px;font-weight:600;line-height:1.5;background:var(--okbg);color:var(--ok)}
+.one-bar .rx .ic{width:16px;height:16px;color:inherit}.one-bar .rx:empty{display:none}
 .one-bar .rx.yellow{background:var(--warnbg);color:var(--warn)}.one-bar .rx.red{background:var(--badbg);color:var(--bad)}.one-bar .rx.none{background:var(--idle);color:var(--muted)}
-.one-bar .l2{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:3px;font-size:15.5px;color:var(--ink)}.one-bar .l2 .ic{width:19px;height:19px;color:var(--ink)}.one-bar .l2 .dot{color:var(--muted);margin:0 4px}
-.one-bar .place{font-size:15.5px;color:var(--ink);white-space:nowrap;font-variant-numeric:tabular-nums}
-.one-bar .sq,.one-bar .sq:hover{width:42px;height:42px;display:grid;place-items:center;border:1.5px solid var(--line-gold);border-radius:9px;color:var(--strong);background:#fff}
-.one-bar .sq:hover{background:var(--card2)}.one-bar .sq[disabled]{opacity:.35;cursor:default}.one-bar .sq .ic{width:20px;height:20px;color:inherit}
+.one-bar .l2{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin-top:1px;font-size:14.5px;color:var(--ink)}.one-bar .l2 .ic{width:17px;height:17px;color:var(--ink)}.one-bar .l2 .dot{color:var(--muted);margin:0 4px}
+.one-bar .place{font-size:15px;color:var(--ink);white-space:nowrap;font-variant-numeric:tabular-nums}
+.one-bar .sq,.one-bar .sq:hover{width:38px;height:38px;display:grid;place-items:center;border:1.5px solid var(--line-gold);border-radius:9px;color:var(--strong);background:#fff}
+.one-bar .sq:hover{background:var(--card2)}.one-bar .sq[disabled]{opacity:.35;cursor:default}.one-bar .sq .ic{width:19px;height:19px;color:inherit}
 .one-bar button:focus-visible,.step-foot button:focus-visible,.one-info button:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 /* Where the visit is: the steps on one line. */
-.stepper{list-style:none;display:flex;align-items:center;margin:0;padding:13px 24px}
+.stepper{list-style:none;display:flex;align-items:center;margin:0;padding:7px 22px}
 .stepper li{display:flex;align-items:center;flex:1 1 auto;min-width:0}.stepper li:last-child{flex:0 0 auto}
 .stepper li:not(:last-child)::after{content:"";flex:1;height:1px;min-width:12px;margin:0 12px;background:#cfc8b8}
-.stepper .pill,.stepper .pill:hover{all:unset;box-sizing:border-box;display:flex;gap:10px;align-items:center;cursor:pointer;font-size:16px;font-weight:500;color:var(--strong);white-space:nowrap;border-radius:99px;padding:4px 8px 4px 4px}
+.stepper .pill,.stepper .pill:hover{all:unset;box-sizing:border-box;display:flex;gap:9px;align-items:center;cursor:pointer;font-size:15.5px;font-weight:500;color:var(--strong);white-space:nowrap;border-radius:99px;padding:4px 8px 4px 4px}
 .stepper .pill:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
-.stepper .num{flex:none;width:34px;height:34px;border-radius:50%;border:1.5px solid #b9b3a4;display:grid;place-items:center;font-size:15px;font-weight:600;color:var(--strong);background:#fff;font-variant-numeric:lining-nums}
+.stepper .num{flex:none;width:30px;height:30px;border-radius:50%;border:1.5px solid #b9b3a4;display:grid;place-items:center;font-size:14px;font-weight:600;color:var(--strong);background:#fff;font-variant-numeric:lining-nums}
 .stepper .pill:hover .num{border-color:var(--brand)}
-.stepper .pill.done .num{color:var(--brand);font-size:17px}
+.stepper .pill.done .num{color:var(--brand);font-size:16px}
 .stepper .pill.part .num{border-color:#d9a400;box-shadow:inset 0 0 0 3px var(--warnbg)}
-.stepper .pill.on .num{background:var(--brand);border-color:var(--brand);color:#fff;box-shadow:0 0 0 5px #f1e8d3}
+.stepper .pill.on .num{background:var(--brand);border-color:var(--brand);color:#fff;box-shadow:0 0 0 4px #f1e8d3}
 .stepper .pill.on .lbl{color:var(--brand);font-weight:700}
 /* The step: one card, from its title to its buttons. */
-.step-head{display:flex;gap:14px;align-items:flex-start;padding:22px 30px 0;border:1px solid var(--line);border-bottom:0;border-radius:14px 14px 0 0;background:var(--card)}
-.step-head>.ic{width:42px;height:42px;margin-top:1px}
+.step-head{display:flex;gap:12px;align-items:flex-start;padding:var(--pad) 26px 0;border:1px solid var(--line);border-bottom:0;border-radius:14px 14px 0 0;background:var(--card)}
+.step-head>.ic{width:34px;height:34px;margin-top:2px}
 .step-head .t{flex:1;min-width:0}
-.step-head h3{font-family:var(--text);font-weight:700;font-size:29px;line-height:1.2;letter-spacing:-.015em;margin:0 0 2px;color:var(--strong)}
-.step-head p{margin:0;font-size:16px;color:var(--ink)}
-.step-head .saved{display:flex;gap:10px;align-items:center;white-space:nowrap;padding-top:7px}.step-head .saved .ic{width:26px;height:26px;color:var(--ink)}
-.step-head .saved #log-status{font-size:15.5px;color:var(--ink)}.step-head .saved #log-status.bad{color:var(--bad);white-space:normal;max-width:340px}
-.step-head .saved #log-undo{padding:5px 12px;font-size:13.5px}
+.step-head h3{font-family:var(--text);font-weight:700;font-size:25px;line-height:1.2;letter-spacing:-.015em;margin:0;color:var(--strong)}
+.step-head p{margin:0;font-size:15px;line-height:1.4;color:var(--ink)}
+.step-head .saved{display:flex;gap:9px;align-items:center;white-space:nowrap;padding-top:3px}.step-head .saved .ic{width:24px;height:24px;color:var(--ink)}
+.step-head .saved #log-status{font-size:15px;color:var(--ink)}.step-head .saved #log-status.bad{color:var(--bad);white-space:normal;max-width:340px}
+.step-head .saved #log-undo{padding:3px 11px;font-size:13.5px}
 .review,table.log.one{border:0;border-left:1px solid var(--line);border-right:1px solid var(--line);background:var(--card)}
-.step-foot{display:flex;gap:16px 22px;align-items:center;flex-wrap:wrap;padding:0 26px 18px;border:1px solid var(--line);border-top:0;border-radius:0 0 14px 14px;background:var(--card)}
-.step-foot::before{content:"";flex:1 0 100%;height:1px;margin:14px 0 0;background:var(--line)}
-.step-foot button,.step-foot button:hover{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;gap:8px;font-size:16.5px;font-weight:600}
-.step-foot .back,.step-foot .back:hover{padding:11px 20px 11px 12px;border:1.5px solid var(--brand);border-radius:9px;color:var(--strong);background:#fff}
+.step-foot{display:flex;gap:12px 20px;align-items:center;flex-wrap:wrap;padding:0 22px 12px;border:1px solid var(--line);border-top:0;border-radius:0 0 14px 14px;background:var(--card)}
+.step-foot::before{content:"";flex:1 0 100%;height:1px;margin:var(--gap) 0 0;background:var(--line)}
+.step-foot button,.step-foot button:hover{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;gap:8px;font-size:16px;font-weight:600}
+.step-foot .back,.step-foot .back:hover{padding:8px 18px 8px 10px;border:1.5px solid var(--brand);border-radius:9px;color:var(--strong);background:#fff}
 .step-foot .back:hover{background:var(--card2)}.step-foot .back[disabled]{opacity:.35;cursor:default}.step-foot .back .ic{color:inherit}
-.step-foot .gone,.step-foot .gone:hover{font-size:16px;font-weight:500;color:var(--bad)}.step-foot .gone:hover{text-decoration:underline}.step-foot .gone .ic{color:inherit}.step-foot .gone[disabled]{opacity:.5}
+.step-foot .gone,.step-foot .gone:hover{font-size:15.5px;font-weight:500;color:var(--bad)}.step-foot .gone:hover{text-decoration:underline}.step-foot .gone .ic{color:inherit}.step-foot .gone[disabled]{opacity:.5}
 .step-foot .grow{flex:1}
-.step-foot .next,.step-foot .next:hover{padding:14px 22px 14px 30px;border-radius:10px;background:#f5d590;color:var(--on-brand);font-size:17.5px;font-weight:700}
+.step-foot .next,.step-foot .next:hover{padding:10px 20px 10px 26px;border-radius:10px;background:#f5d590;color:var(--on-brand);font-size:16.5px;font-weight:700}
 .step-foot .next:hover{background:var(--gold-hi)}.step-foot .next .ic{color:inherit}
-.one-info{display:flex;gap:10px;align-items:center;padding:12px 14px 0;font-size:15.5px;color:var(--ink)}.one-info>.ic{color:var(--ink)}.one-info .grow{flex:1}
-.one-info button,.one-info button:hover{all:unset;cursor:pointer;display:inline-flex;gap:8px;align-items:center;font-weight:600;color:var(--brand)}
+.one-info{display:flex;gap:9px;align-items:center;padding:7px 12px 0;font-size:14.5px;color:var(--ink)}.one-info>.ic{width:20px;height:20px;color:var(--ink)}.one-info .grow{flex:1}
+.one-info button,.one-info button:hover{all:unset;cursor:pointer;display:inline-flex;gap:8px;align-items:center;font-weight:600;color:var(--brand)}.one-info button .ic{width:20px;height:20px}
 /* The boxes. */
 table.log.one{min-width:0;display:block;font-size:16px}table.log.one tbody{display:block}
 table.log.one thead,table.log.one tr.sec,table.log.one tr[data-row]:not(.on),table.log.one tr.more,table.log.one tbody.away,table.log.one [data-close],table.log.one .panel .panel-head,table.log.one .more-btn,table.log.one [data-multi-done]{display:none}
-table.log.one tr.on{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:18px 26px;padding:20px 30px 6px;background:none;border:0;border-radius:0;margin:0}
+table.log.one tr.on{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--gap) 22px;padding:var(--pad) 26px 4px;background:none;border:0;border-radius:0;margin:0}
 table.log.one tr.on>td{display:block;grid-column:span 4;border:0;padding:0;position:relative;left:auto;right:auto;box-shadow:none;background:none!important;min-width:0;max-width:none}
 table.log.one tr.on>td:not([data-phase]){display:none}
 table.log.one tr.on>td[data-label]::before{content:none}
-table.log.one .ask{display:flex;gap:9px;align-items:center;margin:0 0 7px;font-size:16.5px;font-weight:600;line-height:1.3;color:var(--strong);text-transform:none;letter-spacing:0}
-table.log.one .ask .ic{width:25px;height:25px}
-table.log.one .hint{margin:5px 2px 0;font-size:14px;color:var(--ink)}
-table.log.one tr.on>td>:is(input,select,textarea),table.log.one .other input,table.log.one .bp2 input,table.log.one tr.more .panel .fld :is(input:not([type=checkbox]),select),table.log.one .with .fld :is(input,select){height:52px;min-height:52px;padding:10px 16px;font-size:17px;font-weight:400;width:100%;min-width:0;border:1px solid #cfc8b8;border-radius:9px;background:#fff;field-sizing:fixed;display:block}
-table.log.one tr.on>td>textarea{height:auto;line-height:1.5;padding-top:13px}
+table.log.one .ask{display:flex;gap:8px;align-items:center;margin:0 0 5px;font-size:15.5px;font-weight:600;line-height:1.3;color:var(--strong);text-transform:none;letter-spacing:0;white-space:nowrap}
+table.log.one .ask .ic{width:22px;height:22px}
+table.log.one .hint{margin:4px 2px 0;font-size:13.5px;line-height:1.5;color:var(--ink)}
+table.log.one tr.on>td>:is(input,select,textarea),table.log.one .other input,table.log.one .bp2 input,table.log.one tr.more .panel .fld :is(input:not([type=checkbox]),select),table.log.one .with .fld :is(input,select){height:var(--fh);min-height:var(--fh);padding:6px 14px;font-size:16px;font-weight:400;width:100%;min-width:0;border:1px solid #cfc8b8;border-radius:9px;background:#fff;field-sizing:fixed;display:block}
+table.log.one tr.on>td>textarea{height:auto;line-height:1.45;padding-top:calc((var(--fh) - 26px)/2);field-sizing:content}
 table.log.one :is(input,select,textarea):not([type=checkbox]):hover{border-color:var(--edge)}
 table.log.one :is(input,select,textarea):not([type=checkbox]):focus{border-color:var(--brand);outline:2px solid rgba(128,96,28,.25);outline-offset:0}
 table.log.one :is(td,.fld) :is(input,textarea,select):not([data-saved=""]){font-weight:500}
 table.log.one ::placeholder{color:#8d8570}
-table.log.one tr.on>td[data-unit]::after{content:attr(data-unit);position:absolute;right:16px;bottom:14px;font-size:16.5px;color:var(--ink);pointer-events:none}
-table.log.one tr.on>td[data-unit]>input{padding-right:118px}table.log.one tr.on>td[data-unit="%"]>input,table.log.one tr.on>td[data-unit="°F"]>input{padding-right:52px}table.log.one tr.on>td[data-unit="bpm"]>input{padding-right:70px}
-table.log.one .bp2{display:flex;gap:14px;align-items:center}table.log.one .bp2>b{font-size:26px;font-weight:300;color:var(--ink)}
-table.log.one .bp2 .u{position:relative;flex:1;min-width:0}table.log.one .bp2 .u i{position:absolute;right:16px;top:50%;transform:translateY(-50%);font-style:normal;font-size:16.5px;color:var(--ink);pointer-events:none}table.log.one .bp2 input{padding-right:78px}
+table.log.one tr.on>td[data-unit]::after{content:attr(data-unit);position:absolute;right:14px;bottom:calc((var(--fh) - 24px)/2);font-size:15.5px;line-height:24px;color:var(--ink);pointer-events:none}
+table.log.one tr.on>td[data-unit]>input{padding-right:112px}table.log.one tr.on>td[data-unit="%"]>input,table.log.one tr.on>td[data-unit="°F"]>input{padding-right:48px}table.log.one tr.on>td[data-unit="bpm"]>input{padding-right:64px}
+table.log.one .bp2{display:flex;gap:12px;align-items:center}table.log.one .bp2>b{font-size:24px;font-weight:300;color:var(--ink)}
+table.log.one .bp2 .u{position:relative;flex:1;min-width:0}table.log.one .bp2 .u i{position:absolute;right:14px;top:50%;transform:translateY(-50%);font-style:normal;font-size:15.5px;color:var(--ink);pointer-events:none}table.log.one .bp2 input{padding-right:74px}
 table.log.one td.two>input[data-log]{display:none}table.log.one td.two>input.unsaved~.bp2 input{border-color:var(--bad);background:var(--badbg)}
-table.log.one :is(td,.fld)>.now{position:absolute;right:9px;bottom:9px;top:auto;transform:none;padding:5px 14px;font-size:15px;font-weight:600;line-height:1.4;border:1.5px solid var(--line-gold);border-radius:8px;background:#fff;color:var(--strong)}
-table.log.one :is(td,.fld):has(>.hint)>.now{bottom:35px}
+table.log.one :is(td,.fld)>.now{position:absolute;right:8px;bottom:calc((var(--fh) - 30px)/2);top:auto;transform:none;height:30px;padding:0 12px;font-size:14.5px;font-weight:600;line-height:27px;border:1.5px solid var(--line-gold);border-radius:8px;background:#fff;color:var(--strong)}
+table.log.one :is(td,.fld):has(>.hint)>.now{bottom:calc((var(--fh) - 30px)/2 + 24px)}
 /* Each step's own arrangement, over twelve columns. */
 table.log.one tr.on>td.f-visitType{grid-column:1/span 5}
-table.log.one tr.on>td.valid{grid-column:span 7;align-self:end;min-height:52px;display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center;font-size:17px}table.log.one tr.on>td.valid .ask{display:none}table.log.one tr.on>td.valid .reason{font-size:15px;margin:0}
-table.log.one tr.on>td.valid>strong{font-size:0}table.log.one tr.on>td.valid>strong::after{content:"Valid prescription";font-size:17px;font-weight:500}
+table.log.one tr.on>td.valid{grid-column:span 7;align-self:end;min-height:var(--fh);display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center;font-size:16px}table.log.one tr.on>td.valid .ask{display:none}table.log.one tr.on>td.valid .reason{font-size:14.5px;margin:0}
+table.log.one tr.on>td.valid>strong{font-size:0}table.log.one tr.on>td.valid>strong::after{content:"Valid prescription";font-size:16px;font-weight:500}
 table.log.one tr.on.is-red>td.valid>strong::after{content:"No valid prescription";font-weight:700;color:var(--bad)}
-table.log.one[data-at="0"] tr.on::before{content:"";grid-column:1/-1;grid-row:2;height:1px;margin:4px 0;background:var(--line)}
+table.log.one[data-at="0"] tr.on::before{content:"";grid-column:1/-1;grid-row:2;height:1px;background:var(--line)}
 table.log.one[data-at="0"] tr.on>td:is(.f-visitType,.valid){grid-row:1}
 table.log.one tr.on>td.f-vitals{grid-column:1/span 7;grid-row:3}table.log.one tr.on>td.f-hr{grid-column:span 5;grid-row:3}
 table.log.one tr.on>td:is(.f-rr,.f-temp,.f-o2){grid-row:4}
-table.log.one tr.on>td.f-nadMg{grid-column:1/span 3}
+table.log.one tr.on>td:is(.f-ivLocation,.f-ivStart,.f-ivInitials,.f-nadMg,.f-pullTime,.f-pullInitials){grid-column:span 3}
+table.log.one tr.on>td.f-notes{grid-column:span 6}
 table.log.one tr.on>td:is(.f-pushCount,.f-piggyCount){grid-column:1/span 2}table.log.one tr.on>td:is(.f-pushes,.f-piggybacks){grid-column:span 10}
-table.log.one tr.on>td:is(.f-addOns,.f-pushNotes,.f-notes){grid-column:1/-1}
-table.log.one tr.on>td:is(.f-pullTime,.f-pullInitials){grid-column:span 6}
-table.log.one tr.on>td.f-ecw{grid-column:1/-1;max-width:600px;padding:16px 18px;border:1px solid var(--line-gold);border-radius:12px;background:var(--card2)!important}table.log.one tr.on>td.f-ecw:empty{display:none}
-table.log.one tr.on>td.f-ecw .send{width:auto;padding:13px 24px;font-size:13.5px}table.log.one .ecw-state{font-size:15.5px}
+table.log.one tr.on>td:is(.f-addOns,.f-pushNotes){grid-column:1/-1}
+table.log.one tr.on>td.f-ecw{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;padding:9px 14px;border:1px solid var(--line-gold);border-radius:12px;background:var(--card2)!important}table.log.one tr.on>td.f-ecw:empty{display:none}
+table.log.one tr.on>td.f-ecw .send{width:auto;padding:10px 22px;font-size:13px}table.log.one .ecw-state{font-size:15px;margin:0}table.log.one tr.on>td.f-ecw .ecw-problems{flex:1 0 100%;margin:0}
 /* The choices are on the screen, each one a button to press: no list to unfold. */
 table.log.one .multi>summary{display:none}
-table.log.one .choices{position:static;box-shadow:none;min-width:0;display:flex;flex-wrap:wrap;gap:9px 10px;align-items:center;padding:0;border:0;background:none}
-table.log.one .choices label{display:inline-flex;gap:9px;align-items:center;min-height:46px;padding:8px 18px 8px 13px;border:1px solid #cfc8b8;border-radius:99px;font-size:16px;white-space:nowrap;background:#fff;cursor:pointer}
+table.log.one .choices{position:static;box-shadow:none;min-width:0;display:flex;flex-wrap:wrap;gap:7px 9px;align-items:center;padding:0;border:0;background:none}
+table.log.one .choices label{display:inline-flex;gap:8px;align-items:center;min-height:calc(var(--fh) - 4px);padding:4px 16px 4px 11px;border:1px solid #cfc8b8;border-radius:99px;font-size:15.5px;white-space:nowrap;background:#fff;cursor:pointer}
 table.log.one .choices label:hover{border-color:var(--edge);background:#fff}
 table.log.one .choices label:has(input:checked){border-color:var(--brand);background:var(--card2);font-weight:600;box-shadow:inset 0 0 0 1px var(--brand)}
 table.log.one .choices .grp{margin:0 2px 0 10px;font-size:12.5px}table.log.one .choices .grp:first-child{margin-left:0}
-table.log.one td .choices input{width:20px;min-width:20px;height:20px}
-table.log.one .multi.usual::after{content:"As in this IV’s recipe: change only what was different.";display:block;margin-top:6px;font-size:14px;color:var(--ink)}
-table.log.one .multi.usual.noted::after{content:"As written in this visit’s notes."}
-table.log.one .with{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px 26px;max-width:none;margin-top:16px}table.log.one .with[hidden]{display:none}
-table.log.one .with .fld{grid-column:span 3;width:auto;position:relative;justify-content:flex-start}table.log.one .with .fld>span:not(.who){display:none}
+table.log.one td .choices input{width:19px;min-width:19px;height:19px}
+table.log.one td:has(>.multi.usual) .ask::after{content:"· as in this IV’s recipe";font-size:13.5px;font-weight:400;color:var(--ink)}
+table.log.one td:has(>.multi.usual.noted) .ask::after{content:"· as written in the notes"}
+/* Rocephin's dose and time come beside the add-ons, on the same line. */
+table.log.one tr.on>td.f-addOns{display:flex;flex-wrap:wrap;gap:7px 26px;align-items:center}table.log.one tr.on>td.f-addOns>.ask{flex:1 0 100%;margin-bottom:-2px}
+table.log.one .with{display:flex;gap:10px 18px;align-items:center;flex-wrap:wrap;max-width:none;margin:0}table.log.one .with[hidden]{display:none}
+table.log.one .with .fld{flex-direction:row;align-items:center;gap:8px;width:auto;position:relative}table.log.one .with .fld>span:not(.who){display:none}
+table.log.one .with .fld .ask{margin:0}table.log.one .with .fld :is(input,select){width:170px;height:calc(var(--fh) - 4px);min-height:0}
 /* What is asked only when it applies: under the step's own boxes. */
 table.log.one tr.on+tr.more{display:block}table.log.one tr.on+tr.more>td{display:block;border:0;padding:0;background:none}
-table.log.one tr.more .panel{position:static;width:auto;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px 26px;align-items:start;margin:16px 30px 0;padding:16px 0 4px;border-top:1px solid var(--line);background:none}
+table.log.one tr.more .panel{position:static;width:auto;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--gap) 22px;align-items:start;margin:var(--gap) 26px 0;padding:var(--gap) 0 2px;border-top:1px solid var(--line);background:none}
 table.log.one tr.more .panel>*{border:0;background:none;border-radius:0;overflow:visible}
-table.log.one .opt-head{grid-column:1/-1;display:flex;gap:12px;align-items:center}.opt-head strong{font-size:19.5px;font-weight:700;letter-spacing:-.01em;color:var(--strong)}.opt-head span{padding:2px 10px;border-radius:6px;background:var(--idle);font-size:14px;color:var(--ink)}
+table.log.one .opt-head{grid-column:1/-1;display:flex;gap:12px;align-items:center}.opt-head strong{font-size:17.5px;font-weight:700;letter-spacing:-.01em;color:var(--strong)}.opt-head span{padding:1px 9px;border-radius:6px;background:var(--idle);font-size:13.5px;color:var(--ink)}
 table.log.one tr.more .panel>section,table.log.one tr.more .panel>section>.flds{display:contents}
 table.log.one tr.more .panel h4{display:none}
 table.log.one tr.more .fld{grid-column:span 4;width:auto;position:relative;justify-content:flex-start}table.log.one tr.more .fld>span:not(.who){display:none}
 table.log.one tr.more .fld.tog{flex-direction:row;flex-wrap:wrap;gap:8px 16px;align-items:center;align-self:end;grid-column:span 6}table.log.one tr.more .fld.tog select{flex:1;min-width:220px;width:auto}
-table.log.one .tick{font-size:16.5px;font-weight:600;color:var(--strong);min-height:52px;margin:0;gap:10px;white-space:nowrap}table.log.one .tick input{width:22px;min-width:22px;height:22px;min-height:0;padding:0}
+table.log.one .tick{font-size:15.5px;font-weight:600;color:var(--strong);min-height:var(--fh);margin:0;gap:10px;white-space:nowrap}table.log.one .tick input{width:21px;min-width:21px;height:21px;min-height:0;padding:0}
 table.log.one tr.more .panel>details{grid-column:1/-1}
-table.log.one tr.more .panel>details>summary{display:inline-flex;gap:10px;align-items:center;padding:4px 0;background:none!important;color:var(--brand);font-size:17px;font-weight:600;cursor:pointer;list-style:none}
-table.log.one tr.more .panel>details>summary::-webkit-details-marker{display:none}table.log.one tr.more .panel>details>summary::after{content:"›";font-size:22px;line-height:1}table.log.one tr.more .panel>details[open]>summary::after{content:"⌄"}
-table.log.one tr.more .panel>details>.flds{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px 26px;padding:12px 0 0}
+table.log.one tr.more .panel>details>summary{display:inline-flex;gap:10px;align-items:center;padding:1px 0;background:none!important;color:var(--brand);font-size:16px;font-weight:600;cursor:pointer;list-style:none}
+table.log.one tr.more .panel>details>summary::-webkit-details-marker{display:none}table.log.one tr.more .panel>details>summary::after{content:"›";font-size:21px;line-height:1}table.log.one tr.more .panel>details[open]>summary::after{content:"⌄"}
+table.log.one tr.more .panel>details>.flds{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--gap) 22px;padding:8px 0 0}
 table.log.one tr.more .panel>details .fld{grid-column:span 3}
 /* The last step: everything recorded, to read over, and the note's way to eCW. */
-.review{padding:18px 30px 2px;display:grid;grid-template-columns:repeat(auto-fit,minmax(350px,1fr));gap:14px}.review[hidden]{display:none}
-.review .sum{grid-column:1/-1;margin:0;font-size:16px}.review .sum.ok{color:var(--ok);font-weight:600}
-.review section{border:1px solid var(--line);border-radius:12px;padding:13px 16px 14px;background:var(--card)}
-.review h4{display:flex;justify-content:space-between;gap:10px;align-items:baseline;margin:0 0 8px;font-size:16.5px;font-weight:700;color:var(--strong);font-variant-numeric:lining-nums}
-.review dl{display:grid;grid-template-columns:minmax(0,max-content) minmax(58%,1fr);gap:5px 14px;margin:0;font-size:15px;line-height:1.4}
+.review{padding:var(--pad) 26px 2px;display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:10px 12px;align-items:start}.review[hidden]{display:none}
+.review .sum{grid-column:1/-1;margin:0;font-size:15px}.review .sum.ok{color:var(--ok);font-weight:600}
+.review section{border:1px solid var(--line);border-radius:12px;padding:9px 14px 10px;background:var(--card);align-self:stretch}
+.review h4{display:flex;justify-content:space-between;gap:10px;align-items:baseline;margin:0 0 4px;font-size:15.5px;font-weight:700;color:var(--strong);font-variant-numeric:lining-nums}
+.review dl{display:grid;grid-template-columns:minmax(0,max-content) minmax(55%,1fr);gap:2px 12px;margin:0;font-size:14.5px;line-height:1.4}
 .review dt{color:var(--ink)}.review dd{margin:0;font-weight:600;color:var(--strong);overflow-wrap:break-word}.review dd.miss{color:var(--bad)}.review dd.none{grid-column:1/-1;font-weight:400}
 table.log .ecw-ask{display:flex;flex-wrap:wrap;gap:8px}table.log .ecw-ask p{flex:1 0 100%;margin:0;font-size:13.5px;line-height:1.4}table.log .ecw-ask button{white-space:nowrap}
-@media screen and (max-width:1180px){
- .stepper{padding:12px 10px}.stepper .pill{font-size:15px;gap:8px}.stepper li:not(:last-child)::after{margin:0 8px}
+table.log.one .ecw-ask{align-items:center;gap:8px 12px}table.log.one .ecw-ask p{flex:0 1 auto;font-size:15px}
+@media screen and (max-width:1280px){
+ .stepper{padding:7px 8px}.stepper .pill{font-size:14.5px;gap:7px}.stepper li:not(:last-child)::after{margin:0 7px}
  table.log.one tr.more .panel>details .fld{grid-column:span 4}
+ table.log.one tr.on>td:is(.f-pushCount,.f-piggyCount){grid-column:1/span 3}table.log.one tr.on>td:is(.f-pushes,.f-piggybacks){grid-column:span 9}
 }
 @media screen and (max-width:900px){
- /* Narrow: the steps keep their numbers, and only the one on screen its name. */
+ /* Narrow: the steps keep their numbers, and only the one on screen its name; the boxes come one under the other and the page scrolls. */
  .stepper .lbl{display:none}.stepper .pill.on .lbl{display:inline}.stepper li:not(:last-child)::after{margin:0 6px;min-width:8px}
- .one-bar{padding:10px 14px;gap:8px 12px}.one-bar .sep,.one-bar .place{display:none}.one-bar .whom{min-width:0}
- .step-head{padding:18px 18px 0;flex-wrap:wrap}.step-head h3{font-size:24px}.step-head .saved{flex:1 0 100%;padding-top:0}
- table.log.one tr.on{padding:16px 18px 4px;gap:14px 14px}
- table.log.one tr.on>td,table.log.one tr.on>td:is(.f-visitType,.valid,.f-vitals,.f-hr,.f-nadMg,.f-pushes,.f-piggybacks,.f-pullTime,.f-pullInitials){grid-column:1/-1;grid-row:auto}
+ .one-bar{padding:8px 12px;gap:6px 10px}.one-bar .sep,.one-bar .place{display:none}.one-bar .whom{min-width:0}
+ .logwrap.one{--fh:48px;--gap:12px;--pad:14px}
+ .step-head{padding:14px 16px 0;flex-wrap:wrap}.step-head h3{font-size:23px}.step-head .saved{flex:1 0 100%;padding-top:0}
+ table.log.one tr.on{padding:14px 16px 4px;column-gap:12px}
+ table.log.one tr.on>td,table.log.one tr.on>td:is(.f-visitType,.valid,.f-vitals,.f-hr,.f-nadMg,.f-notes,.f-pushes,.f-piggybacks,.f-ivLocation,.f-ivStart,.f-ivInitials,.f-pullTime,.f-pullInitials){grid-column:1/-1;grid-row:auto}
  table.log.one tr.on>td:is(.f-rr,.f-temp,.f-o2){grid-column:1/-1;grid-row:auto}
  table.log.one tr.on>td:is(.f-pushCount,.f-piggyCount){grid-column:1/span 6}
  table.log.one[data-at="0"] tr.on::before{display:none}table.log.one[data-at="0"] tr.on>td:is(.f-visitType,.valid){grid-row:auto}table.log.one tr.on>td.valid{min-height:0}
  table.log.one tr.more{margin:0;border:0;background:none;padding:0}
- table.log.one tr.more .panel{margin:14px 18px 0}table.log.one tr.more .fld,table.log.one tr.more .fld.tog,table.log.one tr.more .panel>details .fld,table.log.one .with .fld{grid-column:1/-1}
- table.log.one .choices label{white-space:normal}
- .review{padding:14px 18px 0}
- .step-foot{padding:0 18px 16px}.step-foot .next{flex:1 0 100%;order:-1;justify-content:center}.step-foot::before{order:-2}
+ table.log.one tr.more .panel{margin:12px 16px 0}table.log.one tr.more .fld,table.log.one tr.more .fld.tog,table.log.one tr.more .panel>details .fld{grid-column:1/-1}
+ table.log.one .choices label{white-space:normal}table.log.one .ask{white-space:normal}
+ .review{padding:12px 16px 0}
+ .step-foot{padding:0 16px 14px}.step-foot .next{flex:1 0 100%;order:-1;justify-content:center;padding:13px 20px}.step-foot::before{order:-2}
  .one-info{flex-wrap:wrap}
 }
 /* The sheet is wider than the screen: its bar for moving sideways is easy to see and to grab. */
@@ -452,7 +473,7 @@ table.log .panel .panel-head{flex:1 0 100%;display:flex;gap:12px;align-items:bas
 table.log .panel-head strong{font-size:16px}table.log .panel-head button{margin-left:auto}
 @media screen and (min-width:861px){
  /* The sheet is wide and long: its headings and the patient's name stay in sight, like frozen panes. */
- .logwrap{max-height:calc(100vh - 205px);min-height:320px;overflow:auto;overscroll-behavior:contain}
+ .logwrap{max-height:calc(100vh / var(--z) - 205px);min-height:320px;overflow:auto;overscroll-behavior:contain}
  table.log{border-collapse:separate;border-spacing:0}
  table.log th,table.log td{border-width:0 1px 1px 0}
  table.log .start{border-left-width:2px}
@@ -1163,7 +1184,7 @@ function startLog() {
     if (!oneRow) return null;
     var was = oneRow, ui = oneUi, more = was.nextElementSibling;
     oneRow = null; oneUi = null;
-    table.classList.remove('one'); wrap.classList.remove('one'); main.classList.remove('v-one'); was.classList.remove('on'); table.removeAttribute('data-at');
+    table.classList.remove('one'); wrap.classList.remove('one'); main.classList.remove('v-one'); document.body.classList.remove('v-one'); was.classList.remove('on'); table.removeAttribute('data-at');
     table.querySelectorAll('.off-step').forEach(function (x) { x.classList.remove('off-step'); });
     was.querySelectorAll('details.multi[open]').forEach(function (d) { d.open = false; });
     openMore(more, false);
@@ -1265,7 +1286,7 @@ function startLog() {
   function openOne(tr, at) {
     leaveOne(); shut();
     var all = dataRows(), n = all.indexOf(tr), more = tr.nextElementSibling, who = tr.querySelector('[data-open]').textContent.trim();
-    oneRow = tr; table.classList.add('one'); wrap.classList.add('one'); main.classList.add('v-one'); tr.classList.add('on'); openMore(more, true);
+    oneRow = tr; table.classList.add('one'); wrap.classList.add('one'); main.classList.add('v-one'); document.body.classList.add('v-one'); tr.classList.add('on'); openMore(more, true);
     // Who it is: the name with its initials, the time and the IV, whether the prescription is valid, and the way to the other patients.
     var words = who.indexOf(',') > 0 ? [who.split(',')[1], who.split(',')[0]] : who.split(/\\s+/);
     var initials = words.map(function (w) { return (w.trim().charAt(0) || '').toUpperCase(); }).slice(0, 2).join('');

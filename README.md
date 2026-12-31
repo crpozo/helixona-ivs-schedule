@@ -14,6 +14,10 @@ A small website for tracking IV prescriptions and printing each day's IV appoint
   eClinicalWorks (eCW).
 
 
+On a computer screen the whole site is drawn at 87.5% of its nominal sizes (`zoom` on the page, in
+`src/web/assets.mjs`): at full size the clinic found everything too large. Phones keep full-size text, and paper
+its own sizes.
+
 ## Treatment log
 
 `/log` is where the nurses write down each IV visit. The day opens **step by step**: a list of its patients, each
@@ -23,15 +27,17 @@ boxes, under what they ask in plain words:
 
 1. **Vital signs** – the IV for the visit and whether its prescription is valid; blood pressure, heart rate,
    respirations, temperature, oxygen.
-2. **Start the IV** – location, start time (“Now” takes the clock's), who started it.
-3. **What was given** – NAD, the pushes and the piggybacks as ticks already on the screen (they start as the IV's own
-   recipe), add-ons, notes.
+2. **IV start** – location, start time (“Now” takes the clock's), who started it, and the NAD when there is some.
+3. **What was given** – the pushes and the piggybacks, already marked as the IV's own recipe gives them, add-ons
+   (Rocephin's dose and time come beside them), notes.
 4. **Glutathione** – grams and start time.
 5. **Final pull** – pull time, who pulled it, notes.
 6. **Review & send** – everything recorded, read back step by step, with what a visit always has and is still
    empty in red; “Change” beside a step goes to it. Here is “Send to eCW”, for a chart the robot may write in.
 
-The patient's screen takes the whole window (the day's own bar makes room): at the top who it is, with the
+The patient's screen takes the whole window (the site's top bar and the day's own bar make room), and a step is
+all in sight at once: on a laptop's window nothing has to be scrolled, and if a small window cannot hold a step,
+only its boxes scroll. At the top who it is, with the
 initials, the time, the IV and whether the prescription is valid, and the way to the other patients; under it the
 steps on one line; then the step's card, from its title, with where saving stands, to its buttons (“Back”,
 “No-show or cancelled”, “Continue to …”). Blood pressure is typed in two boxes (systolic / diastolic) and kept

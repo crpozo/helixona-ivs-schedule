@@ -342,6 +342,7 @@ test('treatment log: from the sheet, a name opens that patient alone, and a no-s
     assert.equal(await page.locator('.one-bar .whom strong').innerText(), 'Sample Today');
     await page.keyboard.press('Escape');
     assert.deepEqual([await page.locator('.one-bar').count(), await page.isVisible('table.log thead'), await page.isVisible('#more-t'), await page.locator('tr[data-row]:visible').count()], [0, true, false, names.length]);
+    assert.equal(await page.isVisible('.masthead'), true); // the site's top bar is back
     assert.equal(await page.inputValue('tr[data-row="t"] [data-log="vitals"]'), '118/72');
     assert.equal(await page.locator('.off-step, .ask, .bp2, .opt-head').count(), 0); // every box of the sheet is back, and nothing of the step screens is left in it
     assert.deepEqual([await page.isVisible('.bar #log-status'), await page.isVisible('tr[data-row="t"] [data-log="vitals"]')], [true, true]);
@@ -378,10 +379,14 @@ test('treatment log: step by step, a patient is opened from the list and each st
     const pill = (n) => page.locator('.stepper .pill').nth(n - 1);
     const next = () => page.locator('.step-foot .next').click();
     const box = (key) => page.locator(`tr[data-row="t"] [data-log="${key}"]`);
+    // A step is all in sight at once: on a laptop's window nothing has to be scrolled, and the site's top bar makes room.
+    const inOneWindow = () => page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight
+      && document.querySelector('.one-info').getBoundingClientRect().bottom <= window.innerHeight && getComputedStyle(document.querySelector('.masthead')).display === 'none');
 
     // 1. Vital signs: only those boxes, under what they ask in plain words.
     await card.click();
     assert.equal(await page.innerText('.step-head h3'), 'Vital signs');
+    assert.equal(await inOneWindow(), true);
     assert.deepEqual([await seen('hr'), await seen('temp'), await seen('ivLocation'), await seen('pullTime'), await page.isVisible('.visits')], [true, true, false, false, false]);
     assert.deepEqual(await page.locator('tr.on > td:not(.off-step) .ask:visible').allInnerTexts(), ['IV for this visit', 'Blood pressure', 'Heart rate', 'Respirations', 'Temperature', 'Oxygen saturation']);
     assert.equal(await page.locator('tr.on td.f-hr').evaluate((td) => getComputedStyle(td, '::after').content), '"bpm"'); // the unit is in the box
@@ -395,7 +400,7 @@ test('treatment log: step by step, a patient is opened from the list and each st
     // 2. Start the IV. What is asked only when it applies is under the step's own boxes.
     await next();
     assert.equal(await page.innerText('.step-head h3'), 'IV start');
-    assert.deepEqual([await seen('vitals'), await seen('ivLocation'), await seen('ivStart'), await seen('portFlushed'), await seen('oxygenStart')], [false, true, true, true, false]);
+    assert.deepEqual([await seen('vitals'), await seen('ivLocation'), await seen('ivStart'), await seen('nadMg'), await seen('portFlushed'), await seen('oxygenStart')], [false, true, true, true, true, false]);
     assert.equal(await page.evaluate(() => document.activeElement.getAttribute('data-log')), 'ivLocation');
     await box('ivLocation').selectOption('R AC');
     await page.locator('tr[data-row="t"] td.f-ivStart [data-now]').click();
@@ -412,6 +417,7 @@ test('treatment log: step by step, a patient is opened from the list and each st
     await until('the pushes are saved with their number', async () => { const l = await store.get('log', 't'); return l?.pushes === 'Methylcobalamin, Pyridoxine, Leucovorin, Thiamine' && l?.pushCount === '4'; });
     await page.locator('.step-head p').click(); // a press elsewhere does not fold the choices away
     assert.equal(await pushes.locator('label', { hasText: 'Thiamine' }).isVisible(), true);
+    assert.equal(await inOneWindow(), true);
 
     // The steps can be reached in any order from the top; the last one reads everything back.
     await pill(6).click();
@@ -422,6 +428,7 @@ test('treatment log: step by step, a patient is opened from the list and each st
     assert.match(review, /4 boxes are still empty/);
     assert.match(review, /Blood pressure\s+118\/72[^]*Started by\s+Not filled in[^]*Pushes given\s+Methylcobalamin, Pyridoxine, Leucovorin, Thiamine[^]*Piggybacks given\s+Magnesium Sulfate, Levocarnitine · as in the recipe[^]*Pull time\s+Not filled in/);
     assert.match(review, /nothing is sent from here/); // not a chart the robot may write in
+    assert.equal(await inOneWindow(), true);
     await page.locator('.review section', { hasText: 'Final pull' }).locator('button', { hasText: 'Change' }).click();
     assert.equal(await page.innerText('.step-head h3'), 'Final pull');
     assert.deepEqual([await seen('pullTime'), await seen('notes'), await seen('oxygenStart'), await seen('glutGrams')], [true, true, true, false]);
