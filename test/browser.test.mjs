@@ -412,10 +412,10 @@ test('treatment log: step by step, a patient is opened from the list and each st
     assert.deepEqual(await page.evaluate(() => { const offered = new Set([...document.querySelectorAll('tr.on .sites [data-site]')].map((x) => x.getAttribute('data-site')));
       return [...document.querySelector('tr.on [data-log="ivLocation"]').options].map((o) => o.value).filter(Boolean).every((v) => offered.has(v)); }), true);
     assert.deepEqual(await page.locator('tr.on .sites svg .zone').evaluateAll((zones) => [zones.length, zones.filter((z) => /^R /.test(z.getAttribute('data-site'))).map((z) => z.querySelector('text').textContent).join('|'), zones.every((z) => z.getBoundingClientRect().width >= 20)]), [11, 'Upper arm|AC|Forearm|Wrist|Hand', true]);
-    assert.match(await page.innerText('tr.on .sites .site-now'), /Press the place on the drawing/);
+    assert.match(await page.innerText('tr.on .sites .site-now'), /Selected site\s+None yet/);
     await page.locator('tr.on .sites svg [data-site="R AC"]').click();
     await until('the place is saved', async () => (await store.get('log', 't'))?.ivLocation === 'R AC');
-    assert.deepEqual([await page.locator('tr.on .sites svg .zone.on').getAttribute('data-site'), await box('ivLocation').inputValue(), await page.innerText('tr.on .sites .site-now')], ['R AC', 'R AC', 'Selected: R AC']);
+    assert.deepEqual([await page.locator('tr.on .sites svg .zone.on').getAttribute('data-site'), await box('ivLocation').inputValue(), (await page.innerText('tr.on .sites .site-now')).replace(/\s+/g, ' ')], ['R AC', 'R AC', 'Selected site Right AC']);
     await page.locator('tr[data-row="t"] td.f-ivStart [data-now]').click();
     await until('the start time is saved', async () => /^\d\d:\d\d$/.test((await store.get('log', 't'))?.ivStart ?? ''));
     assert.match(await pill(2).getAttribute('class'), /part/); // begun: who started it is still missing

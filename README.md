@@ -42,8 +42,10 @@ boxes, under what they ask in plain words:
 The patient's screen is a page like the others, under the site's top bar (the day's own bar makes room), and it
 takes the rest of the window: the step's card reaches the foot of the window, with what is optional at its foot.
 So a step is all in sight at once and nothing has to be scrolled; if a small window cannot hold a step, only its
-boxes scroll. Where the IV went in is pressed on a drawing of the patient, seen from the front, where each place
-of both arms has its name and the port is on the chest (the value is the sheet's own list's). On an upright tablet
+boxes scroll. Where the IV went in is pressed on a drawing of the patient, seen from the front with the arms
+out: each place of both arms is marked off and named under it, the port is on the chest, and the place chosen is
+filled in with a tick; beside the drawing, the selected site in words and the other kinds of access (Port, PICC,
+Other…). The value is the sheet's own list's. On an upright tablet
 the short boxes go two by two; on a phone everything comes one under the other, the steps are their numbers, and
 the places are boxes with their names. At the top who it is, with the
 initials, the time, the IV and whether the prescription is valid, and the way to the other patients; under it the
