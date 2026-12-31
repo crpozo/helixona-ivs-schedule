@@ -503,10 +503,10 @@ test('treatment log: the day opens as a list of patients that says how far each 
   let { body } = await req('GET', `/log?date=${date}`);
   const cards = (html) => Object.fromEntries(html.split('data-visit="').slice(1).map((h) => [h.slice(0, h.indexOf('"')), h.slice(0, h.indexOf('</button>'))]));
   assert.deepEqual(Object.keys(cards(body)), ['st1', 'st2']);
-  assert.match(body, /<section class="vcol"><h3>IV 1<\/h3>[^]*<section class="vcol"><h3>IV 2<\/h3>/); // under its IV column
+  assert.match(body, /<div class="cols"><section class="card col vcol"><h3>IV 1 <span class="muted small">\(1\)<\/span><\/h3>[^]*<section class="card col vcol"><h3>IV 2 <span class="muted small">\(1\)<\/span><\/h3>/); // under its IV column, as on the Daily schedule
   // The vital signs are done, the IV is begun (a start time, no site or initials yet), the rest is untouched.
-  assert.match(cards(body).st1, /<span class="vname">Step One<\/span>[^]*<span class="vsteps"><i class="done">Vitals<\/i><i class="part">IV start<\/i><i class="">Given<\/i><i class="">Glut<\/i><i class="">Pull<\/i><\/span>\n<span class="vstate going">In progress<\/span>/);
-  assert.match(cards(body).st2, /<span class="vstate ">Not started<\/span>/);
+  assert.match(cards(body).st1, /<span class="vname">Step One<\/span>[^]*<span class="vsteps"><i class="done">Vitals<\/i><i class="part">IV start<\/i><i class="">Given<\/i><i class="">Glut<\/i><i class="">Pull<\/i><\/span>\n<span class="tag vstate going">In progress<\/span>/);
+  assert.match(cards(body).st2, /<span class="tag vstate ">Not started<\/span>/);
   // The whole sheet is one press away, and each of its boxes says which step asks for it and whether a visit always has it.
   assert.match(body, /<span class="seg no-print" id="log-view"[^>]*><button type="button" data-view="steps" aria-pressed="true">Step by step<\/button><button type="button" data-view="sheet" aria-pressed="false">Whole sheet<\/button><\/span>/);
   assert.match(body, /<td class="g-vit start f-vitals" data-label="Vitals: BP" data-ask="Blood pressure" data-phase="0"><input type="text" value="120\/80"[^>]* data-need /);

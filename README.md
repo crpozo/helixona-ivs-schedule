@@ -14,10 +14,13 @@ A small website for tracking IV prescriptions and printing each day's IV appoint
   eClinicalWorks (eCW).
 
 
-On a computer screen the whole site is drawn at 87.5% of its nominal sizes: at full size the clinic found
-everything too large. Phones keep full-size text, and paper its own sizes. Every length of the style sheet is sent
-as its nominal size times `--z` (`drawn` in `src/web/assets.mjs`), which works alike in every browser; a patient's
-step screens set their own `--z`, the one at which the fullest step just fills the window.
+Every page follows one standard, set in `src/web/assets.mjs`: the black bar at the top is always there; the same
+width and margins; page titles and the titles of cards in the heading type (Playfair), everything else in the text
+type (Inter) at the same sizes; what a box asks in plain letters above it; one kind of button (gold for the one
+that goes on), one kind of tag, one kind of card (the patients under their IV column look the same on the Daily
+schedule and on the Treatment log). On a computer screen the whole site is drawn at 87.5% of its nominal sizes: at
+full size the clinic found everything too large. Phones keep full-size text, and paper its own sizes. Every length
+of the style sheet is sent as its nominal size times `--z` (`drawn`), which works alike in every browser.
 
 ## Treatment log
 
@@ -36,10 +39,11 @@ boxes, under what they ask in plain words:
 6. **Review & send** – everything recorded, read back step by step, with what a visit always has and is still
    empty in red; “Change” beside a step goes to it. Here is “Send to eCW”, for a chart the robot may write in.
 
-The patient's screen is the window (the site's top bar and the day's own bar make room): it is drawn at the size
-at which the fullest step just fits, and the step's card reaches the foot of the window, with what is optional at
-its foot. So a step is all in sight at once, nothing has to be scrolled, and no part of the window is left empty;
-if a small window cannot hold a step, only its boxes scroll. At the top who it is, with the
+The patient's screen is a page like the others, under the site's top bar (the day's own bar makes room), and it
+takes the rest of the window: the step's card reaches the foot of the window, with what is optional at its foot.
+So a step is all in sight at once and nothing has to be scrolled; if a small window cannot hold a step, only its
+boxes scroll. Where the IV went in is chosen from boxes to press, each with a drawing of the arm and the place
+(the value is the sheet's own list's). At the top who it is, with the
 initials, the time, the IV and whether the prescription is valid, and the way to the other patients; under it the
 steps on one line; then the step's card, from its title, with where saving stands, to its buttons (“Back”,
 “No-show or cancelled”, “Continue to …”). Blood pressure is typed in two boxes (systolic / diastolic) and kept

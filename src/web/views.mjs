@@ -71,7 +71,7 @@ export function layout({ title, active, user, lastSync, body, version = '' }) {
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="stylesheet" href="/app.css?v=26"></head>
+<link rel="stylesheet" href="/app.css?v=27"></head>
 <body>
 <svg class="sprite" aria-hidden="true"><symbol id="pdf-file" viewBox="0 0 24 28"><path d="M4.5 1.5h10l6 6v18a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1v-23a1 1 0 0 1 1-1z" fill="#fff" stroke="#8d8570"/><path d="M14.5 1.5v6h6" fill="none" stroke="#8d8570"/><rect x="0" y="13" width="19" height="10" rx="2" fill="#b3261e"/><text x="9.5" y="20.6" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="700" fill="#fff">PDF</text></symbol><symbol id="open-new" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 9.5v3a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1h3"/><path d="M9.5 2.5h4v4"/><path d="M13.5 2.5 7.5 8.5"/></symbol></svg>
 <div class="masthead"><header class="top">
@@ -84,7 +84,7 @@ ${lastSync && !lastSync.ok ? `<div class="note warn no-print">${syncLine(lastSyn
 ${body}
 <footer>${!lastSync || lastSync.ok ? syncLine(lastSync) : ''}</footer>
 </main>
-<script src="/app.js?v=21"></script>
+<script src="/app.js?v=22"></script>
 </body></html>`;
 }
 
@@ -606,11 +606,12 @@ function visitList(here, away, lights) {
 <span class="vtime">${fmtTime(r.time)}</span><span class="vname">${displayName(r.patientName)}</span>
 <span class="viv"><b>${esc(r.log.visitType)}</b><span class="vrx">${lightDot(light.level)}<span>${esc(light.short)}</span></span></span>
 <span class="vsteps">${LOG_STEPS.map((st, k) => `<i class="${v.states[k]}">${esc(st.short)}</i>`).join('')}</span>
-<span class="vstate ${v.cls}">${v.text}</span><span class="vgo" aria-hidden="true">Open ›</span></button>`;
+<span class="tag vstate ${v.cls}">${v.text}</span><span class="vgo" aria-hidden="true">Open ›</span></button>`;
   };
   const groups = Map.groupBy(here, (r) => (r.offSchedule ? 'No longer on the schedule' : `IV ${r.column}`));
   const gone = away.length ? `<div class="vaway"><h3>No-show or cancelled</h3>${away.map((r) => `<div class="gone" data-gone="${esc(r.id)}"><strong>${displayName(r.patientName)}</strong> <span class="muted">${fmtTime(r.time)} · ${esc(r.log.visitType || r.ivName)}</span> <button type="button" class="link small" data-noshow="0">Put back</button></div>`).join('')}</div>` : '';
-  return `<div class="visits no-print" id="log-visits"><p class="vhint muted">Press a patient to begin or to carry on. Each visit goes step by step: vital signs, IV start, what was given, glutathione, final pull, then a review.</p><div class="vcols">${[...groups].map(([name, list]) => `<section class="vcol"><h3>${name}</h3>${list.map(card).join('\n')}</section>`).join('')}</div>${gone}</div>`;
+  // The same columns and cards as the Daily schedule.
+  return `<div class="visits no-print" id="log-visits"><p class="vhint muted">Press a patient to begin or to carry on. Each visit goes step by step: vital signs, IV start, what was given, glutathione, final pull, then a review.</p><div class="cols">${[...groups].map(([name, list]) => `<section class="card col vcol"><h3>${name} <span class="muted small">(${list.length})</span></h3>${list.map(card).join('\n')}</section>`).join('')}</div>${gone}</div>`;
 }
 
 export function logPage({ date, today, rows, prescriptions = [], staff = [], allIvs = [], noteSettings, errors, draft }) {

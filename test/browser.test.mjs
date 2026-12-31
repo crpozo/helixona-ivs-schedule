@@ -319,11 +319,11 @@ test('treatment log: from the sheet, a name opens that patient alone, and a no-s
     assert.deepEqual(names, ['Sample Today', 'Sample Later']);
     // The name opens that patient alone, step by step: the rest of the day is out of the way.
     await page.locator('tr[data-row="t"] [data-open]').click();
-    assert.equal(await page.locator('.one-bar .whom strong').innerText(), 'Sample Today');
+    assert.equal(await page.locator('.one-bar h2').innerText(), 'Sample Today');
     assert.equal(await page.locator('.one-bar .avatar').innerText(), 'ST'); // the initials
     assert.equal(await page.locator('tr[data-row]:visible').count(), 1);
     assert.equal(await page.isVisible('table.log thead'), false);
-    assert.equal(await page.isVisible('.bar'), false); // the day's own bar makes room: the step takes the screen
+    assert.deepEqual([await page.isVisible('.bar'), await page.isVisible('.masthead')], [false, true]); // the day's own bar makes room; the site's bar at the top stays
     assert.equal(await page.innerText('.step-head h3'), 'Vital signs');
     // Blood pressure is two boxes there, ready for the first number; three digits go on to the second by themselves.
     assert.equal(await page.evaluate(() => document.activeElement.getAttribute('placeholder')), 'Systolic');
@@ -336,10 +336,10 @@ test('treatment log: from the sheet, a name opens that patient alone, and a no-s
     const at = names.indexOf('Sample Today');
     if (at < names.length - 1) {
       await page.locator('.one-bar button[aria-label="Next patient"]').click();
-      assert.equal(await page.locator('.one-bar .whom strong').innerText(), names[at + 1]);
+      assert.equal(await page.locator('.one-bar h2').innerText(), names[at + 1]);
       await page.locator('.one-bar button[aria-label="Previous patient"]').click();
     }
-    assert.equal(await page.locator('.one-bar .whom strong').innerText(), 'Sample Today');
+    assert.equal(await page.locator('.one-bar h2').innerText(), 'Sample Today');
     await page.keyboard.press('Escape');
     assert.deepEqual([await page.locator('.one-bar').count(), await page.isVisible('table.log thead'), await page.isVisible('#more-t'), await page.locator('tr[data-row]:visible').count()], [0, true, false, names.length]);
     assert.equal(await page.isVisible('.masthead'), true); // the site's top bar is back
@@ -382,8 +382,9 @@ test('treatment log: step by step, a patient is opened from the list and each st
     // A step is all in sight at once: on a laptop's window nothing has to be scrolled, and the site's top bar makes room.
     // And the step takes the whole window: its card reaches the foot, and nothing sticks out at the side.
     const inOneWindow = () => page.evaluate(() => { const foot = document.querySelector('.one-info').getBoundingClientRect().bottom, boxes = document.querySelector('table.log.one');
+      const top = document.querySelector('.masthead').getBoundingClientRect(), card = document.querySelector('.one-bar').getBoundingClientRect();
       return document.documentElement.scrollHeight <= window.innerHeight && document.documentElement.scrollWidth <= window.innerWidth && foot <= window.innerHeight && window.innerHeight - foot < 24
-        && boxes.scrollHeight <= boxes.clientHeight && getComputedStyle(document.querySelector('.masthead')).display === 'none'; });
+        && boxes.scrollHeight <= boxes.clientHeight && top.top === 0 && top.height > 30 && card.right <= window.innerWidth - 8; }); // with the site's bar at the top, and nothing cut at the side
 
     // 1. Vital signs: only those boxes, under what they ask in plain words.
     await card.click();
@@ -397,14 +398,21 @@ test('treatment log: step by step, a patient is opened from the list and each st
     await box('hr').fill('72'); await page.keyboard.press('Tab');
     await box('rr').fill('16'); await page.keyboard.press('Tab');
     await until('the step is ticked off', async () => (await pill(1).getAttribute('class')).includes('done'));
-    assert.equal((await page.locator('.step-foot .next').innerText()).trim(), 'Continue to IV start');
+    assert.match(await page.locator('.step-foot .next').innerText(), /^continue to iv start ›$/i);
+    // The page's parts are the site's own: the title in its heading type, the site's buttons and tags.
+    assert.deepEqual(await page.evaluate(() => [getComputedStyle(document.querySelector('.one-bar h2')).fontFamily === getComputedStyle(document.querySelector('.step-head h3')).fontFamily,
+      /Playfair/.test(getComputedStyle(document.querySelector('.step-head h3')).fontFamily), document.querySelector('.step-foot .next').classList.contains('primary'), document.querySelector('.one-bar .rx').classList.contains('tag')]), [true, true, true, true]);
 
     // 2. Start the IV. What is asked only when it applies is under the step's own boxes.
     await next();
     assert.equal(await page.innerText('.step-head h3'), 'IV start');
-    assert.deepEqual([await seen('vitals'), await seen('ivLocation'), await seen('ivStart'), await seen('nadMg'), await seen('portFlushed'), await seen('oxygenStart')], [false, true, true, true, true, false]);
-    assert.equal(await page.evaluate(() => document.activeElement.getAttribute('data-log')), 'ivLocation');
-    await box('ivLocation').selectOption('R AC');
+    assert.deepEqual([await seen('vitals'), await page.isVisible('tr.on .sites'), await seen('ivStart'), await seen('nadMg'), await seen('portFlushed'), await seen('oxygenStart')], [false, true, true, true, true, false]);
+    // Where the IV went in is a box to press for each place, with its drawing; the value is the sheet's own.
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute('data-site')), 'R upper arm'); // ready at the first one
+    assert.deepEqual(await page.locator('tr.on .sites button').evaluateAll((list) => [list.length, list.every((b) => b.querySelector('svg')), list.map((b) => b.innerText.trim()).slice(0, 5).join('|')]), [13, true, 'R upper arm|R AC|R forearm|R wrist|R hand']);
+    await page.locator('tr.on .sites [data-site="R AC"]').click();
+    await until('the place is saved', async () => (await store.get('log', 't'))?.ivLocation === 'R AC');
+    assert.deepEqual([await page.locator('tr.on .sites button.on').innerText(), await box('ivLocation').inputValue()], ['R AC', 'R AC']);
     await page.locator('tr[data-row="t"] td.f-ivStart [data-now]').click();
     await until('the start time is saved', async () => /^\d\d:\d\d$/.test((await store.get('log', 't'))?.ivStart ?? ''));
     assert.match(await pill(2).getAttribute('class'), /part/); // begun: who started it is still missing

@@ -36,7 +36,8 @@ header.top nav a{color:var(--muted);text-decoration:none;font-size:12.5px;font-w
 header.top nav a:hover{color:var(--brand-hi)}
 header.top nav a.on{color:var(--brand);border-color:var(--brand)}
 header.top .who{font-size:13.5px;color:var(--muted)}
-main{max-width:1440px;margin:0 auto;padding:28px 28px 60px}
+/* Every page has the same width and the same margins. */
+main{max-width:1760px;margin:0 auto;padding:28px 28px 60px}
 h2{font-family:var(--heading);font-weight:400;font-size:32px;line-height:1.2;letter-spacing:-.005em;color:var(--strong);margin:0}
 .bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:20px}
 .bar .grow{flex:1}
@@ -87,11 +88,12 @@ select:not([data-log]){appearance:none;-webkit-appearance:none;padding-right:34p
 .update{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:center;padding:10px 16px;background:var(--brand-hi);color:#fff;font-weight:500}
 .update button,.update button:hover{background:#fff;border-color:#fff;color:var(--brand-hi);padding:4px 16px;font-weight:600}
 ::placeholder{color:#767061;opacity:1}
-label{display:block;font-size:12px;font-weight:500;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
+/* What a box asks is said the same way everywhere: in plain letters, above it. (Small capitals are for the headings of tables.) */
+label,.ask{display:block;font-size:14px;font-weight:600;line-height:1.35;color:var(--strong);margin-bottom:4px}
 summary{cursor:pointer;color:var(--brand)}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}
 .grid .wide{grid-column:1/-1}
-.grid input,.grid select,.grid textarea{width:100%}
+.grid input,.grid select,.grid textarea{width:100%;min-height:44px}
 .note{padding:11px 16px;border-radius:6px;margin-bottom:20px;border:1px solid}
 .note.bad{background:var(--badbg);border-color:#e3a49d;color:var(--bad)}
 .note.warn{background:var(--warnbg);border-color:#dcc07c;color:var(--warn)}
@@ -103,7 +105,6 @@ td.ask-cell .asked strong{font-weight:600}td.ask-cell .asked .muted{display:bloc
 button.ask{padding:4px 11px;font-size:13.5px;white-space:nowrap}
 td.remark{min-width:160px;max-width:280px;white-space:normal}
 /* The list is a wide table. Patient, IV and staff notes share the room; every other column is as wide as what it holds, so no space is scattered between them. */
-main:has(#rx-table),main:has(#gaps-table){max-width:1840px}
 #gaps-table{font-size:15px}#gaps-table th,#gaps-table td{padding:12px 14px;vertical-align:top}#gaps-table th{font-size:12px;white-space:nowrap}
 #gaps-table td.patient{min-width:160px;font-weight:600}#gaps-table td.visits{min-width:260px;line-height:1.6}#gaps-table td.visits a{white-space:nowrap}#gaps-table td.visits a.today{font-weight:700}
 #gaps-table td.iv .sub{display:block;margin-top:4px}#gaps-table td.iv .unread{color:var(--bad)}#gaps-table td.ask-cell{white-space:nowrap}#gaps-table tr[hidden]{display:none}
@@ -218,7 +219,6 @@ th[aria-sort=descending] button.sort::after{content:"▼";opacity:1}
  .appt .acts{flex-wrap:wrap;gap:10px}
  .appt .acts a,.appt .acts button.link{display:inline-block;text-decoration:none;border:1px solid var(--line-gold);border-radius:6px;padding:9px 13px}
 }
-main:has(table.log){max-width:none}
 @media screen{table.log{font-size:15px}}
 table.log{min-width:1500px;--vit:#fff2cc;--iv:#d9ead3;--nad:#fce5cd;--push:#d0e0e3;--pig:#d9d2e9;--add:#f9dcc4;--glut:#ead1dc;--pull:#dd7e6b}
 table.log th,table.log td{border:1px solid var(--line);padding:4px 6px;vertical-align:middle}
@@ -269,197 +269,175 @@ table.log tbody.away td{background:var(--card2);color:var(--muted)}table.log tbo
 .seg button[aria-pressed=true]{background:var(--brand);color:#fff}
 .seg button:focus-visible{outline:2px solid var(--brand);outline-offset:-3px}
 @media screen{main:not(.v-sheet) .logwrap:not(.one){display:none}main.v-sheet .visits,main.v-one .visits{display:none}}
-/* The day's patients, each a card that says how far the visit is. */
-.visits{margin-bottom:22px}.visits .vhint{margin:-6px 0 18px;font-size:14.5px}
-.visits .vcols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:8px 22px;align-items:start}
-.vcol h3,.vaway h3{font-family:var(--heading);font-weight:400;font-size:21px;margin:0 0 10px;color:var(--strong);font-variant-numeric:lining-nums}
-.visit,.visit:hover{all:unset;box-sizing:border-box;display:grid;grid-template-columns:auto 1fr auto;gap:5px 12px;align-items:baseline;width:100%;padding:14px 16px 13px;margin-bottom:12px;border:1px solid var(--line);border-left:6px solid var(--line-gold);border-radius:10px;background:var(--card);cursor:pointer}
-.visit:hover{border-color:var(--line-gold);border-left-color:var(--brand);background:var(--card2)}
-.visit:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+/* The day's patients, under their IV column as on the Daily schedule; each one says how far the visit is. */
+.visits{margin-bottom:20px}.visits .vhint{margin:-6px 0 16px;font-size:14px}
+.visit,.visit:hover{all:unset;box-sizing:border-box;display:grid;grid-template-columns:1fr auto;gap:1px 12px;align-items:baseline;width:100%;padding:13px 16px;border-bottom:1px solid var(--line);border-left:3px solid transparent;cursor:pointer}
+.visit:last-child{border-bottom:0}.visit:hover{background:var(--card2)}
+.visit:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
 .visit.is-green{border-left-color:#2e9e5b}.visit.is-yellow{border-left-color:#f2b705}.visit.is-red,.visit.is-red:hover{border-left-color:#d92d20;background:var(--badbg)}
-.visit .vtime{grid-area:1/1;font-size:14.5px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
-.visit .vname{grid-area:1/2;font-size:17.5px;font-weight:600;color:var(--strong)}
-.visit .vstate{grid-area:1/3;justify-self:end;font-size:12.5px;font-weight:600;padding:1px 10px;border-radius:99px;background:var(--idle);color:var(--muted);white-space:nowrap}
-.visit .vstate.going{background:var(--warnbg);color:var(--warn)}.visit .vstate:is(.fin,.sent){background:var(--okbg);color:var(--ok)}
-.visit .viv{grid-area:2/1/3/-1;display:flex;gap:4px 14px;flex-wrap:wrap;align-items:center;font-size:15px}.visit .viv b{font-weight:500}
-.vrx{display:inline-flex;gap:5px;align-items:center;color:var(--muted);font-size:13.5px}.visit.is-red .vrx,.one-bar .vrx.red{color:var(--bad);font-weight:600}
-.visit .vsteps{grid-area:3/1/4/3;display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
-.vsteps i{font-style:normal;font-size:12px;line-height:1.5;padding:1px 9px;border-radius:99px;border:1px solid var(--line);color:var(--muted);background:var(--card);white-space:nowrap}
+.visit .vtime{grid-area:1/1;font-weight:600;color:var(--brand)}
+.visit .vstate{grid-area:1/2;justify-self:end}
+.tag.vstate,.tag.rx.none{background:var(--idle);color:var(--muted)}.tag.vstate.going{background:var(--warnbg);color:var(--warn)}.tag.vstate:is(.fin,.sent){background:var(--okbg);color:var(--ok)}
+.visit .vname{grid-area:2/1/3/-1;font-size:17px;font-weight:600;letter-spacing:-.005em;color:var(--strong);overflow-wrap:anywhere}
+.visit .viv{grid-area:3/1/4/-1;display:flex;gap:1px 12px;flex-wrap:wrap;align-items:center}.visit .viv b{font-weight:400}
+.vrx{display:inline-flex;gap:4px;align-items:center;font-size:14px;color:var(--muted)}.visit.is-yellow .vrx{color:var(--warn);font-weight:600}.visit.is-red .vrx{color:var(--bad);font-weight:600}
+.visit .vsteps{grid-area:4/1;display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}
+.vsteps i{font-style:normal;font-size:12.5px;line-height:1.5;padding:0 9px;border-radius:99px;border:1px solid var(--line);color:var(--muted);background:var(--card);white-space:nowrap}
 .vsteps i.done{background:var(--okbg);border-color:#b7dcc4;color:var(--ok)}.vsteps i.done::before{content:"✓ "}
 .vsteps i.part{background:var(--warnbg);border-color:#ecd9a0;color:var(--warn)}
-.visit .vgo{grid-area:3/3;align-self:end;color:var(--brand);font-size:13.5px;font-weight:600;white-space:nowrap}
-.visit .vwho{grid-area:4/1/5/-1;justify-self:start;margin-top:4px;padding:0 8px;border-radius:3px;color:#fff;font-size:11.5px;font-weight:600;line-height:18px}
-.vaway{margin-top:6px;padding-top:14px;border-top:1px solid var(--line)}.vaway .gone{padding:5px 0;font-size:14.5px}
-/* One patient alone, one step on screen. The boxes are the sheet's own row, laid out as a form that takes the whole window:
-   everything of a step is in sight at once, with nothing to scroll (if a small window cannot hold it, only the boxes scroll). */
+.visit .vgo{grid-area:4/2;align-self:end;font-size:14px;color:var(--brand);text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+.visit .vwho{grid-area:5/1/6/-1;justify-self:start;margin-top:5px;padding:0 8px;border-radius:3px;color:#fff;font-size:12px;font-weight:600;line-height:18px}
+.vaway{margin-top:18px}.vaway h3{font-family:var(--heading);font-weight:400;font-size:23px;color:var(--brand-hi);margin:0 0 6px}.vaway .gone{padding:4px 0}
+/* One patient alone, one step on screen. It is a page like the others: the same bar at the top, the same width, the same
+   headings, boxes and buttons. The boxes are the sheet's own row, laid out as a form; the step's card reaches the foot of
+   the window, so a step is all in sight at once (if a small window cannot hold it, only the boxes scroll). */
 .off-step{display:none!important}
 /* Where the page itself moves the focus (a step's title, the card gone back to), no frame is drawn: a frame is for where a person put it. */
 .step-head h3:focus,.quiet:focus,.quiet:focus-visible{outline:none!important}
-@media screen{body.v-one .masthead{display:none}main.v-one{padding:10px 18px 12px}main.v-one>:not(.logwrap){display:none}}
-.logwrap.one{max-height:none;overflow:visible;border:0;background:none;border-radius:0;--fh:48px;--gap:14px;--pad:14px}
+@media screen{main.v-one{padding-top:16px;padding-bottom:12px}main.v-one>:not(.logwrap){display:none}}
+.logwrap.one{max-height:none;overflow:visible;border:0;background:none;border-radius:0;--gap:14px}
 @media screen and (min-width:901px) and (min-height:520px){
- /* The window is the screen: the card of the step reaches its foot, whatever the step holds. The script sets --z here so that the fullest step just fits. */
- main.v-one{height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
- main.v-one>.logwrap.one{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
- .logwrap.one>*{flex:0 0 auto}
- .logwrap.one>table.log.one{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow-y:auto;overscroll-behavior:contain}
+ body.v-one{height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+ body.v-one>.masthead{flex:0 0 auto}
+ main.v-one{flex:1 1 auto;min-height:0;width:100%;display:flex;flex-direction:column}
+ main.v-one>.logwrap.one{flex:1 1 auto;min-height:0;min-width:0;display:flex;flex-direction:column}
+ .logwrap.one>*{flex:0 0 auto;min-width:0;max-width:100%}
+ .logwrap.one>table.log.one{flex:1 1 auto;min-height:0;width:100%;display:flex;flex-direction:column;overflow-y:auto;overscroll-behavior:contain}
  .logwrap.one>table.log.one>tbody{display:contents}
  .logwrap.one>table.log.one tr.on{flex:0 0 auto}
- .logwrap.one>table.log.one tr.on+tr.more{flex:0 0 auto;margin-top:auto;padding-bottom:4px}
+ .logwrap.one>table.log.one tr.on+tr.more{flex:0 0 auto;margin-top:auto}
  .logwrap.one>.review:not([hidden]){flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
  /* A step of few boxes gives them more room: the vital signs spread over the card. */
- .logwrap.one>table.log.one[data-at="0"] tr.on{flex:1 1 auto;align-content:space-evenly;padding-bottom:var(--pad)}
- .logwrap.one>table.log.one:is([data-at="1"],[data-at="3"],[data-at="4"]) tr.on{padding-top:calc(var(--pad) * 1.6)}
+ .logwrap.one>table.log.one[data-at="0"] tr.on{flex:1 1 auto;align-content:space-evenly}
 }
-.ic{display:inline-flex;flex:none;width:22px;height:22px;color:var(--brand)}.ic svg{display:block;width:100%;height:100%}
-/* Who it is. */
-.one-bar{display:flex;gap:6px 16px;align-items:center;flex-wrap:wrap;padding:7px 18px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
-.one-bar button,.one-bar button:hover{all:unset;box-sizing:border-box;cursor:pointer}
-.one-bar .all,.one-bar .all:hover{display:inline-flex;align-items:center;gap:6px;font-size:15px;font-weight:600;color:var(--strong);padding:8px 12px 8px 4px;border-radius:8px}
-.one-bar .all:hover{background:var(--card2)}.one-bar .all .ic{width:18px;height:18px;color:inherit}
-.one-bar .sep{width:1px;height:34px;background:var(--line)}
-.one-bar .avatar{flex:none;width:42px;height:42px;border-radius:50%;border:1.5px solid var(--brand);display:grid;place-items:center;font-size:15.5px;font-weight:700;letter-spacing:.02em;color:var(--brand);background:#fff}
+.ic{display:inline-flex;flex:none;width:20px;height:20px;color:var(--brand)}.ic svg{display:block;width:100%;height:100%}
+/* Who it is: a card like any other, with the patient's name as the page's title. */
+.one-bar{display:flex;gap:8px 16px;align-items:center;flex-wrap:wrap;padding:10px 16px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.one-bar .avatar{flex:none;width:44px;height:44px;border-radius:50%;border:1px solid var(--line-gold);display:grid;place-items:center;font-size:15px;font-weight:600;letter-spacing:.03em;color:var(--brand);background:var(--head)}
 .one-bar .whom{flex:1;min-width:230px}
-.one-bar .l1{display:flex;gap:2px 12px;align-items:center;flex-wrap:wrap}.one-bar .l1 strong{font-size:20px;font-weight:700;line-height:1.2;letter-spacing:-.01em;color:var(--strong)}
-.one-bar .rx{display:inline-flex;align-items:center;gap:6px;padding:1px 10px 1px 7px;border-radius:6px;font-size:13.5px;font-weight:600;line-height:1.5;background:var(--okbg);color:var(--ok)}
-.one-bar .rx .ic{width:16px;height:16px;color:inherit}.one-bar .rx:empty{display:none}
-.one-bar .rx.yellow{background:var(--warnbg);color:var(--warn)}.one-bar .rx.red{background:var(--badbg);color:var(--bad)}.one-bar .rx.none{background:var(--idle);color:var(--muted)}
-.one-bar .l2{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin-top:1px;font-size:14.5px;color:var(--ink)}.one-bar .l2 .ic{width:17px;height:17px;color:var(--ink)}.one-bar .l2 .dot{color:var(--muted);margin:0 4px}
-.one-bar .place{font-size:15px;color:var(--ink);white-space:nowrap;font-variant-numeric:tabular-nums}
-.one-bar .sq,.one-bar .sq:hover{width:38px;height:38px;display:grid;place-items:center;border:1.5px solid var(--line-gold);border-radius:9px;color:var(--strong);background:#fff}
-.one-bar .sq:hover{background:var(--card2)}.one-bar .sq[disabled]{opacity:.35;cursor:default}.one-bar .sq .ic{width:19px;height:19px;color:inherit}
-.one-bar button:focus-visible,.step-foot button:focus-visible,.one-info button:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.one-bar .l1{display:flex;gap:2px 12px;align-items:center;flex-wrap:wrap}
+.one-bar .l2{display:flex;gap:7px;align-items:center;flex-wrap:wrap}.one-bar .l2 .ic{width:17px;height:17px;color:var(--muted)}.one-bar .l2 .dot{color:var(--muted);margin:0 3px}
+.one-bar .place{white-space:nowrap;font-variant-numeric:tabular-nums}
+.one-bar button{white-space:nowrap}.one-bar button[disabled],.step-foot button[disabled]{opacity:.4;cursor:default}
 /* Where the visit is: the steps on one line. */
-.stepper{list-style:none;display:flex;align-items:center;margin:0;padding:7px 22px}
+.stepper{list-style:none;display:flex;align-items:center;margin:0;padding:10px 8px}
 .stepper li{display:flex;align-items:center;flex:1 1 auto;min-width:0}.stepper li:last-child{flex:0 0 auto}
-.stepper li:not(:last-child)::after{content:"";flex:1;height:1px;min-width:12px;margin:0 12px;background:#cfc8b8}
-.stepper .pill,.stepper .pill:hover{all:unset;box-sizing:border-box;display:flex;gap:9px;align-items:center;cursor:pointer;font-size:15.5px;font-weight:500;color:var(--strong);white-space:nowrap;border-radius:99px;padding:4px 8px 4px 4px}
+.stepper li:not(:last-child)::after{content:"";flex:1;height:1px;min-width:12px;margin:0 12px;background:var(--line-gold)}
+.stepper .pill,.stepper .pill:hover{all:unset;box-sizing:border-box;display:flex;gap:9px;align-items:center;cursor:pointer;color:var(--ink);white-space:nowrap;border-radius:99px;padding:3px 8px 3px 3px}
 .stepper .pill:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
-.stepper .num{flex:none;width:30px;height:30px;border-radius:50%;border:1.5px solid #b9b3a4;display:grid;place-items:center;font-size:14px;font-weight:600;color:var(--strong);background:#fff;font-variant-numeric:lining-nums}
+.stepper .num{flex:none;width:30px;height:30px;border-radius:50%;border:1px solid var(--edge);display:grid;place-items:center;font-size:14px;font-weight:600;color:var(--ink);background:var(--card);font-variant-numeric:lining-nums}
 .stepper .pill:hover .num{border-color:var(--brand)}
-.stepper .pill.done .num{color:var(--brand);font-size:16px}
-.stepper .pill.part .num{border-color:#d9a400;box-shadow:inset 0 0 0 3px var(--warnbg)}
-.stepper .pill.on .num{background:var(--brand);border-color:var(--brand);color:#fff;box-shadow:0 0 0 4px #f1e8d3}
-.stepper .pill.on .lbl{color:var(--brand);font-weight:700}
-/* The step: one card, from its title to its buttons. */
-.step-head{display:flex;gap:12px;align-items:flex-start;padding:var(--pad) 26px 0;border:1px solid var(--line);border-bottom:0;border-radius:14px 14px 0 0;background:var(--card)}
-.step-head>.ic{width:34px;height:34px;margin-top:2px}
-.step-head .t{flex:1;min-width:0}
-.step-head h3{font-family:var(--text);font-weight:700;font-size:25px;line-height:1.2;letter-spacing:-.015em;margin:0;color:var(--strong)}
-.step-head p{margin:0;font-size:15px;line-height:1.4;color:var(--ink)}
-.step-head .saved{display:flex;gap:9px;align-items:center;white-space:nowrap;padding-top:3px}.step-head .saved .ic{width:24px;height:24px;color:var(--ink)}
-.step-head .saved #log-status{font-size:15px;color:var(--ink)}.step-head .saved #log-status.bad{color:var(--bad);white-space:normal;max-width:340px}
-.step-head .saved #log-undo{padding:3px 11px;font-size:13.5px}
+.stepper .pill.done .num{color:var(--ok);border-color:#b7dcc4;background:var(--okbg)}
+.stepper .pill.part .num{color:var(--warn);border-color:#ecd9a0;background:var(--warnbg)}
+.stepper .pill.on .num{background:var(--brand);border-color:var(--brand);color:#fff;box-shadow:0 0 0 4px var(--head)}
+.stepper .pill.on .lbl{color:var(--brand);font-weight:600}
+/* The step: one card, with its title as the Daily schedule's columns have theirs, from the title to the buttons. */
+.step-head{display:flex;gap:6px 12px;align-items:center;flex-wrap:wrap;padding:11px 16px;border:1px solid var(--line);border-bottom:1px solid var(--line-gold);border-radius:8px 8px 0 0;background:var(--head)}
+.step-head>.ic{width:24px;height:24px;color:var(--brand-hi)}
+.step-head h3{font-family:var(--heading);font-weight:400;font-size:23px;line-height:1.25;color:var(--brand-hi);margin:0}
+.step-head p{flex:1;min-width:200px;margin:0}
+.step-head .saved{display:flex;gap:8px;align-items:center;white-space:nowrap}.step-head .saved .ic{color:var(--muted)}
+.step-head .saved #log-status.bad{white-space:normal;max-width:340px}
+.step-head .saved #log-undo{padding:3px 11px;font-size:14px}
 .review,table.log.one{border:0;border-left:1px solid var(--line);border-right:1px solid var(--line);background:var(--card)}
-.step-foot{display:flex;gap:12px 20px;align-items:center;flex-wrap:wrap;padding:0 22px 12px;border:1px solid var(--line);border-top:0;border-radius:0 0 14px 14px;background:var(--card)}
-.step-foot::before{content:"";flex:1 0 100%;height:1px;margin:var(--gap) 0 0;background:var(--line)}
-.step-foot button,.step-foot button:hover{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;gap:8px;font-size:16px;font-weight:600}
-.step-foot .back,.step-foot .back:hover{padding:8px 18px 8px 10px;border:1.5px solid var(--brand);border-radius:9px;color:var(--strong);background:#fff}
-.step-foot .back:hover{background:var(--card2)}.step-foot .back[disabled]{opacity:.35;cursor:default}.step-foot .back .ic{color:inherit}
-.step-foot .gone,.step-foot .gone:hover{font-size:15.5px;font-weight:500;color:var(--bad)}.step-foot .gone:hover{text-decoration:underline}.step-foot .gone .ic{color:inherit}.step-foot .gone[disabled]{opacity:.5}
-.step-foot .grow{flex:1}
-.step-foot .next,.step-foot .next:hover{padding:10px 20px 10px 26px;border-radius:10px;background:#f5d590;color:var(--on-brand);font-size:16.5px;font-weight:700}
-.step-foot .next:hover{background:var(--gold-hi)}.step-foot .next .ic{color:inherit}
-.one-info{display:flex;gap:9px;align-items:center;padding:7px 12px 0;font-size:14.5px;color:var(--ink)}.one-info>.ic{width:20px;height:20px;color:var(--ink)}.one-info .grow{flex:1}
-.one-info button,.one-info button:hover{all:unset;cursor:pointer;display:inline-flex;gap:8px;align-items:center;font-weight:600;color:var(--brand)}.one-info button .ic{width:20px;height:20px}
+.step-foot{display:flex;gap:10px 18px;align-items:center;flex-wrap:wrap;padding:0 16px 14px;border:1px solid var(--line);border-top:0;border-radius:0 0 8px 8px;background:var(--card)}
+.step-foot::before{content:"";flex:1 0 100%;height:1px;margin:var(--gap) 0 4px;background:var(--line)}
+.step-foot .grow{flex:1}.step-foot .gone,.step-foot .gone:hover{color:var(--bad)}
+.one-info{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px;font-size:14px;color:var(--muted)}.one-info .grow{flex:1}
 /* The boxes. */
 table.log.one{min-width:0;display:block;font-size:16px}table.log.one tbody{display:block}
 table.log.one thead,table.log.one tr.sec,table.log.one tr[data-row]:not(.on),table.log.one tr.more,table.log.one tbody.away,table.log.one [data-close],table.log.one .panel .panel-head,table.log.one .more-btn,table.log.one [data-multi-done]{display:none}
-table.log.one tr.on{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--gap) 22px;padding:var(--pad) 26px 4px;background:none;border:0;border-radius:0;margin:0}
+table.log.one tr.on{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--gap) 20px;padding:16px 16px 4px;background:none;border:0;border-radius:0;margin:0}
 table.log.one tr.on>td{display:block;grid-column:span 4;border:0;padding:0;position:relative;left:auto;right:auto;box-shadow:none;background:none!important;min-width:0;max-width:none}
 table.log.one tr.on>td:not([data-phase]){display:none}
 table.log.one tr.on>td[data-label]::before{content:none}
-table.log.one .ask{display:flex;gap:8px;align-items:center;margin:0 0 5px;font-size:15.5px;font-weight:600;line-height:1.3;color:var(--strong);text-transform:none;letter-spacing:0;white-space:nowrap}
-table.log.one .ask .ic{width:22px;height:22px}
-table.log.one .hint{margin:4px 2px 0;font-size:13.5px;line-height:1.5;color:var(--ink)}
-table.log.one tr.on>td>:is(input,select,textarea),table.log.one .other input,table.log.one .bp2 input,table.log.one tr.more .panel .fld :is(input:not([type=checkbox]),select),table.log.one .with .fld :is(input,select){height:var(--fh);min-height:var(--fh);padding:6px 14px;font-size:16px;font-weight:400;width:100%;min-width:0;border:1px solid #cfc8b8;border-radius:9px;background:#fff;field-sizing:fixed;display:block}
-table.log.one tr.on>td>textarea{height:auto;line-height:1.45;padding-top:calc((var(--fh) - 26px)/2);field-sizing:content}
-table.log.one :is(input,select,textarea):not([type=checkbox]):hover{border-color:var(--edge)}
+table.log.one .ask{display:flex;gap:7px;align-items:center;white-space:nowrap;text-transform:none;letter-spacing:0}
+table.log.one .hint{margin:4px 2px 0;font-size:14px;color:var(--muted)}
+table.log.one tr.on>td>:is(input,select,textarea),table.log.one .other input,table.log.one .bp2 input,table.log.one tr.more .panel .fld :is(input:not([type=checkbox]),select),table.log.one .with .fld :is(input,select){height:44px;min-height:44px;padding:7px 12px;font-size:16px;font-weight:400;width:100%;min-width:0;border:1px solid var(--edge);border-radius:6px;background:var(--field);field-sizing:fixed;display:block}
+table.log.one tr.on>td>textarea{height:auto;line-height:1.45;padding-top:9px;field-sizing:content}
 table.log.one :is(input,select,textarea):not([type=checkbox]):focus{border-color:var(--brand);outline:2px solid rgba(128,96,28,.25);outline-offset:0}
 table.log.one :is(td,.fld) :is(input,textarea,select):not([data-saved=""]){font-weight:500}
-table.log.one ::placeholder{color:#8d8570}
-table.log.one tr.on>td[data-unit]::after{content:attr(data-unit);position:absolute;right:14px;bottom:calc((var(--fh) - 24px)/2);font-size:15.5px;line-height:24px;color:var(--ink);pointer-events:none}
-table.log.one tr.on>td[data-unit]>input{padding-right:112px}table.log.one tr.on>td[data-unit="%"]>input,table.log.one tr.on>td[data-unit="°F"]>input{padding-right:48px}table.log.one tr.on>td[data-unit="bpm"]>input{padding-right:64px}
-table.log.one .bp2{display:flex;gap:12px;align-items:center}table.log.one .bp2>b{font-size:24px;font-weight:300;color:var(--ink)}
-table.log.one .bp2 .u{position:relative;flex:1;min-width:0}table.log.one .bp2 .u i{position:absolute;right:14px;top:50%;transform:translateY(-50%);font-style:normal;font-size:15.5px;color:var(--ink);pointer-events:none}table.log.one .bp2 input{padding-right:74px}
-table.log.one td.two>input[data-log]{display:none}table.log.one td.two>input.unsaved~.bp2 input{border-color:var(--bad);background:var(--badbg)}
-table.log.one :is(td,.fld)>.now{position:absolute;right:8px;bottom:calc((var(--fh) - 30px)/2);top:auto;transform:none;height:30px;padding:0 12px;font-size:14.5px;font-weight:600;line-height:27px;border:1.5px solid var(--line-gold);border-radius:8px;background:#fff;color:var(--strong)}
-table.log.one :is(td,.fld):has(>.hint)>.now{bottom:calc((var(--fh) - 30px)/2 + 24px)}
+table.log.one tr.on>td[data-unit]::after{content:attr(data-unit);position:absolute;right:12px;bottom:10px;line-height:24px;color:var(--muted);pointer-events:none}
+table.log.one tr.on>td[data-unit]>input{padding-right:104px}table.log.one tr.on>td[data-unit="%"]>input,table.log.one tr.on>td[data-unit="°F"]>input{padding-right:44px}table.log.one tr.on>td[data-unit="bpm"]>input{padding-right:60px}
+table.log.one .bp2{display:flex;gap:10px;align-items:center}table.log.one .bp2>b{font-size:22px;font-weight:300;color:var(--muted)}
+table.log.one .bp2 .u{position:relative;flex:1;min-width:0}table.log.one .bp2 .u i{position:absolute;right:12px;top:50%;transform:translateY(-50%);font-style:normal;color:var(--muted);pointer-events:none}table.log.one .bp2 input{padding-right:70px}
+table.log.one td:is(.two,.picked)>:is(input,select)[data-log]{display:none}table.log.one td.two>input.unsaved~.bp2 input{border-color:var(--bad);background:var(--badbg)}
+table.log.one :is(td,.fld)>.now{position:absolute;right:7px;bottom:7px;top:auto;transform:none;height:30px;padding:0 11px;font-size:14px;line-height:28px;background:var(--card)}
+table.log.one :is(td,.fld):has(>.hint)>.now{bottom:32px}
 /* Each step's own arrangement, over twelve columns. */
 table.log.one tr.on>td.f-visitType{grid-column:1/span 5}
-table.log.one tr.on>td.valid{grid-column:span 7;align-self:end;min-height:var(--fh);display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center;font-size:16px}table.log.one tr.on>td.valid .ask{display:none}table.log.one tr.on>td.valid .reason{font-size:14.5px;margin:0}
+table.log.one tr.on>td.valid{grid-column:span 7;align-self:end;min-height:44px;display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center}table.log.one tr.on>td.valid .ask{display:none}table.log.one tr.on>td.valid .reason{margin:0}
 table.log.one tr.on>td.valid>strong{font-size:0}table.log.one tr.on>td.valid>strong::after{content:"Valid prescription";font-size:16px;font-weight:500}
-table.log.one tr.on.is-red>td.valid>strong::after{content:"No valid prescription";font-weight:700;color:var(--bad)}
+table.log.one tr.on.is-red>td.valid>strong::after{content:"No valid prescription";font-weight:600;color:var(--bad)}
 table.log.one[data-at="0"] tr.on::before{content:"";grid-column:1/-1;grid-row:2;height:1px;background:var(--line)}
 table.log.one[data-at="0"] tr.on>td:is(.f-visitType,.valid){grid-row:1}
 table.log.one tr.on>td.f-vitals{grid-column:1/span 7;grid-row:3}table.log.one tr.on>td.f-hr{grid-column:span 5;grid-row:3}
 table.log.one tr.on>td:is(.f-rr,.f-temp,.f-o2){grid-row:4}
-table.log.one tr.on>td:is(.f-ivLocation,.f-ivStart,.f-ivInitials,.f-nadMg,.f-pullTime,.f-pullInitials){grid-column:span 3}
+table.log.one tr.on>td:is(.f-ivLocation,.f-addOns,.f-pushNotes){grid-column:1/-1}
+table.log.one tr.on>td:is(.f-pullTime,.f-pullInitials){grid-column:span 3}
 table.log.one tr.on>td.f-notes{grid-column:span 6}
 table.log.one tr.on>td:is(.f-pushCount,.f-piggyCount){grid-column:1/span 2}table.log.one tr.on>td:is(.f-pushes,.f-piggybacks){grid-column:span 10}
-table.log.one tr.on>td:is(.f-addOns,.f-pushNotes){grid-column:1/-1}
-table.log.one tr.on>td.f-ecw{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;padding:9px 14px;border:1px solid var(--line-gold);border-radius:12px;background:var(--card2)!important}table.log.one tr.on>td.f-ecw:empty{display:none}
-table.log.one tr.on>td.f-ecw .send{width:auto;padding:10px 22px;font-size:13px}table.log.one .ecw-state{font-size:15px;margin:0}table.log.one tr.on>td.f-ecw .ecw-problems{flex:1 0 100%;margin:0}
-/* The choices are on the screen, each one a button to press: no list to unfold. */
+table.log.one tr.on>td.f-ecw{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:10px 14px;border:1px solid var(--line-gold);border-radius:8px;background:var(--card2)!important}table.log.one tr.on>td.f-ecw:empty{display:none}
+table.log.one tr.on>td.f-ecw .send{width:auto}table.log.one .ecw-state{font-size:16px;margin:0}table.log.one tr.on>td.f-ecw .ecw-problems{flex:1 0 100%;margin:0}
+/* Choices are on the screen, each one a box to press: no list to unfold. Where the IV went in has a drawing for each place. */
 table.log.one .multi>summary{display:none}
-table.log.one .choices{position:static;box-shadow:none;min-width:0;display:flex;flex-wrap:wrap;gap:7px 9px;align-items:center;padding:0;border:0;background:none}
-table.log.one .choices label{display:inline-flex;gap:8px;align-items:center;min-height:calc(var(--fh) - 4px);padding:4px 16px 4px 11px;border:1px solid #cfc8b8;border-radius:99px;font-size:15.5px;white-space:nowrap;background:#fff;cursor:pointer}
-table.log.one .choices label:hover{border-color:var(--edge);background:#fff}
-table.log.one .choices label:has(input:checked){border-color:var(--brand);background:var(--card2);font-weight:600;box-shadow:inset 0 0 0 1px var(--brand)}
-table.log.one .choices .grp{margin:0 2px 0 10px;font-size:12.5px}table.log.one .choices .grp:first-child{margin-left:0}
-table.log.one td .choices input{width:19px;min-width:19px;height:19px}
-table.log.one td:has(>.multi.usual) .ask::after{content:"· as in this IV’s recipe";font-size:13.5px;font-weight:400;color:var(--ink)}
+table.log.one .choices,table.log.one .sites{position:static;box-shadow:none;min-width:0;display:flex;flex-wrap:wrap;gap:7px 8px;align-items:center;padding:0;border:0;background:none}
+table.log.one .choices label,table.log.one .sites button,table.log.one .sites button:hover{all:unset;box-sizing:border-box;display:inline-flex;gap:8px;align-items:center;min-height:44px;padding:4px 14px 4px 10px;border:1px solid var(--edge);border-radius:6px;font-size:16px;font-weight:400;color:var(--ink);white-space:nowrap;background:var(--field);cursor:pointer}
+table.log.one .choices label:hover,table.log.one .sites button:hover{border-color:var(--brand)}
+table.log.one .choices label:has(input:checked),table.log.one .sites button.on{border-color:var(--brand);background:var(--card2);font-weight:600;box-shadow:inset 0 0 0 1px var(--brand)}
+table.log.one .sites button:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+table.log.one :is(.choices,.sites) .grp{display:block;margin:0 2px 0 12px;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:var(--brand)}table.log.one :is(.choices,.sites) .grp:first-child{margin-left:0}
+table.log.one td .choices input{width:18px;min-width:18px;height:18px}
+table.log.one .sites .brk{flex:1 0 100%;height:0}table.log.one .sites .brk+.grp{margin-left:0}
+table.log.one .sites svg{flex:none;width:22px;height:36px;color:var(--muted)}table.log.one .sites .dot{fill:var(--bad);stroke:none}table.log.one .sites button.on svg{color:var(--brand-hi)}
+table.log.one td:has(>.multi.usual) .ask::after{content:"· as in this IV’s recipe";font-weight:400;color:var(--muted)}
 table.log.one td:has(>.multi.usual.noted) .ask::after{content:"· as written in the notes"}
 /* Rocephin's dose and time come beside the add-ons, on the same line. */
-table.log.one tr.on>td.f-addOns{display:flex;flex-wrap:wrap;gap:7px 26px;align-items:center}table.log.one tr.on>td.f-addOns>.ask{flex:1 0 100%;margin-bottom:-2px}
-table.log.one .with{display:flex;gap:10px 18px;align-items:center;flex-wrap:wrap;max-width:none;margin:0}table.log.one .with[hidden]{display:none}
+table.log.one tr.on>td.f-addOns{display:flex;flex-wrap:wrap;gap:6px 22px;align-items:center}table.log.one tr.on>td.f-addOns>.ask{flex:1 0 100%;margin-bottom:-2px}
+table.log.one .with{display:flex;gap:8px 16px;align-items:center;flex-wrap:wrap;max-width:none;margin:0}table.log.one .with[hidden]{display:none}
 table.log.one .with .fld{flex-direction:row;align-items:center;gap:8px;width:auto;position:relative}table.log.one .with .fld>span:not(.who){display:none}
-table.log.one .with .fld .ask{margin:0}table.log.one .with .fld :is(input,select){width:170px;height:calc(var(--fh) - 4px);min-height:0}
+table.log.one .with .fld .ask{margin:0}table.log.one .with .fld :is(input,select){width:170px}
 /* What is asked only when it applies: under the step's own boxes. */
 table.log.one tr.on+tr.more{display:block}table.log.one tr.on+tr.more>td{display:block;border:0;padding:0;background:none}
-table.log.one tr.more .panel{position:static;width:auto;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--gap) 22px;align-items:start;margin:var(--gap) 26px 0;padding:var(--gap) 0 2px;border-top:1px solid var(--line);background:none}
+table.log.one tr.more .panel{position:static;width:auto;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--gap) 20px;align-items:start;margin:var(--gap) 16px 0;padding:var(--gap) 0 2px;border-top:1px solid var(--line);background:none}
 table.log.one tr.more .panel>*{border:0;background:none;border-radius:0;overflow:visible}
-table.log.one .opt-head{grid-column:1/-1;display:flex;gap:12px;align-items:center}.opt-head strong{font-size:17.5px;font-weight:700;letter-spacing:-.01em;color:var(--strong)}.opt-head span{padding:1px 9px;border-radius:6px;background:var(--idle);font-size:13.5px;color:var(--ink)}
+table.log.one .opt-head{grid-column:1/-1;display:flex;gap:10px;align-items:center}.opt-head strong{font-size:17px;font-weight:600;color:var(--strong)}
 table.log.one tr.more .panel>section,table.log.one tr.more .panel>section>.flds{display:contents}
 table.log.one tr.more .panel h4{display:none}
 table.log.one tr.more .fld{grid-column:span 4;width:auto;position:relative;justify-content:flex-start}table.log.one tr.more .fld>span:not(.who){display:none}
 table.log.one tr.more .fld.tog{flex-direction:row;flex-wrap:wrap;gap:8px 16px;align-items:center;align-self:end;grid-column:span 6}table.log.one tr.more .fld.tog select{flex:1;min-width:220px;width:auto}
-table.log.one .tick{font-size:15.5px;font-weight:600;color:var(--strong);min-height:var(--fh);margin:0;gap:10px;white-space:nowrap}table.log.one .tick input{width:21px;min-width:21px;height:21px;min-height:0;padding:0}
+table.log.one .tick{font-size:14px;font-weight:600;color:var(--strong);min-height:44px;margin:0;gap:9px;white-space:nowrap}table.log.one .tick input{width:18px;min-width:18px;height:18px;min-height:0;padding:0}
 table.log.one tr.more .panel>details{grid-column:1/-1}
-table.log.one tr.more .panel>details>summary{display:inline-flex;gap:10px;align-items:center;padding:1px 0;background:none!important;color:var(--brand);font-size:16px;font-weight:600;cursor:pointer;list-style:none}
-table.log.one tr.more .panel>details>summary::-webkit-details-marker{display:none}table.log.one tr.more .panel>details>summary::after{content:"›";font-size:21px;line-height:1}table.log.one tr.more .panel>details[open]>summary::after{content:"⌄"}
-table.log.one tr.more .panel>details>.flds{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--gap) 22px;padding:8px 0 0}
+table.log.one tr.more .panel>details>summary{display:inline-flex;gap:8px;align-items:center;padding:1px 0;background:none!important;color:var(--brand);font-size:16px;font-weight:400;text-decoration:underline;text-underline-offset:3px;cursor:pointer;list-style:none}
+table.log.one tr.more .panel>details>summary::-webkit-details-marker{display:none}table.log.one tr.more .panel>details>summary::after{content:"›"}table.log.one tr.more .panel>details[open]>summary::after{content:"⌄"}
+table.log.one tr.more .panel>details>.flds{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--gap) 20px;padding:8px 0 0}
 table.log.one tr.more .panel>details .fld{grid-column:span 3}
 /* The last step: everything recorded, to read over, and the note's way to eCW. */
-.review{padding:var(--pad) 26px 2px;display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:10px 12px;align-items:start}.review[hidden]{display:none}
-.review .sum{grid-column:1/-1;margin:0;font-size:15px}.review .sum.ok{color:var(--ok);font-weight:600}
-.review section{border:1px solid var(--line);border-radius:12px;padding:9px 14px 10px;background:var(--card);align-self:stretch}
-.review h4{display:flex;justify-content:space-between;gap:10px;align-items:baseline;margin:0 0 4px;font-size:15.5px;font-weight:700;color:var(--strong);font-variant-numeric:lining-nums}
-.review dl{display:grid;grid-template-columns:minmax(0,max-content) minmax(55%,1fr);gap:2px 12px;margin:0;font-size:14.5px;line-height:1.4}
-.review dt{color:var(--ink)}.review dd{margin:0;font-weight:600;color:var(--strong);overflow-wrap:break-word}.review dd.miss{color:var(--bad)}.review dd.none{grid-column:1/-1;font-weight:400}
-table.log .ecw-ask{display:flex;flex-wrap:wrap;gap:8px}table.log .ecw-ask p{flex:1 0 100%;margin:0;font-size:13.5px;line-height:1.4}table.log .ecw-ask button{white-space:nowrap}
-table.log.one .ecw-ask{align-items:center;gap:8px 12px}table.log.one .ecw-ask p{flex:0 1 auto;font-size:15px}
+.review{padding:12px 16px 2px;display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:10px 12px;align-items:start}.review[hidden]{display:none}
+.review .sum{grid-column:1/-1;margin:0}.review .sum.ok{color:var(--ok);font-weight:600}
+.review section{border:1px solid var(--line);border-radius:8px;padding:10px 14px 11px;background:var(--card);align-self:stretch}
+.review h4{display:flex;justify-content:space-between;gap:10px;align-items:baseline;margin:0 0 4px;font-size:17px;font-weight:600;color:var(--strong);font-variant-numeric:lining-nums}
+.review dl{display:grid;grid-template-columns:minmax(0,max-content) minmax(55%,1fr);gap:2px 12px;margin:0;font-size:14px;line-height:1.45}
+.review dt{color:var(--muted)}.review dd{margin:0;font-weight:600;color:var(--strong);overflow-wrap:break-word}.review dd.miss{color:var(--bad)}.review dd.none{grid-column:1/-1;font-weight:400}
+table.log .ecw-ask{display:flex;flex-wrap:wrap;gap:8px}table.log .ecw-ask p{flex:1 0 100%;margin:0;font-size:14px;line-height:1.4}table.log .ecw-ask button{white-space:nowrap}
+table.log.one .ecw-ask{align-items:center;gap:8px 12px}table.log.one .ecw-ask p{flex:0 1 auto;font-size:16px}
 @media screen and (max-width:1280px){
- .stepper{padding:7px 8px}.stepper .pill{font-size:14.5px;gap:7px}.stepper li:not(:last-child)::after{margin:0 7px}
+ .stepper li:not(:last-child)::after{margin:0 7px}.stepper .pill{gap:7px}
  table.log.one tr.more .panel>details .fld{grid-column:span 4}
 }
 @media screen and (max-width:900px){
  /* Narrow: the steps keep their numbers, and only the one on screen its name; the boxes come one under the other and the page scrolls. */
  .stepper .lbl{display:none}.stepper .pill.on .lbl{display:inline}.stepper li:not(:last-child)::after{margin:0 6px;min-width:8px}
- .one-bar{padding:8px 12px;gap:6px 10px}.one-bar .sep,.one-bar .place{display:none}.one-bar .whom{min-width:0}
- .logwrap.one{--fh:48px;--gap:12px;--pad:14px}
- .step-head{padding:14px 16px 0;flex-wrap:wrap}.step-head h3{font-size:23px}.step-head .saved{flex:1 0 100%;padding-top:0}
- table.log.one tr.on{padding:14px 16px 4px;column-gap:12px}
+ .one-bar .place{display:none}.one-bar .whom{min-width:0}
+ table.log.one tr.on{column-gap:12px}
  table.log.one tr.on>td,table.log.one tr.on>td:is(.f-visitType,.valid,.f-vitals,.f-hr,.f-nadMg,.f-notes,.f-pushes,.f-piggybacks,.f-ivLocation,.f-ivStart,.f-ivInitials,.f-pullTime,.f-pullInitials){grid-column:1/-1;grid-row:auto}
  table.log.one tr.on>td:is(.f-rr,.f-temp,.f-o2){grid-column:1/-1;grid-row:auto}
  table.log.one tr.on>td:is(.f-pushCount,.f-piggyCount){grid-column:1/span 6}
  table.log.one[data-at="0"] tr.on::before{display:none}table.log.one[data-at="0"] tr.on>td:is(.f-visitType,.valid){grid-row:auto}table.log.one tr.on>td.valid{min-height:0}
  table.log.one tr.more{margin:0;border:0;background:none;padding:0}
- table.log.one tr.more .panel{margin:12px 16px 0}table.log.one tr.more .fld,table.log.one tr.more .fld.tog,table.log.one tr.more .panel>details .fld{grid-column:1/-1}
- table.log.one .choices label{white-space:normal}table.log.one .ask{white-space:normal}
- .review{padding:12px 16px 0}
- .step-foot{padding:0 16px 14px}.step-foot .next{flex:1 0 100%;order:-1;justify-content:center;padding:13px 20px}.step-foot::before{order:-2}
- .one-info{flex-wrap:wrap}
+ table.log.one tr.more .fld,table.log.one tr.more .fld.tog,table.log.one tr.more .panel>details .fld{grid-column:1/-1}
+ table.log.one :is(.choices label,.sites button){white-space:normal}table.log.one .ask{white-space:normal}
+ .step-foot .next{flex:1 0 100%;order:-1;text-align:center}.step-foot::before{order:-2}
 }
 /* The sheet is wider than the screen: its bar for moving sideways is easy to see and to grab. */
 .logwrap{scrollbar-width:auto;scrollbar-color:#b39a5f var(--head)}
@@ -837,6 +815,7 @@ function startLog() {
   // choices: its ticks and what it says follow the value kept beside it; left blank, it shows the IV's own pushes.
   function paint(box) {
     if (box.bpFill && box.bp.indexOf(document.activeElement) < 0) box.bpFill();
+    if (box.siteFill) box.siteFill();
     var before = box.previousElementSibling;
     if (before && before.classList.contains('tick')) { before.querySelector('input').checked = !!box.value; box.hidden = !box.value; }
     if (box.type !== 'hidden') return;
@@ -1091,7 +1070,7 @@ function startLog() {
       var st = tr.querySelector('.ecw-sent') ? ['Note in eCW', 'sent'] : states.every(function (x) { return !x; }) ? ['Not started', '']
         : STEPS.every(function (x, i) { return !x.need || states[i] === 'done'; }) ? ['Finished', 'fin'] : ['In progress', 'going'];
       card.querySelectorAll('.vsteps i').forEach(function (c, i) { c.className = states[i]; });
-      state.textContent = st[0]; state.className = 'vstate ' + st[1];
+      state.textContent = st[0]; state.className = 'tag vstate ' + st[1];
       var iv = tr.querySelector('[data-log=visitType]').value;
       if (iv && iv !== '__other') card.querySelector('.viv b').textContent = iv;
     });
@@ -1152,13 +1131,6 @@ function startLog() {
     glutGrams: 'drop', glutStart: 'clock', glutStop: 'clock', pullTime: 'clock', pullInitials: 'user', notes: 'note', ivStop: 'bag', oxygenStart: 'wind', oxygenStop: 'wind' };
   var SHORT = { pushCount: 'How many', piggyCount: 'How many' }; // beside "Pushes given" and "Piggybacks given", that says it
   var HINTS = { ivStop: 'Left blank: the glutathione start, or the pull time.', glutStop: 'Left blank: the pull time.' };
-  function iconButton(name, text, act, cls, after) {
-    var b = button2('', act, cls);
-    if (!after) b.appendChild(ic(name));
-    if (text) b.appendChild(el('span', '', text));
-    if (after) b.appendChild(ic(name));
-    return b;
-  }
   // Blood pressure in two boxes, kept in the sheet's one ("120/80"). Only for a value that is two numbers, or none.
   function twoBoxes(td, real, who) {
     if (real.value && !/^\\d{2,3}\\/\\d{2,3}$/.test(real.value.trim())) return;
@@ -1191,19 +1163,55 @@ function startLog() {
     real.bp = boxes2; real.bpFill = fill;
     td.classList.add('two'); td.appendChild(wrap2);
   }
-  // A patient's screen is drawn at the size that makes its fullest step just fill the window (within reason: neither
-  // tiny nor huge). Narrow screens, where the boxes come one under the other and the page scrolls, keep the site's size.
-  var FULLEST = 762, WIDEST = 1240;
-  function fill() {
-    if (!oneRow) return;
-    if (window.innerWidth <= 900 || window.innerHeight < 520) return wrap.style.removeProperty('--z');
-    wrap.style.setProperty('--z', String(Math.max(0.78, Math.min(1.25, window.innerHeight / FULLEST, window.innerWidth / WIDEST)).toFixed(3)));
+  // Where the IV went in: a box to press for each place, with a drawing of it, in place of a list to unfold. The value
+  // is kept in the sheet's own list; "Other…" types one in, as in the sheet.
+  var ARM = '<path d="M7 2C6 9 7 14 8.5 18c1 4 1.300 8 1.500 12l-.600 3.500c-.400 3 .800 5 2.600 5s3-2 2.600-5L14 30c.200-4 .500-8 1.500-12C17 14 18 9 17 2"/><path d="M9.700 32.200c-1.500-.500-2.400.500-2 2"/>';
+  var SPOT = { 'upper arm': 9, ac: 18, forearm: 24.5, wrist: 30.5, hand: 35 };
+  function siteDrawing(value) {
+    var m = /^([RL]) (.+)$/.exec(value), y = m && SPOT[m[2].toLowerCase()], inner;
+    if (m) inner = '<g' + (m[1] === 'L' ? ' transform="translate(24 0) scale(-1 1)"' : '') + '>' + ARM + '</g>' + (y ? '<circle class="dot" cx="12" cy="' + y + '" r="2.800"/>' : '');
+    else if (/^port$/i.test(value)) inner = '<path d="M4 7c3-2 6-2.500 8-2.500S17 5 20 7M12 4.500V10"/><circle cx="12" cy="20" r="7"/><circle class="dot" cx="12" cy="20" r="2.800"/><path d="M12 13c0-2 1.500-3 3.500-3.500"/>';
+    else if (/^picc$/i.test(value)) inner = ARM + '<path d="M12 11C12 7 13 4 15.500 1"/><circle class="dot" cx="12" cy="11" r="2.800"/>';
+    else inner = '<path d="M6 33l.800-4L17 14a2 2 0 013 0 2 2 0 010 3L9.800 32z"/>';
+    return '<svg viewBox="0 0 24 40" fill="none" stroke="currentColor" stroke-width="1.500" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + inner + '</svg>';
+  }
+  function sitePicker(td, list2, who) {
+    var box2 = el('div', 'sites'), tiles = [];
+    box2.setAttribute('role', 'group'); box2.setAttribute('aria-label', 'IV location, ' + who);
+    function tile(value, text) {
+      var b = button2('', function () {
+        if (value === '__other') return other(list2);
+        var now = list2.value === value ? '' : value; // pressed again, it is taken back
+        set(list2, now); list2.was = now; save(list2);
+      });
+      b.innerHTML = siteDrawing(value === '__other' ? '' : value);
+      b.appendChild(el('span', '', text || value)); b.setAttribute('data-site', value);
+      box2.appendChild(b); tiles.push(b);
+      return b;
+    }
+    var values = Array.prototype.map.call(list2.options, function (o) { return o.value; }).filter(function (v) { return v && v !== '__other'; });
+    var order = Object.keys(SPOT), rank = function (v) { var i = order.indexOf(v.slice(2).toLowerCase()); return i < 0 ? 99 : i; };
+    [['Right arm', /^R /], ['Left arm', /^L /]].forEach(function (g) {
+      var mine = values.filter(function (v) { return g[1].test(v); }).sort(function (a, b) { return rank(a) - rank(b); });
+      if (mine.length) { box2.appendChild(el('span', 'grp', g[0])); mine.forEach(function (v) { tile(v); }); }
+    });
+    box2.appendChild(el('span', 'brk')); box2.appendChild(el('span', 'grp', 'Other access'));
+    values.filter(function (v) { return !/^[RL] /.test(v); }).forEach(function (v) { tile(v); });
+    var typed = tile('__other', 'Other…');
+    function fillSites() {
+      var known = false;
+      tiles.forEach(function (b) { var on = b !== typed && b.getAttribute('data-site') === list2.value; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); known = known || on; });
+      typed.classList.toggle('on', !!list2.value && !known);
+      typed.lastChild.textContent = list2.value && !known ? 'Other: ' + list2.value : 'Other…';
+    }
+    fillSites();
+    list2.tiles = tiles; list2.siteFill = fillSites;
+    td.classList.add('picked'); td.appendChild(box2);
   }
   function leaveOne() {
     if (!oneRow) return null;
     var was = oneRow, ui = oneUi, more = was.nextElementSibling;
     oneRow = null; oneUi = null;
-    window.removeEventListener('resize', fill); wrap.style.removeProperty('--z');
     table.classList.remove('one'); wrap.classList.remove('one'); main.classList.remove('v-one'); document.body.classList.remove('v-one'); was.classList.remove('on'); table.removeAttribute('data-at');
     table.querySelectorAll('.off-step').forEach(function (x) { x.classList.remove('off-step'); });
     was.querySelectorAll('details.multi[open]').forEach(function (d) { d.open = false; });
@@ -1211,9 +1219,9 @@ function startLog() {
     // What was added for the step screens goes: the sheet is as it was.
     ui.home.insertBefore(undo, ui.homeBefore); ui.home.insertBefore(status, ui.homeBefore);
     [was, more].forEach(function (r) {
-      r.querySelectorAll('.ask,.hint,.bp2,.opt-head').forEach(function (x) { x.remove(); });
-      r.querySelectorAll('td.two').forEach(function (td) { td.classList.remove('two'); });
-      r.querySelectorAll('[data-log]').forEach(function (b) { b.bp = null; b.bpFill = null; });
+      r.querySelectorAll('.ask,.hint,.bp2,.sites,.opt-head').forEach(function (x) { x.remove(); });
+      r.querySelectorAll('td.two,td.picked').forEach(function (td) { td.classList.remove('two', 'picked'); });
+      r.querySelectorAll('[data-log]').forEach(function (b) { b.bp = null; b.bpFill = null; b.tiles = null; b.siteFill = null; });
     });
     ui.texts.forEach(function (t) { t[0][t[1]] = t[2]; });
     ui.all.forEach(function (x) { x.remove(); });
@@ -1229,6 +1237,7 @@ function startLog() {
     return was;
   }
   // The steps at the top: which one is on screen and how far each one is. And whose visit it is.
+  var RX = { green: ['active', 'Valid Rx'], yellow: ['expiring', 'Rx needs attention'], red: ['expired', 'No valid Rx'] };
   function paintSteps() {
     var tr = oneRow, ui = oneUi, states = statesOf(tr), sent = !!tr.querySelector('.ecw-sent');
     ui.pills.forEach(function (b, i) {
@@ -1243,11 +1252,13 @@ function startLog() {
       var many = tr.querySelector('[data-log=' + pair[0] + ']'), chosen = tr.querySelector('td.f-' + pair[1] + ' .choices');
       if (many && chosen && many.options[0] && many.options[0].value === '') many.options[0].textContent = String(chosen.querySelectorAll('input:checked').length);
     });
+    // Whether the prescription is valid, in a word, as on the other pages; the reason is said once, with the IV, on the first step.
     var card = cardOf(tr), said = card && card.querySelector('.vrx'), text = said ? said.textContent.trim() : '';
-    var level = ['green', 'yellow', 'red'].filter(function (l) { return tr.classList.contains('is-' + l); })[0] || 'none';
-    ui.rx.textContent = '';
-    ui.rx.className = 'rx ' + level;
-    if (text) { ui.rx.appendChild(ic(level === 'green' ? 'shield' : level === 'none' ? 'info' : 'alert')); ui.rx.appendChild(el('span', '', text)); }
+    var level = ['green', 'yellow', 'red'].filter(function (l) { return tr.classList.contains('is-' + l); })[0];
+    ui.rx.className = 'tag rx ' + (level ? RX[level][0] : 'none');
+    ui.rx.textContent = level ? RX[level][1] : text;
+    ui.rx.title = text;
+    ui.rx.hidden = !ui.rx.textContent;
   }
   // The last screen: what was recorded, step by step, with what is still empty in red.
   function drawReview() {
@@ -1290,10 +1301,10 @@ function startLog() {
     ui.review.hidden = !last;
     if (last) drawReview();
     ui.back.disabled = i === 0;
-    ui.next.firstChild.textContent = i < REVIEW - 1 ? 'Continue to ' + STEPS[i + 1].go : i === REVIEW - 1 ? 'Continue to review' : 'Done · all patients';
+    ui.next.textContent = (i < REVIEW - 1 ? 'Continue to ' + STEPS[i + 1].go : i === REVIEW - 1 ? 'Continue to review' : 'Done · all patients') + ' ›';
     paintSteps();
     var first = !last && partsOf(tr, i).filter(function (b) { return b.hasAttribute('data-need') && !b.value; })[0];
-    if (first) (first.bp ? first.bp[0] : first).focus(); else ui.title.focus();
+    if (first && first.tiles) quiet(first.tiles[0]); else if (first) (first.bp ? first.bp[0] : first).focus(); else ui.title.focus();
     if (ui.all[0].getBoundingClientRect().top < 0) window.scrollTo(0, 0);
   }
   // Where to pick a visit up again: its first step that is not done. A step that never needs anything is passed over
@@ -1307,43 +1318,44 @@ function startLog() {
     leaveOne(); shut();
     var all = dataRows(), n = all.indexOf(tr), more = tr.nextElementSibling, who = tr.querySelector('[data-open]').textContent.trim();
     oneRow = tr; table.classList.add('one'); wrap.classList.add('one'); main.classList.add('v-one'); document.body.classList.add('v-one'); tr.classList.add('on'); openMore(more, true);
-    // Who it is: the name with its initials, the time and the IV, whether the prescription is valid, and the way to the other patients.
+    // Who it is: a card like the site's others, with the patient's name as the page's title, the time and the IV, whether
+    // the prescription is valid, and the way to the other patients. Its buttons are the site's own.
     var words = who.indexOf(',') > 0 ? [who.split(',')[1], who.split(',')[0]] : who.split(/\\s+/);
     var initials = words.map(function (w) { return (w.trim().charAt(0) || '').toUpperCase(); }).slice(0, 2).join('');
-    var bar = el('div', 'one-bar no-print'), whom = el('div', 'whom'), l1 = el('div', 'l1'), l2 = el('div', 'l2'), rx = el('span', 'rx'), iv = el('span');
-    l1.appendChild(el('strong', '', who)); l1.appendChild(rx);
-    l2.appendChild(ic('clock')); l2.appendChild(el('span', '', tr.children[2].textContent.trim())); l2.appendChild(el('span', 'dot', '•')); l2.appendChild(ic('bag')); l2.appendChild(iv);
+    var bar = el('div', 'one-bar no-print'), whom = el('div', 'whom'), l1 = el('div', 'l1'), l2 = el('div', 'l2'), rx = el('span', 'tag rx'), iv = el('span');
+    l1.appendChild(el('h2', '', who)); l1.appendChild(rx);
+    l2.appendChild(ic('clock')); l2.appendChild(el('span', '', tr.children[2].textContent.trim())); l2.appendChild(el('span', 'dot', '·')); l2.appendChild(ic('bag')); l2.appendChild(iv);
     whom.appendChild(l1); whom.appendChild(l2);
-    var prev = iconButton('left', '', n > 0 && function () { openOne(all[n - 1]); }, 'sq'), next1 = iconButton('right', '', n < all.length - 1 && function () { openOne(all[n + 1]); }, 'sq');
+    var prev = button2('‹', n > 0 && function () { openOne(all[n - 1]); }), next1 = button2('›', n < all.length - 1 && function () { openOne(all[n + 1]); });
     prev.setAttribute('aria-label', 'Previous patient'); prev.title = 'Previous patient'; next1.setAttribute('aria-label', 'Next patient'); next1.title = 'Next patient';
-    bar.appendChild(iconButton('left', 'All patients', closeOne, 'all')); bar.appendChild(el('span', 'sep')); bar.appendChild(el('span', 'avatar', initials));
-    bar.appendChild(whom); bar.appendChild(el('span', 'place', 'Patient ' + (n + 1) + ' of ' + all.length)); bar.appendChild(prev); bar.appendChild(next1);
+    bar.appendChild(button2('‹ All patients', closeOne)); bar.appendChild(el('span', 'avatar', initials));
+    bar.appendChild(whom); bar.appendChild(el('span', 'place small muted', 'Patient ' + (n + 1) + ' of ' + all.length)); bar.appendChild(prev); bar.appendChild(next1);
     var nav = el('ol', 'stepper no-print'), pills = [];
     STEPS.map(function (s) { return s.name; }).concat(['Review & send']).forEach(function (name, i) {
       var li = el('li'), b = button2('', function () { showStep(i); }, 'pill');
       b.appendChild(el('span', 'num', String(i + 1))); b.appendChild(el('span', 'lbl', name));
       li.appendChild(b); nav.appendChild(li); pills.push(b);
     });
-    // The step's card: its title, with where saving stands; its boxes (the table's own); its buttons.
-    var head = el('div', 'step-head'), icon = ic('pulse'), t = el('div', 't'), title = el('h3'), lead = el('p'), saved = el('div', 'saved no-print');
+    // The step's card: its title, as the Daily schedule's columns have theirs, with where saving stands; its boxes (the
+    // table's own); its buttons.
+    var head = el('div', 'step-head'), icon = ic('pulse'), title = el('h3'), lead = el('p', 'small muted'), saved = el('div', 'saved no-print');
     title.tabIndex = -1;
-    t.appendChild(title); t.appendChild(lead);
     var home = status.parentNode, homeBefore = status.nextSibling;
     saved.appendChild(ic('cloud')); saved.appendChild(status); saved.appendChild(undo);
-    head.appendChild(icon); head.appendChild(t); head.appendChild(saved);
+    head.appendChild(icon); head.appendChild(title); head.appendChild(lead); head.appendChild(saved);
     var review = el('div', 'review'), foot = el('div', 'step-foot no-print');
-    var back = iconButton('left', 'Back', function () { showStep(oneAt - 1); }, 'back');
-    var next = iconButton('right', ' ', function () { if (oneAt < REVIEW) showStep(oneAt + 1); else closeOne(); }, 'next', true);
-    var gone = iconButton('userx', 'No-show or cancelled', function () { noShow(tr.getAttribute('data-row'), '1', gone); }, 'gone');
+    var back = button2('‹ Back', function () { showStep(oneAt - 1); });
+    var next = button2('', function () { if (oneAt < REVIEW) showStep(oneAt + 1); else closeOne(); }, 'primary next');
+    var gone = button2('No-show or cancelled', function () { noShow(tr.getAttribute('data-row'), '1', gone); }, 'link gone');
     gone.title = 'The visit did not take place: it leaves the list, and can be put back.';
     foot.appendChild(back); foot.appendChild(gone); foot.appendChild(el('span', 'grow')); foot.appendChild(next);
     var info = el('div', 'one-info no-print');
-    info.appendChild(ic('info')); info.appendChild(el('span', '', 'Changes are saved in IV Schedule until you send to eCW.')); info.appendChild(el('span', 'grow'));
-    info.appendChild(iconButton('cal', 'Add appointment', function () {
+    info.appendChild(el('span', '', 'Changes are saved in IV Schedule until you send to eCW.')); info.appendChild(el('span', 'grow'));
+    info.appendChild(button2('Add an appointment', function () {
       closeOne();
       var add = main.querySelector('details.card');
       if (add) { add.open = true; add.scrollIntoView({ block: 'center' }); var f = add.querySelector('input:not([type=hidden])'); if (f) f.focus(); }
-    }));
+    }, 'link'));
     wrap.insertBefore(bar, table); wrap.insertBefore(nav, table); wrap.insertBefore(head, table); wrap.insertBefore(review, table); wrap.appendChild(foot); wrap.appendChild(info);
     // What each box asks, in plain words with its drawing, above it; what is asked only when it applies has its own heading.
     var texts = [];
@@ -1356,6 +1368,7 @@ function startLog() {
         cell.insertBefore(ask, cell.firstChild);
         if (HINTS[key]) cell.appendChild(el('div', 'hint', HINTS[key]));
         if (key === 'vitals') twoBoxes(cell, b, who);
+        if (key === 'ivLocation') sitePicker(cell, b, who);
       });
       r.querySelectorAll('select[data-log]').forEach(function (list2) {
         var none = list2.options[0];
@@ -1364,10 +1377,9 @@ function startLog() {
       r.querySelectorAll('textarea[data-log]').forEach(function (area) { texts.push([area, 'placeholder', area.placeholder]); area.placeholder = 'Add optional notes'; });
     });
     var panel = more.querySelector('.panel'), opt = el('div', 'opt-head');
-    opt.appendChild(el('strong', '', 'Additional details')); opt.appendChild(el('span', '', 'Optional'));
+    opt.appendChild(el('strong', '', 'Additional details')); opt.appendChild(el('span', 'tag pending', 'Optional'));
     panel.insertBefore(opt, panel.firstChild);
     oneUi = { all: [bar, nav, head, review, foot, info], pills: pills, title: title, lead: lead, icon: icon, review: review, back: back, next: next, rx: rx, iv: iv, home: home, homeBefore: homeBefore, texts: texts };
-    fill(); window.addEventListener('resize', fill);
     showStep(typeof at === 'number' ? at : firstOpen(tr));
     window.scrollTo(0, 0);
   }
@@ -1443,7 +1455,7 @@ function startLog() {
   var people = document.getElementById('log-people'), day = table.getAttribute('data-date');
   var place = { row: '', field: '' }, lastSaved = null, marks = [], over = false;
   function whereIs(el) {
-    var typing = el && el.closest && el.closest('.other'), multi = el && el.closest && el.closest('[data-multi]'), two = el && el.closest && el.closest('.bp2');
+    var typing = el && el.closest && el.closest('.other'), multi = el && el.closest && el.closest('[data-multi]'), two = el && el.closest && el.closest('.bp2,.sites');
     var box = two ? two.parentNode.querySelector('[data-log]') : typing ? typing.previousElementSibling : multi ? multi.nextElementSibling : el && el.closest && el.closest('[data-log]');
     return box && table.contains(box) ? { row: rowOf(box), field: box.getAttribute('data-log') } : { row: '', field: '' };
   }
