@@ -380,8 +380,10 @@ test('treatment log: step by step, a patient is opened from the list and each st
     const next = () => page.locator('.step-foot .next').click();
     const box = (key) => page.locator(`tr[data-row="t"] [data-log="${key}"]`);
     // A step is all in sight at once: on a laptop's window nothing has to be scrolled, and the site's top bar makes room.
-    const inOneWindow = () => page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight
-      && document.querySelector('.one-info').getBoundingClientRect().bottom <= window.innerHeight && getComputedStyle(document.querySelector('.masthead')).display === 'none');
+    // And the step takes the whole window: its card reaches the foot, and nothing sticks out at the side.
+    const inOneWindow = () => page.evaluate(() => { const foot = document.querySelector('.one-info').getBoundingClientRect().bottom, boxes = document.querySelector('table.log.one');
+      return document.documentElement.scrollHeight <= window.innerHeight && document.documentElement.scrollWidth <= window.innerWidth && foot <= window.innerHeight && window.innerHeight - foot < 24
+        && boxes.scrollHeight <= boxes.clientHeight && getComputedStyle(document.querySelector('.masthead')).display === 'none'; });
 
     // 1. Vital signs: only those boxes, under what they ask in plain words.
     await card.click();

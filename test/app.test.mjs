@@ -58,6 +58,15 @@ test('invalid input is rejected with a message', async () => {
   assert.match(r.body, /Patient name is required/);
 });
 
+test('the style sheet is sent with every length times the scale, hairlines and screen sizes as written', async () => {
+  const { drawn } = await import('../src/web/assets.mjs');
+  assert.equal(drawn('a{font:16px/1.5 x;margin:-6px 0 18px;border:1px solid}'), 'a{font:calc(16px*var(--z))/1.5 x;margin:calc(-6px*var(--z)) 0 calc(18px*var(--z));border:1px solid}');
+  assert.equal(drawn('@media screen and (max-width:860px){b{height:calc(100vh - 205px);padding:0px .5px}}'), '@media screen and (max-width:860px){b{height:calc(100vh - calc(205px*var(--z)));padding:0px calc(.5px*var(--z))}}');
+  const css = (await req('GET', '/app.css')).body;
+  assert.match(css, /:root\{--z:1\}\n@media screen and \(min-width:861px\)\{:root\{--z:\.875\}\}/); // smaller on a computer screen; full size on a phone and on paper
+  assert.doesNotMatch(css, /zoom:/);
+});
+
 test('posts from another site are refused', async () => {
   const r = await req('POST', '/rx/delete', { id: 'x' }, { origin: 'https://evil.example' });
   assert.equal(r.statusCode, 403);

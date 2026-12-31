@@ -1,6 +1,9 @@
 // Helixona look: same tokens as Helixona Assistant's brand.css, which is modelled on helixona.com
 // (serif headings, wide-tracked labels, champagne gold), on white as the clinic asked; the top bar stays black.
-export const CSS = `
+// Every length below is written at its nominal size and drawn at that size times --z (see `drawn`, after the
+// sheet): .875 on a computer screen, where the clinic found full size too large; 1 on a phone and on paper; and, for
+// a patient's step screens, whatever makes a step fill the window (set by the page's script).
+const SHEET = `
 @font-face{font-family:"Playfair Display";font-style:normal;font-weight:400;font-display:swap;src:url("/fonts/playfair-display-400.woff2") format("woff2")}
 @font-face{font-family:"Inter";font-style:normal;font-weight:100 900;font-display:swap;src:url("/fonts/inter.woff2") format("woff2")}
 :root{color-scheme:light;--ink:#1d1b17;--strong:#000;--muted:#5c5648;--line:#e3ded2;--line-gold:#c8ad76;--bg:#fff;--card:#fff;--card2:#faf6ec;--head:#f6f0e2;
@@ -11,8 +14,8 @@ export const CSS = `
 /* On a computer screen everything is drawn smaller than its nominal size: at full size the clinic found it too large.
    Phones keep full-size text (smaller, they would zoom in on every box touched), and paper its own sizes. */
 :root{--z:1}
-@media screen and (min-width:861px){:root{zoom:.875;--z:.875}}
-body{margin:0;min-height:calc(100vh / var(--z));font:16px/1.5 var(--text);color:var(--ink);background:var(--bg);text-rendering:optimizeLegibility}
+@media screen and (min-width:861px){:root{--z:.875}}
+body{margin:0;min-height:100vh;font:16px/1.5 var(--text);color:var(--ink);background:var(--bg);text-rendering:optimizeLegibility}
 /* Headings keep the brand serif, with numerals that stand on the line; times, dates and counts line up in columns. */
 h2,h3,.logo span,.log-date,table.log tr.sec th{font-variant-numeric:lining-nums}
 td.num,td.exp,.time,.lights,table.log td.n{font-variant-numeric:tabular-nums}
@@ -294,15 +297,19 @@ table.log tbody.away td{background:var(--card2);color:var(--muted)}table.log tbo
 .step-head h3:focus,.quiet:focus,.quiet:focus-visible{outline:none!important}
 @media screen{body.v-one .masthead{display:none}main.v-one{padding:10px 18px 12px}main.v-one>:not(.logwrap){display:none}}
 .logwrap.one{max-height:none;overflow:visible;border:0;background:none;border-radius:0;--fh:48px;--gap:14px;--pad:14px}
-@media (max-height:700px){.logwrap.one{--fh:44px;--gap:10px;--pad:11px}}
-@media (max-height:600px){.logwrap.one{--fh:40px;--gap:8px;--pad:9px}}
 @media screen and (min-width:901px) and (min-height:520px){
- main.v-one{height:calc(100vh / var(--z));height:calc(100dvh / var(--z));display:flex;flex-direction:column;overflow:hidden}
+ /* The window is the screen: the card of the step reaches its foot, whatever the step holds. The script sets --z here so that the fullest step just fits. */
+ main.v-one{height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
  main.v-one>.logwrap.one{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
  .logwrap.one>*{flex:0 0 auto}
- .logwrap.one>table.log.one{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+ .logwrap.one>table.log.one{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow-y:auto;overscroll-behavior:contain}
+ .logwrap.one>table.log.one>tbody{display:contents}
+ .logwrap.one>table.log.one tr.on{flex:0 0 auto}
+ .logwrap.one>table.log.one tr.on+tr.more{flex:0 0 auto;margin-top:auto;padding-bottom:4px}
  .logwrap.one>.review:not([hidden]){flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
- .logwrap.one>.review:not([hidden])+table.log.one{flex:0 0 auto;overflow:visible}
+ /* A step of few boxes gives them more room: the vital signs spread over the card. */
+ .logwrap.one>table.log.one[data-at="0"] tr.on{flex:1 1 auto;align-content:space-evenly;padding-bottom:var(--pad)}
+ .logwrap.one>table.log.one:is([data-at="1"],[data-at="3"],[data-at="4"]) tr.on{padding-top:calc(var(--pad) * 1.6)}
 }
 .ic{display:inline-flex;flex:none;width:22px;height:22px;color:var(--brand)}.ic svg{display:block;width:100%;height:100%}
 /* Who it is. */
@@ -435,7 +442,6 @@ table.log.one .ecw-ask{align-items:center;gap:8px 12px}table.log.one .ecw-ask p{
 @media screen and (max-width:1280px){
  .stepper{padding:7px 8px}.stepper .pill{font-size:14.5px;gap:7px}.stepper li:not(:last-child)::after{margin:0 7px}
  table.log.one tr.more .panel>details .fld{grid-column:span 4}
- table.log.one tr.on>td:is(.f-pushCount,.f-piggyCount){grid-column:1/span 3}table.log.one tr.on>td:is(.f-pushes,.f-piggybacks){grid-column:span 9}
 }
 @media screen and (max-width:900px){
  /* Narrow: the steps keep their numbers, and only the one on screen its name; the boxes come one under the other and the page scrolls. */
@@ -473,7 +479,7 @@ table.log .panel .panel-head{flex:1 0 100%;display:flex;gap:12px;align-items:bas
 table.log .panel-head strong{font-size:16px}table.log .panel-head button{margin-left:auto}
 @media screen and (min-width:861px){
  /* The sheet is wide and long: its headings and the patient's name stay in sight, like frozen panes. */
- .logwrap{max-height:calc(100vh / var(--z) - 205px);min-height:320px;overflow:auto;overscroll-behavior:contain}
+ .logwrap{max-height:calc(100vh - 205px);min-height:320px;overflow:auto;overscroll-behavior:contain}
  table.log{border-collapse:separate;border-spacing:0}
  table.log th,table.log td{border-width:0 1px 1px 0}
  table.log .start{border-left-width:2px}
@@ -592,6 +598,10 @@ table.log .unsaved{border-color:var(--bad)!important;background:var(--badbg)!imp
 @page log{size:landscape;margin:7mm}
 @media print{main:has(table.log){page:log}}
 `;
+
+/** The sheet as it is sent: each length times --z. A hairline stays a hairline, and the sizes of screens in @media stay as written. */
+export const drawn = (sheet) => sheet.replace(/(@media[^{]*\{)|(-?\d*\.?\d+)px\b/g, (all, media, n) => (media || Number(n) === 1 || Number(n) === 0 ? all : `calc(${n}px*var(--z))`));
+export const CSS = drawn(SHEET);
 
 export const JS = `
 document.addEventListener('click', function (e) {
@@ -1140,6 +1150,7 @@ function startLog() {
   var ASK_ICON = { visitType: 'bag', vitals: 'gauge', hr: 'heart', rr: 'lungs', temp: 'thermo', o2: 'drop', ivLocation: 'pin', ivStart: 'clock', ivInitials: 'user', portFlushed: 'check',
     nadMg: 'drop', pushCount: 'hash', pushes: 'needle', piggyCount: 'hash', piggybacks: 'bag', addOns: 'plus', rocephinDose: 'drop', rocephinTime: 'clock', pushNotes: 'note',
     glutGrams: 'drop', glutStart: 'clock', glutStop: 'clock', pullTime: 'clock', pullInitials: 'user', notes: 'note', ivStop: 'bag', oxygenStart: 'wind', oxygenStop: 'wind' };
+  var SHORT = { pushCount: 'How many', piggyCount: 'How many' }; // beside "Pushes given" and "Piggybacks given", that says it
   var HINTS = { ivStop: 'Left blank: the glutathione start, or the pull time.', glutStop: 'Left blank: the pull time.' };
   function iconButton(name, text, act, cls, after) {
     var b = button2('', act, cls);
@@ -1180,10 +1191,19 @@ function startLog() {
     real.bp = boxes2; real.bpFill = fill;
     td.classList.add('two'); td.appendChild(wrap2);
   }
+  // A patient's screen is drawn at the size that makes its fullest step just fill the window (within reason: neither
+  // tiny nor huge). Narrow screens, where the boxes come one under the other and the page scrolls, keep the site's size.
+  var FULLEST = 762, WIDEST = 1240;
+  function fill() {
+    if (!oneRow) return;
+    if (window.innerWidth <= 900 || window.innerHeight < 520) return wrap.style.removeProperty('--z');
+    wrap.style.setProperty('--z', String(Math.max(0.78, Math.min(1.25, window.innerHeight / FULLEST, window.innerWidth / WIDEST)).toFixed(3)));
+  }
   function leaveOne() {
     if (!oneRow) return null;
     var was = oneRow, ui = oneUi, more = was.nextElementSibling;
     oneRow = null; oneUi = null;
+    window.removeEventListener('resize', fill); wrap.style.removeProperty('--z');
     table.classList.remove('one'); wrap.classList.remove('one'); main.classList.remove('v-one'); document.body.classList.remove('v-one'); was.classList.remove('on'); table.removeAttribute('data-at');
     table.querySelectorAll('.off-step').forEach(function (x) { x.classList.remove('off-step'); });
     was.querySelectorAll('details.multi[open]').forEach(function (d) { d.open = false; });
@@ -1332,7 +1352,7 @@ function startLog() {
         var b = cell.querySelector('[data-log]'), key = b ? b.getAttribute('data-log') : 'valid';
         if (cell.classList.contains('tog')) return; // a tick says it itself
         var ask = el('div', 'ask');
-        ask.appendChild(ic(ASK_ICON[key] || 'shield')); ask.appendChild(el('span', '', cell.getAttribute('data-ask')));
+        ask.appendChild(ic(ASK_ICON[key] || 'shield')); ask.appendChild(el('span', '', SHORT[key] || cell.getAttribute('data-ask')));
         cell.insertBefore(ask, cell.firstChild);
         if (HINTS[key]) cell.appendChild(el('div', 'hint', HINTS[key]));
         if (key === 'vitals') twoBoxes(cell, b, who);
@@ -1347,6 +1367,7 @@ function startLog() {
     opt.appendChild(el('strong', '', 'Additional details')); opt.appendChild(el('span', '', 'Optional'));
     panel.insertBefore(opt, panel.firstChild);
     oneUi = { all: [bar, nav, head, review, foot, info], pills: pills, title: title, lead: lead, icon: icon, review: review, back: back, next: next, rx: rx, iv: iv, home: home, homeBefore: homeBefore, texts: texts };
+    fill(); window.addEventListener('resize', fill);
     showStep(typeof at === 'number' ? at : firstOpen(tr));
     window.scrollTo(0, 0);
   }
