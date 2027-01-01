@@ -374,53 +374,65 @@ test('treatment log: from the sheet, a name opens that patient alone, and a no-s
   }); } finally { await store.remove('appt', 'u'); }
 });
 
-test('treatment log: a time is typed loosely and written out in 24 hours', { skip: !chromium }, async () => {
+test('treatment log: a time is typed loosely and written out with AM and PM as two tabs, never as military time', { skip: !chromium }, async () => {
   await store.remove('log', 't');
   await withPage(async (page) => {
     await page.goto(`${base}/log`);
-    // How what is typed is read. An hour of two digits stands as it is; an hour of one digit is the half of the day
-    // nearest the visit's own time (given here in minutes) or, without one, the clinic's hours; "a" or "p" settles it.
-    assert.deepEqual(await page.evaluate(() => [['1430', null], ['0805', 960], ['0700', 960], ['16', null], ['11', 810], ['12', null], ['805', 480], ['230', 480], ['1', 480], ['7', 960], ['6', null], ['7', null],
-      ['8:05 pm', null], ['8a', 960], ['12a', null], ['10p', null], ['8:5', null], ['2530', null], ['', null]].map(([t, n]) => readTime(t, n))),
-      ['14:30', '08:05', '07:00', '16:00', '11:00', '12:00', '08:05', '14:30', '13:00', '19:00', '18:00', '07:00', '20:05', '08:00', '00:00', '22:00', null, null, '']);
+    // How what is typed is read. Without "a" or "p", it is the half of the day that falls in the clinic's day; where both
+    // do (6 to 9 o'clock), the one nearest the visit's own time (given here in minutes) or, without one, the morning from 7.
+    assert.deepEqual(await page.evaluate(() => [['805', 480], ['230', 480], ['1', 480], ['7', 960], ['1030', 960], ['11', 810], ['12', null], ['6', null], ['7', null], ['0805', 960],
+      ['1415', null], ['16', null], ['8:05 pm', null], ['8a', 960], ['12a', null], ['10p', null], ['8:5', null], ['2530', null], ['', null]].map(([t, n]) => readTime(t, n))),
+      ['08:05', '14:30', '13:00', '19:00', '10:30', '11:00', '12:00', '18:00', '07:00', '20:05', '14:15', '16:00', '20:05', '08:00', '00:00', '22:00', null, null, '']);
     const cell = page.locator('tr[data-row="t"] td.f-ivStart');
     const typed = cell.locator('.clock-in');
     const saved = async () => (await store.get('log', 't'))?.ivStart;
+    const tabs = () => cell.locator('.half').evaluateAll((bs) => bs.map((b) => `${b.textContent}${b.classList.contains('on') ? '*' : ''}`).join(' '));
     // The browser's own time box is out of sight; the one that is typed in says how, and "Now" stays while it is empty.
-    assert.deepEqual([await cell.locator('[data-log=ivStart]').isVisible(), await typed.getAttribute('placeholder')], [false, 'e.g. 1430']);
+    assert.deepEqual([await cell.locator('[data-log=ivStart]').isVisible(), await typed.getAttribute('placeholder'), await cell.locator('.halves').isVisible()], [false, 'e.g. 805', false]);
     await typed.click();
     assert.equal(await cell.locator('[data-now]').isVisible(), true);
     await page.keyboard.type('805');
     await until('it saves by itself', async () => (await saved()) === '08:05');
     await page.keyboard.press('Tab');
-    // It is written out in 24 hours: no AM or PM anywhere.
-    assert.deepEqual([await typed.inputValue(), await cell.locator('[data-now]').isVisible(), await cell.locator('.half').count()], ['08:05', false, 0]);
-    await typed.fill('1600');
-    await until('the afternoon, as typed', async () => (await saved()) === '16:00');
+    // It is written out as on a clock, with the two tabs beside it: the one in force is marked.
+    assert.deepEqual([await typed.inputValue(), await tabs(), await cell.locator('[data-now]').isVisible()], ['8:05', 'AM* PM', false]);
+    // A press on the other tab switches; a press on the one in force changes nothing.
+    await cell.locator('.half', { hasText: 'PM' }).click();
+    await until('PM', async () => (await saved()) === '20:05');
+    assert.deepEqual([await typed.inputValue(), await tabs()], ['8:05', 'AM PM*']);
+    await cell.locator('.half', { hasText: 'PM' }).click();
+    await cell.locator('.half', { hasText: 'AM' }).click();
+    await until('AM again', async () => (await saved()) === '08:05');
+    // Military time may be typed, but it is never shown.
+    await typed.fill('1415');
+    await until('as typed', async () => (await saved()) === '14:15');
+    await page.keyboard.press('Tab');
+    assert.deepEqual([await typed.inputValue(), await tabs()], ['2:15', 'AM PM*']);
     // The arrow keys move it a minute.
     await typed.focus();
     await page.keyboard.press('ArrowUp');
-    await until('a minute later', async () => (await saved()) === '16:01');
-    assert.equal(await typed.inputValue(), '16:01');
+    await until('a minute later', async () => (await saved()) === '14:16');
+    assert.equal(await typed.inputValue(), '2:16');
     // What is not a time is not kept: the box goes back to what it held, and the page says so.
     await typed.fill('99x');
     await page.keyboard.press('Tab');
-    assert.deepEqual([await typed.inputValue(), await saved()], ['16:01', '16:01']);
+    assert.deepEqual([await typed.inputValue(), await saved()], ['2:16', '14:16']);
     assert.match(await page.innerText('#log-status'), /not a time/);
     // Emptied, nothing is recorded, and "Now" is back.
     await typed.fill('');
     await page.keyboard.press('Tab');
     await until('emptied', async () => (await saved()) === '');
-    assert.equal(await cell.locator('[data-now]').isVisible(), true);
+    assert.deepEqual([await cell.locator('[data-now]').isVisible(), await cell.locator('.halves').isVisible()], [true, false]);
     // "Now" writes the time out the same way.
     await cell.locator('[data-now]').click();
     await until('now', async () => /^\d\d:\d\d$/.test(await saved() ?? ''));
-    assert.equal(await typed.inputValue(), await saved());
+    assert.match(await typed.inputValue(), /^\d{1,2}:\d\d$/);
+    assert.match(await tabs(), /^(AM\* PM|AM PM\*)$/);
     // The form that adds an appointment takes its time the same way.
     await page.locator('details.card summary').click();
     await page.locator('#time').fill('230');
     await page.keyboard.press('Tab');
-    assert.deepEqual([await page.locator('form input[name=time]').inputValue(), await page.inputValue('#time')], ['14:30', '14:30']);
+    assert.deepEqual([await page.locator('form input[name=time]').inputValue(), await page.inputValue('#time')], ['14:30', '2:30']);
   });
   await store.remove('log', 't');
 });

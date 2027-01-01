@@ -55,13 +55,13 @@ steps on one line; then the step's card, from its title, with where saving stand
 as one value; units are written inside the boxes; the pushes, piggybacks and add-ons are buttons to press.
 
 **Times.** Every time that is typed on the site (the sheet, the steps, the form that adds an appointment) goes in
-a plain box and is written out in 24 hours: “1430” is 14:30, “0805” is 08:05, “16” is 16:00. An hour typed with
-one digit (“805”, “230”) may be either half of the day: it is taken as the one nearest the visit's own time (or,
-with none, the clinic's hours), and an “a” or a “p” typed after it settles it. “Now” stays while the box is
-empty; the arrow keys, and “−” and “+” where there is room, move it a minute. The review reads the times back the
-same way. The browser's own time box keeps the value (`HH:MM`) out of sight, since it writes a time as the computer
-is set to (`readTime` and `easyTime` in `src/web/assets.mjs`). Appointment times, which come from eCW, are still
-written as eCW writes them (“2:30 PM”).
+a plain box: “805” is 8:05, “230” is 2:30, “1030” is 10:30. It is written out as on a clock, never as military
+time, with AM and PM as two tabs beside it: the one in force is marked, and a press on the other switches. Which
+half of the day a time belongs to is worked out (the one that falls in the clinic's day; from 6 to 9 o'clock, the
+one nearest the visit's own time), and an “a” or a “p” typed after the digits settles it; “1415” may be typed too,
+and shows as 2:15 PM. “Now” stays while the box is empty; the arrow keys, and “−” and “+” where there is room, move
+it a minute. The browser's own time box keeps the value (`HH:MM`) out of sight and is what prints (`readTime` and
+`easyTime` in `src/web/assets.mjs`).
 
 **On a narrow screen** the site's black bar is one line, and stays at the top like everywhere else: the pages and
 the account are behind a menu button.
