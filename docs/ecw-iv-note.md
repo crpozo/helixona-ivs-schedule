@@ -70,13 +70,19 @@ the list on screen was then not that day's, so a visit of weeks ago was said not
 The list is looked at up to three times before that is said. The log has `visit:list:a:b:c:d` for each look: how many
 visits the list has, how many of this patient, how many at this time, how many of this IV.
 
-## A question the robot does not know
+## What eCW says while saving
 
-While saving, eCW may ask something besides the three things the robot knows (below). It is never answered: the robot
-stops, the row says "check", and the reason names what the question looked like, its heading and the words on its
-buttons (eCW's own), never what it said. First met on 2026-12-31, on a real visit of four weeks before: the form was
-filled, and on closing it eCW asked something that the test charts never asked. Which question it was is still to be
-learned (a visit that old may already have been billed).
+While saving, eCW may show something besides the three things the robot knows (below).
+
+- A notice with nothing to choose (one button, "OK" or "Close") only tells something. The robot closes it, as a person
+  would, and tries to close the form again. If eCW keeps showing it, eCW will not save the form: the robot stops,
+  nothing is kept, and the row says why in eCW's own words ("eCW would not save the IV form. It said: ...").
+- A question (two buttons or more) is never answered: the robot stops, the row says "check", with what the question
+  looked like and what it asked.
+
+What eCW said goes to the visit's own row only, never to the log: the log has the heading and the buttons.
+First met on 2027-01-01, on a real visit of four weeks before: a notice headed "eClinicalWorks" with "OK" each time
+the form was closed, and nothing saved. What it says is still to be read from the row of the next attempt.
 
 ## Looking at a note again
 

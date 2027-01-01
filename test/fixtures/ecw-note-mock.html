@@ -30,6 +30,7 @@
 <div id="continue" class="bootbox">You have not selected ICD code for the lab.If you choose to continue without selection, automatic ICD-CPT code mapping will not occur. Do you want to continue ? <button>Yes</button><button data-forbidden="No">No</button></div>
 <div id="odd" class="bootbox"><h4 class="modal-title">Encounter in use</h4>The encounter of TEST, Pat is being edited by another user. <button>Retry</button> <button>Cancel</button></div>
 <div id="denied" class="bootstrap-dialog">eClinicalWorks Permission denied <button>OK</button></div>
+<div id="told" class="bootstrap-dialog" style="display:none"><h4 class="bootstrap-dialog-title">eClinicalWorks</h4><div class="bootstrap-dialog-message">Please complete the mandatory field: Solution.</div><button>OK</button></div>
 <script>
 const $ = (s) => document.querySelector(s);
 window.forbidden = []; window.saves = []; // what was saved, in order
@@ -228,9 +229,11 @@ $('#pnModalBtn1').onclick = () => {
   if (section !== 'Procedures' || !$('#form')?.innerHTML) return saved(section);
   if (stage === 0) { stage = 1; $('#fmt').style.display = 'block'; return; }
   if (window.oddQuestion) { $('#odd').classList.add('in'); return; }
+  if (window.tells > 0) { window.tells--; $('#told').style.display = 'block'; return; } // a notice that only tells: the form stays open, unsaved
   $('#dynamicFormAssociateCpt').classList.add('in');
 };
 $('#fmt button').onclick = () => { $('#fmt').style.display = 'none'; };
+$('#told button').onclick = () => { $('#told').style.display = 'none'; };
 $('#dynamicFormAssociateCpt button').onclick = () => { $('#dynamicFormAssociateCpt').classList.remove('in'); $('#continue').classList.add('in'); };
 $('#continue button').onclick = () => {
   $('#continue').classList.remove('in');

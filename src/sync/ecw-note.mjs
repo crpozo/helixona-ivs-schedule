@@ -16,7 +16,10 @@ import { clock12, formFor, isTestChart, mayWrite } from '../shared/ecw-note.mjs'
 import { nameMatch, time12To24 } from './ecw-parse.mjs';
 import { openOfficeVisits, showResource, previousDay, jumpToDay, JUMP_FROM_DAYS, readRows, OV, IV_RESOURCES } from './ecw-screens.mjs';
 
-/** Why a note was not written, in words for the nurse. `saved`: part of it may already be in eCW. */
+/**
+ * Why a note was not written, in words for the nurse. `saved`: part of it may already be in eCW. The reason goes to
+ * the visit's own row and nowhere else (never to the log): it may quote a notice of eCW's, as the nurse would read it there.
+ */
 export class NoteStop extends Error {
   constructor(reason, { saved = false } = {}) { super(reason); this.name = 'NoteStop'; this.safe = true; this.saved = saved; }
 }
@@ -267,24 +270,32 @@ export function orderingProvider(prescriber, options) {
  * patient's name is left out too.
  */
 async function noticeShape(page, patientName) {
-  const { title, buttons } = await page.evaluate(() => {
+  const { title, buttons, text } = await page.evaluate(() => {
     const top = [...document.querySelectorAll('.bootstrap-dialog,.bootbox,.modal.in:not(#pn)')].filter((e) => e.getBoundingClientRect().width > 0 && e.innerText.trim()).at(-1);
     const clean = (s) => String(s || '').trim().replace(/\s+/g, ' ');
-    return {
-      title: clean(top?.querySelector('.bootstrap-dialog-title, .modal-title, .modal-header h4, .modal-header h3')?.innerText).slice(0, 60),
-      buttons: top ? [...top.querySelectorAll('button')].filter((b) => b.getBoundingClientRect().width > 0).map((b) => clean(b.innerText).slice(0, 20)).filter((t) => /^[A-Za-z' ]+$/.test(t)).slice(0, 5) : [],
-    };
+    const head = clean(top?.querySelector('.bootstrap-dialog-title, .modal-title, .modal-header h4, .modal-header h3')?.innerText);
+    const buttons = top ? [...top.querySelectorAll('button')].filter((b) => b.getBoundingClientRect().width > 0).map((b) => clean(b.innerText).slice(0, 20)).filter((t) => /^[A-Za-z' ]+$/.test(t)).slice(0, 5) : [];
+    // What it says: its own message where eCW marks one, else everything but the heading and the buttons.
+    let text = clean(top?.querySelector('.bootstrap-dialog-message, .bootbox-body, .modal-body')?.innerText) || clean(top?.innerText);
+    if (head && text.startsWith(head)) text = text.slice(head.length).trim();
+    for (const b of [...buttons].reverse()) if (text.endsWith(b)) text = text.slice(0, -b.length).trim();
+    return { title: head.slice(0, 60), buttons, text: text.slice(0, 240) };
   });
   const hers = (String(patientName || '').toLowerCase().match(/\p{L}{3,}/gu) ?? []);
   const safe = title && !/[,\d]/.test(title) && !hers.some((w) => title.toLowerCase().includes(w));
-  return `${safe ? `“${title}”` : 'a window'}${buttons.length ? ` with ${buttons.map((b) => `“${b}”`).join(', ')}` : ''}`;
+  return { shape: `${safe ? `“${title}”` : 'a window'}${buttons.length ? ` with ${buttons.map((b) => `“${b}”`).join(', ')}` : ''}`, buttons, text };
 }
 
-/** Closing the form saves it. eCW then asks up to three things; anything else stops the robot. */
+/**
+ * Closing the form saves it. eCW then asks up to three things; any other question stops the robot. A notice with
+ * nothing to choose (one button, "OK" or "Close") only tells something: it is closed, as a person would close it,
+ * and what it said is kept. That is how eCW says why it will not save a form: the row then says it in eCW's words.
+ */
 async function saveForm(page, at, plan) {
   at('form:save');
-  let closes = 0;
-  for (let step = 0; step < 9; step++) {
+  let closes = 0, told = 0, why = ''; // how often the form's x was pressed, how often eCW told something, and what
+  const refused = () => new NoteStop(`eCW would not save the IV form. It said: “${why}” Nothing was saved. Correct it and send again, or write the note in eCW by hand.`);
+  for (let step = 0; step < 12; step++) {
     const ack = page.getByRole('button', { name: 'Acknowledge', exact: true }).locator('visible=true');
     if (await ack.count()) { await ack.first().click(); await wait(page, 4000); continue; } // "Formatting Issues": information only
     const said = await notices(page);
@@ -296,13 +307,23 @@ async function saveForm(page, at, plan) {
       continue;
     }
     if (top) {
-      // It is never answered. What it looked like is said, so that a person can tell which question it was.
-      const shape = await noticeShape(page, plan?.patientName).catch(() => 'a window');
-      at(`asked:${shape}`);
-      throw new NoteStop(`eCW asked something the robot does not know while saving (${shape}). Open the note in eCW and check it.`, { saved: closes > 0 });
+      const notice = await noticeShape(page, plan?.patientName).catch(() => ({ shape: 'a window', buttons: [], text: '' }));
+      at(`asked:${notice.shape}`); // what it looked like, never what it said: that is for the row alone
+      if (notice.buttons.length === 1 && /^(ok|close)$/i.test(notice.buttons[0])) {
+        why = notice.text || why;
+        if (told++ >= 2) throw refused();
+        await page.locator('.bootbox:visible button:visible, .bootstrap-dialog:visible button:visible, .modal.in:not(#pn) button:visible', { hasText: /^\s*(ok|close)\s*$/i }).last().click();
+        await wait(page, 3000);
+        continue;
+      }
+      // A question is never answered. The row says what it looked like and what it asked.
+      throw new NoteStop(`eCW asked something the robot does not know while saving (${notice.shape})${notice.text ? `: “${notice.text}”` : ''}. Open the note in eCW and check it.`, { saved: closes > 0 });
     }
     if (!(await page.locator(WIN).isVisible())) return;
-    if (closes++ >= 2) throw new NoteStop('The eCW form would not close. Open the note in eCW and check it.', { saved: true });
+    if (closes++ >= 2 + told) { // (once more after each thing eCW told)
+      if (why) throw refused(); // the form is still open: eCW kept none of it
+      throw new NoteStop('The eCW form would not close. Open the note in eCW and check it.', { saved: true });
+    }
     await page.locator(CLOSE).first().click();
     await wait(page, 5000);
   }

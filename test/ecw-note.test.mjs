@@ -162,7 +162,7 @@ test('note writer: a box that does not take its value, or a question it does not
   await withEcw(async (page, write) => {
     await page.evaluate(() => { window.oddQuestion = true; });
     // What it looked like is said (its heading and its buttons, eCW's own words), never what it says: that can name the patient.
-    await stops(write(planFor('Test, Pat,(Patty Demo...)', '08:00')), /asked something the robot does not know while saving \(“Encounter in use” with “Retry”, “Cancel”\)\. Open the note in eCW/, true);
+    await stops(write(planFor('Test, Pat,(Patty Demo...)', '08:00')), /asked something the robot does not know while saving \(“Encounter in use” with “Retry”, “Cancel”\): “The encounter of TEST, Pat is being edited by another user\.”\. Open the note in eCW/, true);
     assert.deepEqual((await state(page)).saves, []);
   });
   // A code eCW knows under several names, none of them the prescription's: the form is in, the rest is left to a person.
@@ -285,5 +285,23 @@ test('note writer: a note can be read again against its plan, and reading change
   // Never a chart the robot may not write in.
   await withEcw(async (page) => {
     await stops(readVisitNote(page, today, planFor('Alpha, Ann', '13:00'), { waits: 0.01 }), /only for eCW test patients/, false);
+  });
+});
+
+
+test('note writer: a notice that only tells something is closed; a form that eCW will not save says why, in eCW\'s words', { skip: !chromium }, async () => {
+  // Told once (information), the form then saves: the note goes through.
+  await withEcw(async (page, write, steps) => {
+    await page.evaluate(() => { window.tells = 1; });
+    const out = await write(planFor('Test, Pat,(Patty Demo...)', '08:00'));
+    assert.equal(out.form, 'IV Infusion - OVC/ONVC');
+    assert.ok(steps.includes('asked:“eClinicalWorks” with “OK”'), steps.join(' '));
+    assert.equal(steps.some((s) => /mandatory/i.test(s)), false); // what it said is never among the steps that are logged
+  });
+  // Told every time the form is closed: eCW will not save it. Nothing is kept, and the row can say why and be sent again.
+  await withEcw(async (page, write) => {
+    await page.evaluate(() => { window.tells = 9; });
+    await stops(write(planFor('Test, Pat,(Patty Demo...)', '08:00')), /eCW would not save the IV form\. It said: “Please complete the mandatory field: Solution\.” Nothing was saved\./, false);
+    assert.deepEqual((await state(page)).saves, []);
   });
 });
